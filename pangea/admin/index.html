@@ -29,7 +29,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=269"></script>
+<script src="changelog.js?v=270"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1015,6 +1015,7 @@ var FEATURES=[
   {k:'ios_digital',g:'Training',n:'Courses and videos in the iPhone app',d:'Off: the App Store app on iPhone and iPad hides online courses, the course offer and technique videos that need a package, because Apple only allows paid digital content sold with its own In-App Purchase. Free technique videos still show. People get everything on your website, the web app and Android. Turn on only if Apple has approved them.',def:false,spa:false},
   {k:'ios_iap',g:'Training',n:'Buy courses with Apple in the iPhone app',d:'The iPhone and iPad app shows your courses and sells them with Apple In-App Purchase. Give each course its Apple product id (Courses, edit the course) after making it in App Store Connect. A course bought with Apple opens on every device, and one bought on your website also opens in the iPhone app. Apple keeps 15 to 30 percent.',def:false,spa:false},
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
+  {k:'learn_home',g:'Training',n:'Technique videos on Home',d:'Customers see free technique videos on their Home page. A tap plays the video in Learn.',spa:false},
   {k:'techniques',g:'Training',n:'Technique library',d:'Single technique videos with notes, in categories, next to the courses (Education). Each video is public (website and app), app only, for members with a package, or only inside courses.',spa:false},
   {k:'lang_th',g:'Languages',n:'Thai',d:'Everyone can switch the app to Thai: staff, coaches and customers. Phones set to Thai start in Thai.'},
   {k:'lang_ru',g:'Languages',n:'Russian',d:'Everyone can switch the app to Russian: customers, staff and coaches. Phones set to Russian start in Russian. The words are translated by AI and kept with your data; fix any of them in Settings, Languages.',def:false},
@@ -1166,7 +1167,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=203; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=204; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -1214,7 +1215,7 @@ function i18nGet(l){ return new Promise(function(ok){ if(window['I18N_'+l]) retu
 function i18nFixLoad(){ if(!window.sb||!sb.rpc) return; sb.rpc('i18n_fixes').then(function(r){ if(r&&!r.error&&r.data&&typeof r.data==='object'){ I18N.fix=r.data; trBuild(); I18N.seen=new WeakMap(); trNode(document.body); } },function(){}); }
 function langPick(){ var ls=[['en','English']].concat(featOn('lang_th')?[['th','ไทย']]:[]).concat(featOn('lang_my')?[['my','မြန်မာ']]:[]).concat(featOn('lang_ru')?[['ru','Русский']]:[]); if(ls.length<2) return null;
   return h('select',{class:'navlang notr','aria-label':'Language',translate:'no',onchange:function(e){ setUiLang(e.target.value); }},ls.map(function(x){ return h('option',{value:x[0],selected:I18N.l===x[0]},x[1]); })); }
-function tabOn(t){ if(platHidden(t)) return false; if(!stepTabOk(t)) return false; var f=FEATURES.filter(function(x){ return (x.tabs||[]).indexOf(t)>=0; })[0]; return f?featOn(f.k):true; }
+function tabOn(t){ if(platHidden(t)) return false; if(!stepTabOk(t)) return false; if((t==='c_learn'||t==='courses')&&featOn('techniques')) return true; var f=FEATURES.filter(function(x){ return (x.tabs||[]).indexOf(t)>=0; })[0]; return f?featOn(f.k):true; }
 /* Start in easy steps (feature onboard_steps): a new business sees one part of the app at a time, and moves on when it is ready.
    app_settings onboard = {path:'gym'|'spa', step:1, since:'yyyy-mm-dd', all:false}. No onboard setting: everything shows, as before. */
 var ONB=null;
@@ -4835,6 +4836,8 @@ function tecEdit(t){ t=t||{visibility:'public'}; var cover=t.cover||null, vst={p
   anchor.parentNode.parentNode.insertBefore(h('div',{class:'field'},h('label',null,'Cover photo (optional)'),h('div',{class:'row',style:'align-items:center'},pic,
     btn(cover?'Change photo':'Add photo',function(){ var b=this; blogPhoto(function(u){ cover=u; pic.src=u; pic.style.display=''; rm.hidden=false; b.textContent='Change photo'; }); },'small'),rm),h('small',{class:'hint'},'Empty: the YouTube picture is used.')),anchor.parentNode);
 }
+/* a category however it was typed: elbow, Elbow and ELBOW are one group. Empty is Other */
+function tecCat(t){ var c=String(t.category||'').trim(); return c?c.charAt(0).toUpperCase()+c.slice(1).toLowerCase():'Other'; }
 function tecThumb(t){ var id=ytId(t.video); return t.cover||(id?'https://i.ytimg.com/vi/'+id+'/hqdefault.jpg':null); }
 function tecAdmin(){
   if(!TEC.list){ if(!TEC.busy) tecLoad(); return h('div',{class:'panel empty'},TEC.err||'Loading.'); }
@@ -4849,9 +4852,9 @@ function tecAdmin(){
 function tecMember(){
   if(!TEC.list){ if(!TEC.busy) tecLoad(); return h('div',{class:'panel empty'},TEC.err||'Loading.'); }
   if(!TEC.list.length) return h('div',{class:'panel empty'},'Technique videos are coming soon.');
-  var q=TEC.q.trim().toLowerCase(), cats=[]; TEC.list.forEach(function(t){ var c=t.category||'Other'; if(cats.indexOf(c)<0&&!(t.locked&&iosStore()&&FEAT.ios_digital!==true)) cats.push(c); });
-  var list=TEC.list.filter(function(t){ return !(t.locked&&iosStore()&&FEAT.ios_digital!==true)&&(!TEC.cat||(t.category||'Other')===TEC.cat)&&(!q||(t.title+' '+(t.category||'')).toLowerCase().indexOf(q)>=0); });
-  var groups={}; list.forEach(function(t){ var c=t.category||'Other'; (groups[c]=groups[c]||[]).push(t); });
+  var q=TEC.q.trim().toLowerCase(), cats=[]; TEC.list.forEach(function(t){ var c=tecCat(t); if(cats.indexOf(c)<0&&!(t.locked&&iosStore()&&FEAT.ios_digital!==true)) cats.push(c); });
+  var list=TEC.list.filter(function(t){ return !(t.locked&&iosStore()&&FEAT.ios_digital!==true)&&(!TEC.cat||tecCat(t)===TEC.cat)&&(!q||(t.title+' '+(t.category||'')).toLowerCase().indexOf(q)>=0); });
+  var groups={}; list.forEach(function(t){ var c=tecCat(t); (groups[c]=groups[c]||[]).push(t); });
   return [h('div',{class:'panel pad'},h('input',{id:'tec-q',type:'search',class:'pvok',placeholder:'Search techniques','aria-label':'Search techniques',value:TEC.q,oninput:function(e){ TEC.q=e.target.value; schedule(); }})),
     cats.length>1?h('div',{class:'ctabs small'},[''].concat(cats).map(function(c){ return h('button',{type:'button',class:'ctab pvok'+(TEC.cat===c?' on':''),onclick:function(){ TEC.cat=c; schedule(); }},c||'All'); })):null,
     cats.filter(function(c){ return groups[c]; }).map(function(c){ return section(c,null,h('div',{class:'tecgrid'},groups[c].map(function(t){ var img=tecThumb(t);
@@ -4859,6 +4862,14 @@ function tecMember(){
         img?h('img',{src:img,alt:'',loading:'lazy'}):h('div',{class:'crsnoimg'},'▶'),h('b',null,t.title),t.locked?chip('With a package','warn'):null); }))); }),
     !list.length?h('div',{class:'panel empty'},'Nothing found.'):null];
 }
+/* Home: the newest technique videos anyone can watch (feature learn_home), a tap opens the video in Learn */
+function learnHome(){ if(!featOn('learn_home')||!featOn('techniques')||!tabOn('c_learn')) return null;
+  if(!TEC.list){ if(!TEC.busy) tecLoad(); return null; }
+  var l=TEC.list.filter(function(t){ return !t.locked&&(t.video||t.video_path); }).slice(0,4); if(!l.length) return null;
+  return section('Learn technique',btn('All videos',function(){ CRS.view=null; TEC.view=null; CRS.sec='tech'; go('c_learn'); },'small'),
+    h('div',{class:'tecgrid'},l.map(function(t){ var img=tecThumb(t);
+      return h('button',{type:'button',class:'teccard pvok',onclick:function(){ CRS.view=null; CRS.sec='tech'; TEC.view=t; go('c_learn'); window.scrollTo(0,0); }},
+        img?h('img',{src:img,alt:'',loading:'lazy'}):h('div',{class:'crsnoimg'},'▶'),h('b',null,t.title)); }))); }
 function tecView(){ var t=TEC.view;
   var back=btn('Back',function(){ TEC.view=null; schedule(); window.scrollTo(0,0); },'small pvok');
   return [h('div',{class:'row'},back),h('div',{class:'crseye'},t.category||'Technique'),pageHead(t.title,''),
@@ -5075,7 +5086,7 @@ function crsSteps(c,back){
 function lessonOpens(ts){ var d=new Date(ts), days=Math.round((Date.parse(cDayOf(d.toISOString()))-Date.parse(cDayOf(new Date().toISOString())))/864e5); return days<=0?'today':days===1?'tomorrow':d.toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short',timeZone:TZ()}); }
 function lessonWhen(l){ return [l.open_day?'Opens day '+l.open_day:null,l.open_on?'from '+fmtDate(l.open_on):null].filter(Boolean).join(', '); }
 /* store apps (feature store_courses_hide): customers see no courses, only the technique library */
-function noCrs(){ return featOn('store_courses_hide')&&!!(window.pkNative&&window.pkNative())&&!!me&&me.role==='customer'; }
+function noCrs(){ if(!featOn('courses')) return true; return featOn('store_courses_hide')&&!!(window.pkNative&&window.pkNative())&&!!me&&me.role==='customer'; }
 /* Apple In-App Purchase for courses in the iPhone app (feature ios_iap): StoreKit through the NativePurchases plugin,
    checked by the iap-apple function, which unlocks the course on the account */
 var IAP={map:null,prices:{},busy:false};
@@ -5121,11 +5132,11 @@ function crsLocked(c){
 }
 
 /* manager: course builder */
-function eduTabs(){ if(!featOn('techniques')||noCrs()) return null;
+function eduTabs(){ if(!featOn('techniques')||!featOn('courses')||noCrs()) return null;
   return h('div',{class:'ctabs'},[['courses','Courses'],['tech','Technique library']].map(function(t){ return h('button',{type:'button',class:'ctab pvok'+((CRS.sec||'courses')===t[0]?' on':''),onclick:function(){ CRS.sec=t[0]; schedule(); window.scrollTo(0,0); }},t[1]); })); }
 function vCourses(){
   if(CRS.edit) return crsEditView();
-  if(CRS.sec==='tech'&&featOn('techniques')) return [pageHead('Education','Technique library: single videos with notes. Choose who sees each one: everyone on the website, anyone with the app, members with a package, or only inside courses.',btn('Add a video',function(){ tecEdit(); },'primary')),eduTabs(),tecAdmin()];
+  if((CRS.sec==='tech'||!featOn('courses'))&&featOn('techniques')) return [pageHead('Education','Technique library: single videos with notes. Choose who sees each one: everyone on the website, anyone with the app, members with a package, or only inside courses.',btn('Add a video',function(){ tecEdit(); },'primary')),eduTabs(),tecAdmin()];
   if(!CRS.list){ if(!CRS.busy) crsLoad(); return [pageHead('Education',''),eduTabs(),h('div',{class:'panel empty'},CRS.err||'Loading.')]; }
   return [pageHead('Education','Online courses: YouTube videos (unlisted) and learning materials. Members watch them in the app, in the Learn tab. The website shows each course with its free lessons.',btn('New course',function(){ editCourse(); },'primary')),eduTabs(),
     table([{label:'Course',cell:function(c){ return linkBtn(c.title,function(){ crsEdit(c.id); }); }},
@@ -12440,6 +12451,7 @@ function vCHome(){
         h('div',{class:'fptix'},'Come and support! Buy tickets at reception.',h('span',{class:'th'},'ซื้อตั๋วได้ที่เคาน์เตอร์ต้อนรับ'))); }))):null,
     section('Today at the gym',btn('Full timetable',function(){ go('c_classes'); },'small'),cards(todayC.map(function(c){
       return {when:ctime(c),title:c.title,note:[c.discipline,c.coach?'with '+c.coach:null].filter(Boolean).join(', '),right:mine.some(function(e){ return e.class_id===c.id; })?chip('Checked in','ok'):null}; }),'No group classes today.')),
+    learnHome(),
     past.length?section('Finished packages',null,cards(past.map(pkgCard),'')):null,
     affMeCard(),
     section('My details',btn('Edit',editMe,'small'),h('div',{class:'panel pad kv narrow'},
