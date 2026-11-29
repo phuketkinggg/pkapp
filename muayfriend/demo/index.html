@@ -30,7 +30,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=265"></script>
+<script src="changelog.js?v=266"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -263,7 +263,7 @@ body.till #view{max-width:none}
 .tillleft input[type=search]{width:100%;box-sizing:border-box}
 .catchips{gap:6px}
 .tillgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
-.tabgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.tabbtn span{font-size:17px;font-weight:700}.cartbox.tabmode{outline:3px solid var(--accent,#c8102e)}.tabact .btn{flex:1}.ktab{font-size:20px}
+.tabgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px 8px;padding-top:8px}.tillbtn.topay{border:2px solid #d32f2f!important;position:relative}.topaytag{position:absolute;top:-9px;right:8px;background:#d32f2f;color:#fff;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.04em;padding:1px 7px;border-radius:4px;text-transform:uppercase}.tabbtn span{font-size:17px;font-weight:700}.cartbox.tabmode{outline:3px solid var(--accent,#c8102e)}.tabact .btn{flex:1}.ktab{font-size:20px}
 .tillbtn{display:flex;flex-direction:column;justify-content:space-between;gap:6px;min-height:78px;padding:10px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;cursor:pointer;font:inherit;color:inherit}
 .tillbtn:hover{border-color:var(--gold)}
 .tillbtn:active{transform:scale(.98)}
@@ -1055,6 +1055,8 @@ var FEATURES=[
   {k:'order_push',g:'Selling',n:'Kitchen notifications',d:'Every new kitchen order (from a room, the app, the till, a tab or a delivery app) sends a phone notification to the people on the list on the Kitchen screen. Managers and admins add or take people off there. By default: managers, admins, front desk, resort and kitchen. Tapping it opens the kitchen screen.',spa:false},
   {k:'shop_top',g:'Selling',n:'Most used row on the till',d:'The till shows the products sold most at that shop in the last 30 days as one row at the top, so staff find them in one tap.'},
   {k:'shop_modifiers',g:'Selling',n:'Modifiers',d:'Choices with their own price, asked when a product is added at the till or in the app: milk (oat +20), hot or iced, extras (add cheese +30), sweetness. Some must be chosen, some allow several. The kitchen and the receipt show them after the name.'},
+  {k:'till_private',g:'Selling',n:'Book a private from the shop',d:'Book a private at the till: find the customer or add a new one, pick the time and a free coach (next in line is picked for you), use their pack if they have one, then pay now or leave it as To be paid. Privates not paid yet show at the top of the shop in red until they are paid.'},
+  {k:'desk_shop_start',g:'Selling',n:'Front desk opens on the Shop',d:'Front desk logins start on the Shop, where they sell, book privates and take payments. Schedule, customers and packages are still one tap away.',def:false},
   {k:'shop_tabs',g:'Selling',n:'Tabs at the till',d:'Running tabs for tables or people: put an order on Table 1, the kitchen gets it and the till is free for the next customer. Add more to the tab any time, then bring it up at the end, print the bill and take payment. A line added in the last 10 minutes can be taken off; after that a manager uses their PIN.'},
   {k:'coach_docs',g:'Training',n:'Coaching documents',d:'A library in Coaching for PDFs, Word, Excel and PowerPoint files. Upload once, then use them in action groups and in Education lessons.'},
   {k:'package_pause',g:'Selling',n:'Pause a package',d:'The owner can pause a member\'s package, for example for an injury, with a reason, who authorised it and their password. While paused it cannot be used to check in, and the days are added to the end date.'},
@@ -1163,7 +1165,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=200; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=201; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -8602,10 +8604,67 @@ function vStaffTabs(){
 /* running tabs (feature shop_tabs): Table 1, Table 2 or a name. The order goes to the kitchen, the till is free for the next
    customer, more is added any time, and the tab is paid at the end like an order waiting for payment */
 function tabAge(o){ var m=Math.max(0,Math.round((Date.now()-new Date(o.at))/60000)); return m<60?m+' min':Math.floor(m/60)+' h '+(m%60)+' min'; }
+/* ---------- a private straight from the shop (feature till_private): the customer (old or new), the time, a free coach
+   (next in line picked for you), their pack if they have one, then pay now or To be paid ---------- */
+function tillCoachOpts(date,time,minutes){ var ch=coaches(), wk=ymd(new Date(Date.now()-6*864e5));
+  var count=function(id){ return S.privates.filter(function(x){ return x.coach_id===id&&x.date>=wk&&(x.status==='confirmed'||x.status==='done'); }).length; };
+  var free=ch.filter(function(c){ return !time||!coachBusy(c.id,date,time,null,minutes); }).sort(function(a,b){ return count(a.id)-count(b.id)||String(a.name).localeCompare(b.name); });
+  var busy=ch.filter(function(c){ return free.indexOf(c)<0; });
+  return free.map(function(c,i){ return [c.id,c.name+(i===0?' (next in line)':'')+', free']; }).concat(busy.map(function(c){ return [c.id,c.name+', busy then']; })); }
+function tillPrivate(){
+  if(!coaches().length){ toast('Add a coach first, in Staff.'); return; }
+  var direct=sortBy(S.sources,'name').filter(function(x){ return /^direct$/i.test(x.name); })[0]||sortBy(S.sources,'name')[0];
+  var cs=sortBy(S.customers.filter(function(c){ return !c.is_agency&&!c.merged_into; }),'name');
+  function match(q){ q=String(q||'').toLowerCase().trim(); if(q.length<2) return [['','Type 2 letters of their name above']];
+    var l=cs.filter(function(c){ return (c.name+' '+(c.email||'')+' '+(c.phone||'')).toLowerCase().indexOf(q)>=0; }).slice(0,30);
+    return l.length?l.map(function(c){ var pk=packOpts(c.id,{}).length-1; return [c.id,c.name+(c.phone?', '+c.phone:'')+(pk?', has a privates pack':'')]; }):[['','Nobody with that name. Choose New customer.']]; }
+  function price(cid,coachId,packId){ var pk=packId&&byId('purchases',packId); if(pk) return perSession(pk);
+    var c=byId('customers',cid), pr=direct?srcPrice(direct,(c&&c.price_group)||'standard'):null, co=byId('staff',coachId);
+    if(co&&co.private_rate_thb) pr=co.private_rate_thb; return pr; }
+  var now=new Date(), t0=pHM(Math.ceil((now.getHours()*60+now.getMinutes())/30)*30), d0=ymd(now), c0=tillCoachOpts(d0,t0,60);
+  openForm({title:'Book a private',saveLabel:'Book it',doneMsg:'Private booked.',
+    values:{who:'old',date:d0,time:t0,minutes:'60',coach_id:c0[0]&&c0[0][0],pay:'now',price_thb:price(null,c0[0]&&c0[0][0],'')},
+    fields:[
+      {key:'who',label:'Customer',type:'select',options:[['old','Old customer, find their name'],['new','New customer']],onChange:function(v,set,get,o,show){ ['find','customer_id'].forEach(function(k){ show(k,v==='old'); }); ['name','phone','email'].forEach(function(k){ show(k,v==='new'); }); if(v==='new'){ o('purchase_id',[['','Pay for this private']]); set('price_thb',price(null,get('coach_id'),'')); } }},
+      {key:'find',label:'Find them',live:true,hint:'Type their name, phone or email.',onChange:function(v,set,get,o,show){ var m=match(v); o('customer_id',m); var cid=m[0][0]; o('purchase_id',cid?packOpts(cid,{}).map(function(x){ return [x[0],x[0]?'Use their pack: '+x[1]:'Pay for this private']; }).reverse():[['','Pay for this private']]); set('price_thb',price(cid,get('coach_id'),get('purchase_id'))); show('pay',!get('purchase_id')); show('price_thb',!get('purchase_id')); }},
+      {key:'customer_id',label:'Name',type:'select',options:[['','Type 2 letters of their name above']],onChange:function(v,set,get,o,show){ o('purchase_id',v?packOpts(v,{}).map(function(x){ return [x[0],x[0]?'Use their pack: '+x[1]:'Pay for this private']; }).reverse():[['','Pay for this private']]); set('price_thb',price(v,get('coach_id'),get('purchase_id'))); show('pay',!get('purchase_id')); show('price_thb',!get('purchase_id')); }},
+      {key:'name',label:'Full name',hide:true},{key:'phone',label:'Phone or WhatsApp',hide:true},{key:'email',label:'Email',type:'email',hide:true,hint:'Optional. Needed later to give them the app.'},
+      {key:'date',label:'Day',type:'date',required:true,onChange:function(v,set,get,o){ o('coach_id',tillCoachOpts(v,get('time'),get('minutes'))); }},
+      {key:'time',label:'Start time',type:'time',required:true,onChange:function(v,set,get,o){ o('coach_id',tillCoachOpts(get('date'),v,get('minutes'))); }},
+      {key:'minutes',label:'How long',type:'select',options:[['60','1 hour'],['90','1 hour 30 minutes'],['120','2 hours']],onChange:function(v,set,get,o){ o('coach_id',tillCoachOpts(get('date'),get('time'),v)); }},
+      {key:'coach_id',label:'Coach',type:'select',options:c0,hint:'Free coaches first. Next in line is the free coach with the fewest privates this week.',onChange:function(v,set,get){ set('price_thb',price(get('who')==='old'?get('customer_id'):null,v,get('purchase_id'))); }},
+      {key:'purchase_id',label:'Paid with',type:'select',options:[['','Pay for this private']],onChange:function(v,set,get,o,show){ show('pay',!v); show('price_thb',!v); set('price_thb',price(get('customer_id'),get('coach_id'),v)); }},
+      {key:'price_thb',label:'Price (THB)',type:'number'},
+      {key:'pay',label:'Payment',type:'select',options:[['now','Paying now'],['later','Not paid yet: To be paid']]}],
+    onSave:function(v){
+      var isNew=v.who==='new';
+      if(isNew&&!String(v.name||'').trim()) return 'Type the name of the new customer.';
+      if(!isNew&&!v.customer_id) return 'Find the customer, or choose New customer.';
+      if(!v.coach_id) return 'Choose a coach.';
+      var busy=coachBusy(v.coach_id,v.date,v.time,null,v.minutes); if(busy) return busy;
+      var pk=v.purchase_id?byId('purchases',v.purchase_id):null;
+      if(!pk&&!(Number(v.price_thb)>0)) return 'Type the price.';
+      var co=byId('staff',v.coach_id);
+      var made=isNew?save('customers',null,{name:String(v.name).trim(),phone:String(v.phone||'').trim()||null,email:String(v.email||'').trim().toLowerCase()||null,price_group:'standard'}):Promise.resolve(v.customer_id);
+      return made.then(function(cid){
+        var body={customer_id:cid,coach_id:v.coach_id,date:v.date,time:v.time,minutes:Number(v.minutes)||60,status:'confirmed',source_id:direct?direct.id:null,
+          purchase_id:pk?pk.id:null,price_thb:pk?perSession(pk):Math.round(Number(v.price_thb)),paid:!!pk,method:null,coach_pct:co&&co.commission_pct!=null?co.commission_pct:50};
+        return save('privates',null,body).then(function(id){ return Promise.all([reload('privates'),isNew?reload('customers'):null]).then(function(){ return id; }); });
+      }).then(function(id){ var pr=byId('privates',id);
+        setTimeout(function(){ if(pk) toast('Booked with '+nameOf('staff',v.coach_id)+'. One session taken off their pack.');
+          else if(v.pay==='now'&&pr) payPrivate(pr); else toast('Booked. It shows at the top of the shop as To be paid until they pay.'); },80); }); }});
+}
+/* privates not paid yet: at the top of the shop in red until they are paid */
+function tillOwesBox(){ if(!featOn('till_private')||!S.privates) return null;
+  var today=ymd(new Date()), l=S.privates.filter(function(p){ return privOwes(p)&&p.date<=today&&p.date>=ymd(new Date(Date.now()-30*864e5)); });
+  if(!l.length) return null;
+  return section('To be paid',null,h('div',{class:'tabgrid'},sortBy(l,'date').map(function(p){
+    return h('button',{type:'button',class:'tillbtn tabbtn topay',onclick:function(){ payPrivate(p); }},h('span',{class:'notr'},pWho(p)),
+      h('small',null,'Private '+(p.date===today?'':fmtDate(p.date)+' ')+String(p.time||'').slice(0,5)+(p.coach_id?' with '+nameOf('staff',p.coach_id):'')),h('b',null,thb(p.price_thb)),h('em',{class:'topaytag'},'To be paid')); }))); }
 function tabsBox(tabs){ if(!featOn('shop_tabs')||!tabs.length) return null;
   return section('Open tabs ('+tabs.length+')',null,h('div',{class:'tabgrid'},sortBy(tabs.slice(),'tab').map(function(o){ var n=o.items.reduce(function(t,i){ return t+Number(i.qty||0); },0);
-    return h('button',{type:'button',class:'tillbtn tabbtn'+(ui.tabTarget&&ui.tabTarget.id===o.id?' on':''),onclick:function(){ tabDlg(o); }},
-      h('span',{class:'notr'},o.tab),h('small',null,n+' item'+(n===1?'':'s')+', '+tabAge(o)),h('b',null,thb(o.total))); }))); }
+    return h('button',{type:'button',class:'tillbtn tabbtn topay'+(ui.tabTarget&&ui.tabTarget.id===o.id?' on':''),onclick:function(){ tabDlg(o); }},
+      h('span',{class:'notr'},o.tab),h('small',null,n+' item'+(n===1?'':'s')+', '+tabAge(o)),h('b',null,thb(o.total)),h('em',{class:'topaytag'},'To be paid')); }))); }
 function tabSend(t,b){
   if(!cart().length){ toast('Tap products first.'); return Promise.resolve(); }
   if(cart().some(function(l){ return l.pkg; })){ toast('Training packages cannot go on a tab. Sell them on their own.'); return Promise.resolve(); }
@@ -8715,6 +8774,7 @@ function vShop(){
   var today=SALES?SALES.orders.filter(function(o){ return !o.location_id||o.location_id===loc; }):[];
   return [pageHead('Shop',fmtDate(ymd(new Date()))+(SALES?'. Sales today '+(thb(today.filter(function(o){ return o.status==='paid'||o.status==='room'; }).reduce(function(t,o){ return t+o.total; },0))||'0 THB'):''),null),
     head,
+    tillOwesBox(),
     tabsBox(tabs),
     /cafe/i.test(locName(loc))?mealPlansBox():null,
     pend.length&&isBoss()?section('Waiting for your approval',null,cards(pend.map(function(a){ return {when:(a.kind==='refund'?'Refund ':'Discount ')+thb(a.amount)+(a.order?' on sale #'+a.order:''),title:a.reason,note:'Asked by '+(a.by||'staff')+' at '+new Date(a.at).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}),
@@ -8724,7 +8784,8 @@ function vShop(){
       act:[shift?payList(PAYS).filter(function(m){ return m[0]!=='room'&&m[0]!=='bill'; }).map(function(m){ return btn(m[1],function(){ payDlg(m[0],o); },m[0]==='cash'?'primary small':'small'); }):chip('Open a shift to take payment','warn'),btn('Cancel order',function(){ refundDlg(o); },'small')]}; }),'')):null,
     h('div',{class:'till'},h('div',{class:'tillleft'},search,topRow,cats.length||gymTill(loc)?h('div',{class:'row wrap catchips'},btn('All',function(){ ui.shopCat=''; schedule(); },!ui.shopCat?'primary small':'small'),
         cats.map(function(c){ return btn(c.name,function(){ ui.shopCat=c.id; ui.shopQ=''; schedule(); },ui.shopCat===c.id?'primary small':'small'); }),
-        gymTill(loc)?btn('Training packages',function(){ ui.shopCat='__pk'; ui.shopQ=''; schedule(); },pkMode?'primary small':'small'):null):null,grid),cartBox),
+        gymTill(loc)?btn('Training packages',function(){ ui.shopCat='__pk'; ui.shopQ=''; schedule(); },pkMode?'primary small':'small'):null,
+        gymTill(loc)&&featOn('till_private')&&tabOn('privates')?btn('Book a private',tillPrivate,'primary small'):null):null,grid),cartBox),
     section('Sales today',null,cards(today.slice(0,40).map(function(o){
       var st=o.status==='refunded'?chip('Refunded','bad'):o.status==='waiting'?chip(o.billed?'On their bill':'Not paid','warn'):chip(payName(o.method)+(o.fee?', card fee '+thb(o.fee):''),'ok');
       return {when:'#'+o.number+' '+new Date(o.at).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}),right:st,title:thb(o.total)+(o.tab?', '+o.tab:'')+(o.room?', '+o.room:o.customer?', '+o.customer:'')+(o.source==='app'?' (app)':''),
@@ -13641,6 +13702,7 @@ function startStaff(row){
     me=row.role==='admin'?Object.assign({},row,{role:'manager',admin:true}):row; db=makeDb();
     if(me.admin&&!can('edit')) $who.firstChild.appendChild(h('span',{class:'chip warn',style:'margin-left:6px'},'View only'));
     TABS=staffTabs(row); loadPlatform().catch(function(){}); loadOnboard(); if(SPA&&ui.tab==='today') ui.tab='board';
+    if(row.role==='front_desk'&&featOn('desk_shop_start')&&TABS.some(function(t){ return t[0]==='shop'; })) ui.tab='shop';
     if(staffCodeOk()&&row.role!=='manager') ui.tab='clock';
     if(!TABS.some(function(t){return t[0]===ui.tab;})&&!(ui.tab==='chat'&&ui.openChatId)) ui.tab=TABS[0][0];
     return loadAll().then(function(){ allReady=true; if(pref('pk_kiosk')==='1'&&!VIEWAS) enterKiosk(); else schedule(); });
