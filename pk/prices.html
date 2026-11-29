@@ -228,7 +228,7 @@ function buy(p,g){
   }
   if(!(priv&&p.visits)&&p.id){ var xb=document.createElement('div'); sb.appendChild(xb); recBox(xb,p); }
   if(offerFits(p)){ var ob=document.createElement('div'); sb.appendChild(ob); offerBox(ob); }
-  $('b-gift').checked=false; $('giftBox').hidden=true; sb.hidden=false; 
+  $('b-gift').checked=false; $('giftBox').hidden=true; sb.hidden=false; (function(){ var nl=$('b-name').parentNode.firstChild, el=$('b-email').parentNode.firstChild; if(nl&&nl.nodeType===3) nl.nodeValue='Full name'; if(el&&el.nodeType===3) el.nodeValue='Email'; })(); 
   payLabel(); $('payBtn').disabled=false; $('berr').hidden=true; $('buyForm').hidden=false; $('ppView').hidden=true; $('buyWhat').hidden=false;
   try{ var m=JSON.parse(localStorage.getItem('pk_buyer')||'{}'); ['name','email','phone'].forEach(function(k){ if(m[k]&&!$('b-'+k).value) $('b-'+k).value=m[k]; }); }catch(e){}
   openDlg($('buy'));
@@ -239,7 +239,7 @@ function giftDone(box){ var g=null; try{ g=JSON.parse(localStorage.getItem('pk_g
   if(!g||Date.now()-g.at>2*864e5) return; $('doneTitle').textContent='Your gift is on its way';
   box.innerHTML='<p style="font-size:20px;margin:0 0 8px"><b>Thank you. The gift voucher for '+PK.esc(g.to)+' is paid.</b></p><p>We are emailing the voucher to <b>'+PK.esc(g.email)+'</b> now, with its number and the date it must be used by. Print it or forward the email.</p><p class="sub">'+PK.esc(g.to)+' shows the voucher at reception to start. Not there in a few minutes? Check your spam folder, or <a href="'+PK.wa('Hi Phuket King, I bought a gift voucher online for '+g.to+'.')+'" target="_blank" rel="noopener">WhatsApp us</a>.</p>'; }
 function giftOn(){ return !!($('b-gift')&&$('b-gift').checked); }
-$('b-gift').addEventListener('change',function(){ var on=giftOn(); $('giftBox').hidden=!on; $('startBox').hidden=on; if(on){ T('buy_gift',cur?cur.name:''); setTimeout(function(){ $('b-gto').focus(); },30); } payLabel(); });
+$('b-gift').addEventListener('change',function(){ var on=giftOn(); $('giftBox').hidden=!on; $('startBox').hidden=on; var nl=$('b-name').parentNode.firstChild, el=$('b-email').parentNode.firstChild; if(nl&&nl.nodeType===3) nl.nodeValue=on?'Your full name':'Full name'; if(el&&el.nodeType===3) el.nodeValue=on?'Your email (we send you the voucher)':'Email'; if(on){ T('buy_gift',cur?cur.name:''); setTimeout(function(){ $('b-gto').focus(); },30); } payLabel(); });
 $('closeDone').onclick=function(){ $('done').close(); };
 $('buyForm').addEventListener('submit',function(e){ e.preventDefault(); if(!cur) return;
   var err=$('berr'), btn=$('payBtn'), name=$('b-name').value.trim(), email=$('b-email').value.trim(), st=$('b-start');
