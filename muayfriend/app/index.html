@@ -38,7 +38,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=267"></script>
+<script src="changelog.js?v=268"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1063,6 +1063,7 @@ var FEATURES=[
   {k:'order_push',g:'Selling',n:'Kitchen notifications',d:'Every new kitchen order (from a room, the app, the till, a tab or a delivery app) sends a phone notification to the people on the list on the Kitchen screen. Managers and admins add or take people off there. By default: managers, admins, front desk, resort and kitchen. Tapping it opens the kitchen screen.',spa:false},
   {k:'shop_top',g:'Selling',n:'Most used row on the till',d:'The till shows the products sold most at that shop in the last 30 days as one row at the top, so staff find them in one tap.'},
   {k:'shop_modifiers',g:'Selling',n:'Modifiers',d:'Choices with their own price, asked when a product is added at the till or in the app: milk (oat +20), hot or iced, extras (add cheese +30), sweetness. Some must be chosen, some allow several. The kitchen and the receipt show them after the name.'},
+  {k:'gift_vouchers',g:'Selling',n:'Gift vouchers',d:'Any package on your website can be bought as a gift. Once paid, a voucher with its own number and a use by date (6 months unless changed) is emailed to the buyer and the person it is for. The front desk uses it in Shop, Gift vouchers: the package moves to the person and starts.'},
   {k:'till_private',g:'Selling',n:'Book a private from the shop',d:'Book a private at the till: find the customer or add a new one, pick the time and a free coach (next in line is picked for you), use their pack if they have one, then pay now or leave it as To be paid. Privates not paid yet show at the top of the shop in red until they are paid.'},
   {k:'desk_shop_start',g:'Selling',n:'Front desk opens on the Shop',d:'Front desk logins start on the Shop, where they sell, book privates and take payments. Schedule, customers and packages are still one tap away.',def:false},
   {k:'shop_tabs',g:'Selling',n:'Tabs at the till',d:'Running tabs for tables or people: put an order on Table 1, the kitchen gets it and the till is free for the next customer. Add more to the tab any time, then bring it up at the end, print the bill and take payment. A line added in the last 10 minutes can be taken off; after that a manager uses their PIN.'},
@@ -1173,7 +1174,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=201; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=202; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -8662,6 +8663,48 @@ function tillPrivate(){
         setTimeout(function(){ if(pk) toast('Booked with '+nameOf('staff',v.coach_id)+'. One session taken off their pack.');
           else if(v.pay==='now'&&pr) payPrivate(pr); else toast('Booked. It shows at the top of the shop as To be paid until they pay.'); },80); }); }});
 }
+/* ---------- gift vouchers (feature gift_vouchers): bought as a gift on the website, emailed with a number; the desk redeems them here ---------- */
+var VOUCH=null;
+function loadVouch(){ return sb.rpc('voucher_list').then(must).then(function(d){ VOUCH=d||{list:[]}; schedule(); }).catch(function(e){ VOUCH={list:[],err:errText(e)}; schedule(); }); }
+function vouchStatus(v){ return v.status==='redeemed'?chip('Used'+(v.used_by?' by '+v.used_by:''),'ok'):v.status==='expired'?chip('Ran out '+fmtDate(v.valid_until),'bad'):v.status==='void'?chip('Cancelled','bad'):chip('Ready to use, by '+fmtDate(v.valid_until),'warn'); }
+function vouchRedeem(v){
+  var cs=sortBy(S.customers.filter(function(c){ return !c.is_agency; }),'name');
+  function match(q){ q=String(q||'').toLowerCase().trim(); if(q.length<2) return [['','Type 2 letters of their name above']];
+    var l=cs.filter(function(c){ return (c.name+' '+(c.email||'')+' '+(c.phone||'')).toLowerCase().indexOf(q)>=0; }).slice(0,30);
+    return l.length?l.map(function(c){ return [c.id,c.name+(c.phone?', '+c.phone:'')]; }):[['','Nobody with that name. Choose New customer.']]; }
+  openForm({title:'Use gift voucher '+v.code,note:v.package+'. For '+v.to_name+'. Use by '+fmtDate(v.valid_until)+'.',saveLabel:'Use the voucher',doneMsg:'Voucher used. The package is on their account.',
+    values:{who:'old',find:v.to_name,start:ymd(new Date())},
+    fields:[{key:'who',label:'Who is using it?',type:'select',options:[['old','Someone already with us'],['new','New customer']],onChange:function(x,set,get,o,show){ ['find','customer_id'].forEach(function(k){ show(k,x==='old'); }); ['name','phone','email'].forEach(function(k){ show(k,x==='new'); }); }},
+      {key:'find',label:'Find them',live:true,onChange:function(x,set,get,o){ o('customer_id',match(x)); }},
+      {key:'customer_id',label:'Name',type:'select',options:match(v.to_name)},
+      {key:'name',label:'Full name',hide:true,def:v.to_name},{key:'phone',label:'Phone or WhatsApp',hide:true},{key:'email',label:'Email',type:'email',hide:true,def:v.to_email||''},
+      {key:'start',label:'Start date',type:'date',hint:'Only for packages that run from a date. Others start at the first class.'}],
+    onSave:function(x){ var isNew=x.who==='new';
+      if(isNew&&!String(x.name||'').trim()) return 'Type their name.';
+      if(!isNew&&!x.customer_id) return 'Find them, or choose New customer.';
+      var made=isNew?save('customers',null,{name:String(x.name).trim(),phone:String(x.phone||'').trim()||null,email:String(x.email||'').trim().toLowerCase()||null,price_group:'standard'}):Promise.resolve(x.customer_id);
+      return made.then(function(cid){ return sb.rpc('voucher_redeem',{p_code:v.code,p_customer:cid,p_start:x.start||null}).then(must); })
+        .then(function(){ VOUCH=null; return Promise.all([reload('purchases'),isNew?reload('customers'):null]); }); }}); }
+function vouchFind(){ openForm({title:'Use a gift voucher',saveLabel:'Find',fields:[{key:'code',label:'Voucher number',required:true,hint:'As on the voucher, for example '+((VOUCH&&VOUCH.cfg&&VOUCH.cfg.prefix)||'GV')+'079.'}],
+  onSave:function(x){ var c=String(x.code||'').toUpperCase().replace(/\s/g,''), v=((VOUCH&&VOUCH.list)||[]).filter(function(y){ return y.code===c; })[0];
+    if(!v) return 'No voucher with that number.'; if(v.status==='redeemed') return 'This voucher was already used'+(v.used_by?' by '+v.used_by:'')+'.'; if(v.status==='expired') return 'This voucher ran out on '+fmtDate(v.valid_until)+'.';
+    setTimeout(function(){ vouchRedeem(v); },60); return true; }}); }
+function vouchCfg(){ var c=(VOUCH&&VOUCH.cfg)||{};
+  openForm({title:'Gift voucher settings',values:{prefix:c.prefix,next:c.next,months:c.months},saveLabel:'Save',doneMsg:'Saved.',fields:[
+    {key:'prefix',label:'Letters before the number',required:true,hint:'For example GV makes GV001.'},
+    {key:'next',label:'Next number',type:'number',required:true},
+    {key:'months',label:'Months to use it',type:'number',required:true,hint:'A voucher must be used within this many months of buying.'}],
+    onSave:function(x){ return sb.rpc('voucher_cfg_save',{p:{prefix:String(x.prefix||'').trim(),next:Math.round(x.next||0),months:Math.round(x.months||0)}}).then(must).then(function(){ VOUCH=null; }); }}); }
+function vVouchers(){
+  if(VOUCH===null){ loadVouch(); return [pageHead('Gift vouchers',''),h('div',{class:'panel empty'},'Loading.')]; }
+  var l=VOUCH.list||[], c=VOUCH.cfg||{};
+  return [h('div',null,linkBtn('Back to the shop',function(){ ui.shopView=''; schedule(); })),
+    pageHead('Gift vouchers','Any package on the website can be bought as a gift. Once paid, the voucher is emailed with its number, valid for '+(c.months||6)+' months. Next number: '+(c.prefix||'')+String(c.next||1).padStart(3,'0')+'.',
+      h('div',{class:'row'},btn('Use a voucher',vouchFind,'primary'),me.role==='manager'?btn('Settings',vouchCfg,'small'):null)),
+    VOUCH.err?h('div',{class:'panel empty'},VOUCH.err):
+    cards(l.map(function(v){ return {when:v.code+', '+fmtDate(ymd(new Date(v.bought))),right:vouchStatus(v),title:v.package+', for '+v.to_name,
+      note:'Bought by '+v.buyer+(v.buyer_email?' ('+v.buyer_email+')':'')+(v.price?', '+thb(v.price):'')+'. '+(v.mail_error?'Email not sent: '+v.mail_error:v.mailed?'Emailed '+fmtDate(ymd(new Date(v.mailed)))+'.':'Email not sent yet.'),
+      act:[v.status==='active'?btn('Use it',function(){ vouchRedeem(v); },'primary small'):null,v.status!=='redeemed'?btn('Send email again',function(){ run(sb.rpc('voucher_resend',{p_id:v.id}).then(must),'Sending the voucher again.'); },'small'):null]}; }),'No gift vouchers yet. They appear here when someone buys a package as a gift on the website.')]; }
 /* privates not paid yet: at the top of the shop in red until they are paid */
 function tillOwesBox(){ if(!featOn('till_private')||!S.privates) return null;
   var today=ymd(new Date()), l=S.privates.filter(function(p){ return privOwes(p)&&p.date<=today&&p.date>=ymd(new Date(Date.now()-30*864e5)); });
@@ -8726,6 +8769,7 @@ function vShop(){
   if(ui.shopView==='report'&&isBoss()) return vReport();
   if(ui.shopView==='stock'&&isBoss()) return vStock();
   if(ui.shopView==='tabs') return vStaffTabs();
+  if(ui.shopView==='vouchers') return vVouchers();
   var loc=shopLoc(), L=SHOP.locations||[];
   if(!loc) return [pageHead('Shop','Which shop is this till?'),h('div',{class:'panel pad'},h('p',null,'Choose once on this phone or tablet. You can change it later.'),
     h('div',{class:'row wrap'},L.map(function(l){ return btn(l.name,function(){ setShopLoc(l.id); },'primary'); })))];
@@ -8747,6 +8791,7 @@ function vShop(){
     isBoss()?btn('Sales report',function(){ ui.shopView='report'; ui.report=null; schedule(); },'small'):null,
     me.role==='manager'?btn('Products',function(){ ui.shopView='products'; schedule(); },'small'):null,
     btn('Staff tabs',function(){ ui.shopView='tabs'; TABS_ST=null; schedule(); },'small'),
+    featOn('gift_vouchers')?btn('Gift vouchers',function(){ ui.shopView='vouchers'; VOUCH=null; schedule(); },'small'):null,
     isBoss()?btn(SHOP.has_pin?'Change my PIN':'Set my approval PIN',pinDlg,SHOP.has_pin?'small':'primary small'):null);
   var search=h('input',{id:'shop-q',type:'search',placeholder:'Search products',value:ui.shopQ||'',oninput:function(e){ ui.shopQ=e.target.value; schedule(); }});
   /* most used: the products sold most at this shop in the last 30 days, one row on top */
