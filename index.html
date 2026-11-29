@@ -1054,6 +1054,7 @@ var FEATURES=[
   {k:'order_push',g:'Selling',n:'Kitchen notifications',d:'Every new kitchen order (from a room, the app, the till, a tab or a delivery app) sends a phone notification to the people on the list on the Kitchen screen. Managers and admins add or take people off there. By default: managers, admins, front desk, resort and kitchen. Tapping it opens the kitchen screen.',spa:false},
   {k:'shop_top',g:'Selling',n:'Most used row on the till',d:'The till shows the products sold most at that shop in the last 30 days as one row at the top, so staff find them in one tap.'},
   {k:'shop_modifiers',g:'Selling',n:'Modifiers',d:'Choices with their own price, asked when a product is added at the till or in the app: milk (oat +20), hot or iced, extras (add cheese +30), sweetness. Some must be chosen, some allow several. The kitchen and the receipt show them after the name.'},
+  {k:'purchase_change',g:'Selling',n:'Change a package',d:'Change package on a customer\'s package: pick another one. When it costs less, the difference goes back, straight to their card through Stripe when they paid online, or by cash or transfer. When it costs more, the rest shows as to pay. A manager PIN every time.'},
   {k:'gift_vouchers',g:'Selling',n:'Gift vouchers',d:'Any package on your website can be bought as a gift. Once paid, a voucher with its own number and a use by date (6 months unless changed) is emailed to the buyer and the person it is for. The front desk uses it in Shop, Gift vouchers: the package moves to the person and starts.'},
   {k:'till_private',g:'Selling',n:'Book a private from the shop',d:'Book a private at the till: find the customer or add a new one, pick the time and a free coach (next in line is picked for you), use their pack if they have one, then pay now or leave it as To be paid. Privates not paid yet show at the top of the shop in red until they are paid.'},
   {k:'desk_shop_start',g:'Selling',n:'Front desk opens on the Shop',d:'Front desk logins start on the Shop, where they sell, book privates and take payments. Schedule, customers and packages are still one tap away.',def:false},
@@ -3147,6 +3148,35 @@ function refundTab(kind,x){
       info.max?h('div',{class:'fgrid'},field('rf-amt','Give back (THB)',amt),field('rf-meth','How',meth)):null,field('rf-pin','Manager PIN',pin),field('rf-why','Why',why),err,
       h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),b))));
     setTimeout(function(){ (info.max?amt:pin).focus(); },30);
+  }).catch(function(e){ toast(errText(e)); });
+}
+/* change a package to another one (feature purchase_change): the difference goes back, to their card through Stripe when
+   they paid online, or by cash or transfer; when the new one costs more, the rest shows as to pay. Manager PIN. */
+function changePurchase(x){
+  sb.rpc('purchase_change_options',{p_id:x.id}).then(must).then(function(info){
+    var opts=info.options||[]; if(!opts.length){ toast('No other package to change to.'); return; }
+    var sel=h('select',{id:'pc-pkg'},[h('option',{value:''},'Choose the new package')].concat(opts.map(function(o){ return h('option',{value:o.id},o.name+', '+thb(o.price)+(o.back?', '+thb(o.back)+' back':o.owe?', '+thb(o.owe)+' more to pay':'')); })));
+    var meth=h('select',{id:'pc-meth'},(info.online?[['stripe','Back to their card (Stripe, done for you)']]:[]).concat(payList([['cash','Cash'],['transfer','Bank transfer'],['card','Card machine']]),[['stripe_done','Stripe, already refunded there']]).map(function(o){ return h('option',{value:o[0]},o[1]); }));
+    var pin=h('input',{id:'pc-pin',type:'password',inputmode:'numeric',autocomplete:'off',placeholder:'Manager PIN'}), why=h('input',{id:'pc-why',type:'text',placeholder:'For example: wanted training only'});
+    var sum=h('p',{class:'sub'},''), err=h('p',{class:'ferr',role:'alert',hidden:true}), busy=false, mrow=field('pc-meth','How the money goes back',meth);
+    function pick(){ var o=opts.filter(function(y){ return y.id===sel.value; })[0]; mrow.hidden=!(o&&o.back);
+      sum.textContent=!o?'':o.back?thb(o.back)+' goes back to them. The package becomes '+o.name+'.':o.owe?'The package becomes '+o.name+' and '+thb(o.owe)+' more is to pay.':'The package becomes '+o.name+'. Nothing to pay or give back.'; }
+    sel.onchange=pick;
+    var b=btn('Change it',function(){ if(busy) return; err.hidden=true; var o=opts.filter(function(y){ return y.id===sel.value; })[0];
+      var bad=!o?'Choose the new package.':!pin.value?'A manager types their PIN.':!why.value.trim()?'Say why.':null; if(bad){ err.textContent=bad; err.hidden=false; return; }
+      busy=true; b.disabled=true; b.textContent='Working'; var m=meth.value, job;
+      if(o.back&&m==='stripe') job=sb.auth.getSession().then(function(rs){ var tok=rs&&rs.data&&rs.data.session&&rs.data.session.access_token;
+          return fetch(SB_URL+'/functions/v1/package-change',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(tok||SB_KEY)},body:JSON.stringify({purchase_id:x.id,package_id:o.id,pin:pin.value,reason:why.value.trim()})}).then(function(r){ return r.json(); })
+            .then(function(j){ if(!j||j.error) throw new Error(j&&j.error||'The change did not go through.'); return j; }); });
+      else job=sb.rpc('purchase_change',{p_id:x.id,p_package:o.id,p_pin:pin.value,p_reason:why.value.trim(),p_method:m==='stripe_done'?'stripe':m,p_dry:false,p_note:m==='stripe_done'?'refunded in Stripe':null}).then(must);
+      job.then(reloadMoney).then(function(){ $dlg.close(); toast('Changed to '+o.name+'.'+(o.back?' '+thb(o.back)+(m==='stripe'?' is going back to their card. It reaches them in 5 to 10 days.':' given back.'):'')); },
+        function(e){ busy=false; b.disabled=false; b.textContent='Change it'; err.textContent=errText(e); err.hidden=false; }); },'primary');
+    mrow.hidden=true;
+    shopDlg(h('div',{class:'billbox'},h('h2',null,'Change package'),h('p',null,nameOf('customers',x.customer_id)+': '+info.name+', '+thb(info.price)+(info.paid?', paid '+thb(info.paid):'')),
+      h('p',{class:'sub'},'Pick the package they should have. Visits already used still count. '+(info.online?'They paid online, so money back goes straight to their card.':'')+' Only a manager can do this, with their PIN.'),
+      field('pc-pkg','New package',sel),sum,mrow,field('pc-pin','Manager PIN',pin),field('pc-why','Why',why),err,
+      h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),b))));
+    setTimeout(function(){ sel.focus(); },30);
   }).catch(function(e){ toast(errText(e)); });
 }
 /* delete a package as if it never happened: check ins on it, privates booked on it, bill lines and payments all go */
@@ -10492,6 +10522,7 @@ function vCustomers(){
         {label:'',cell:function(p){ var stayTr=p.stay_id&&p.package_name==='Stay: group Muay Thai included';
           return h('div',{class:'row'},owedOf(p)&&p.ordered_in_app&&!Number(p.paid_thb)?btn('Take payment',function(){ takePayment(p); },'primary small'):null,featOn('receipt_send')&&Number(p.paid_thb)>0&&!stayTr?btn('Receipt',function(){ sendReceipt('purchase',p.id,p.package_name); },'small'):null,btn('Edit',function(){ editPurchase(p); },'small'),
             featOn('package_pause')&&isOwner()&&!p.cancelled&&!p.refunded_at&&!stayTr&&!(p.covers&&!p.covers.length)?(pauseSet(p)?btn('Turn back on',function(){ resumeDlg(c,p); },'small'):btn('Pause',function(){ pauseDlg(c,p); },'small')):null,
+            !p.refunded_at&&!p.cancelled&&!stayTr&&featOn('purchase_change')?btn('Change package',function(){ changePurchase(p); },'small'):null,
             !p.refunded_at&&!stayTr?btn('Refund',function(){ refundTab('purchase',p); },'small'):null,me&&me.role==='manager'&&!stayTr?btn('Delete (mistake)',function(){ deletePurchase(p); },'small'):null);}}],ps,'No packages yet. Use Sell a package to record the first one.')),
       (function(){ var pv=S.privates.filter(function(x){ return !x.lead_id&&(x.customer_id===c.id||(x.also_customers||[]).indexOf(c.id)>=0); }).sort(function(a,b){ return (a.date+(a.time||''))<(b.date+(b.time||''))?1:-1; }); return pv.length?section('Privates',null,table([
         {label:'When',cell:function(x){ return linkBtn(fmtDate(x.date)+' '+pSpan(x),function(){ editPrivate(x); }); }},
