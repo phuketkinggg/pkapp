@@ -2,7 +2,7 @@ delete from mf.template where name like 'month_dates:%';
 insert into mf.template (ord, phase, kind, name, sql) values (405001, 4, 'patch', 'month_dates:405001', $TPL$create or replace function __Q__.month_count(p_days int) returns int language sql immutable set search_path = '' as $f$
   select case when p_days >= 28 and abs(p_days - round(p_days / 30.4375) * 30.4375) <= 3.5 then round(p_days / 30.4375)::int end
 $f$;$TPL$);
-insert into mf.template (ord, phase, kind, name, sql) values (405002, 4, 'patch', 'month_dates:405002', $TPL$create or replace function __Q__.month_dates() returns trigger language plpgsql set search_path = '' as $f$
+insert into mf.template (ord, phase, kind, name, sql) values (405002, 4, 'patch', 'month_dates:405002', $TPL$create or replace function __Q__.month_dates() returns trigger language plpgsql security definer set search_path = '' as $f$
 declare m int;
 begin
   if new.starts_on is null or new.expires_on is null or new.duration_days is null then return new; end if;
