@@ -41,7 +41,7 @@ begin
   back := greatest(least(paid, coalesce(k.price_thb, 0)) - x.price_thb, 0);
   if p_dry then
     return jsonb_build_object('back', back, 'owe', greatest(x.price_thb - paid, 0), 'new', x.name,
-      'session', (select split_part(y.stripe_session, ':', 1) from public.payments y where y.purchase_id = k.id and y.stripe_session like 'cs_%' and not coalesce(y.voided, false) and y.amount_thb > 0 order by y.created_at limit 1));
+      'session', (select split_part(y.stripe_session, ':', 1) from public.payments y where y.purchase_id = k.id and y.stripe_session like 'cs_%' and not coalesce(y.voided, false) and y.amount_thb > 0 order by y.day limit 1));
   end if;
   used := case when k.visit_limit is not null then greatest(k.visit_limit - coalesce(k.visits_left, k.visit_limit), 0) end;
   update public.purchases set package_id = x.id, package_name = x.name, price_thb = x.price_thb, covers = coalesce(x.covers, '{}'), times = x.times,
