@@ -7,7 +7,7 @@ create or replace function private.month_count(p_days int) returns int language 
   select case when p_days >= 28 and abs(p_days - round(p_days / 30.4375) * 30.4375) <= 3.5 then round(p_days / 30.4375)::int end
 $f$;
 
-create or replace function private.month_dates() returns trigger language plpgsql set search_path = '' as $f$
+create or replace function private.month_dates() returns trigger language plpgsql security definer set search_path = '' as $f$
 declare m int;
 begin
   if new.starts_on is null or new.expires_on is null or new.duration_days is null then return new; end if;
