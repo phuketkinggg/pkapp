@@ -59,6 +59,12 @@
   <div id="buyWhat" style="padding:14px 20px 0"></div>
   <div id="ppView" style="padding:14px 20px 22px" hidden></div>
   <form id="buyForm" novalidate>
+    <label class="giftpick" id="giftPick"><input type="checkbox" id="b-gift"> <span><b>This is a gift.</b> We email you a gift voucher to give, valid for 6 months.</span></label>
+    <div id="giftBox" hidden>
+      <label>Who is it for?<input id="b-gto" maxlength="80" placeholder="Their name, as it goes on the voucher"></label>
+      <label>Their email (optional)<input id="b-gemail" type="email" maxlength="120" placeholder="We send them the voucher too"></label>
+      <label>Message on the voucher (optional)<input id="b-gmsg" maxlength="300" placeholder="Happy Christmas, enjoy your week of training"></label>
+    </div>
     <div id="startBox"></div>
     <label>Full name<input id="b-name" autocomplete="name" required maxlength="80"></label>
     <label>Email<input id="b-email" type="email" autocomplete="email" required maxlength="120"></label>
@@ -222,11 +228,18 @@ function buy(p,g){
   }
   if(!(priv&&p.visits)&&p.id){ var xb=document.createElement('div'); sb.appendChild(xb); recBox(xb,p); }
   if(offerFits(p)){ var ob=document.createElement('div'); sb.appendChild(ob); offerBox(ob); }
+  $('b-gift').checked=false; $('giftBox').hidden=true; sb.hidden=false; 
   payLabel(); $('payBtn').disabled=false; $('berr').hidden=true; $('buyForm').hidden=false; $('ppView').hidden=true; $('buyWhat').hidden=false;
   try{ var m=JSON.parse(localStorage.getItem('pk_buyer')||'{}'); ['name','email','phone'].forEach(function(k){ if(m[k]&&!$('b-'+k).value) $('b-'+k).value=m[k]; }); }catch(e){}
   openDlg($('buy'));
 }
 $('closeBuy').onclick=function(){ $('buy').close(); };
+/* a gift: the buyer gets a voucher by email; no start date or first private to choose now, the person picks when they use it */
+function giftDone(box){ var g=null; try{ g=JSON.parse(localStorage.getItem('pk_gift')||'null'); localStorage.removeItem('pk_gift'); }catch(e){}
+  if(!g||Date.now()-g.at>2*864e5) return; $('doneTitle').textContent='Your gift is on its way';
+  box.innerHTML='<p style="font-size:20px;margin:0 0 8px"><b>Thank you. The gift voucher for '+PK.esc(g.to)+' is paid.</b></p><p>We are emailing the voucher to <b>'+PK.esc(g.email)+'</b> now, with its number and the date it must be used by. Print it or forward the email.</p><p class="sub">'+PK.esc(g.to)+' shows the voucher at reception to start. Not there in a few minutes? Check your spam folder, or <a href="'+PK.wa('Hi Phuket King, I bought a gift voucher online for '+g.to+'.')+'" target="_blank" rel="noopener">WhatsApp us</a>.</p>'; }
+function giftOn(){ return !!($('b-gift')&&$('b-gift').checked); }
+$('b-gift').addEventListener('change',function(){ var on=giftOn(); $('giftBox').hidden=!on; $('startBox').hidden=on; if(on){ T('buy_gift',cur?cur.name:''); setTimeout(function(){ $('b-gto').focus(); },30); } payLabel(); });
 $('closeDone').onclick=function(){ $('done').close(); };
 $('buyForm').addEventListener('submit',function(e){ e.preventDefault(); if(!cur) return;
   var err=$('berr'), btn=$('payBtn'), name=$('b-name').value.trim(), email=$('b-email').value.trim(), st=$('b-start');
@@ -234,14 +247,18 @@ $('buyForm').addEventListener('submit',function(e){ e.preventDefault(); if(!cur)
   var bad=function(m){ T('buy_err',cur.name+': '+m); };
   if(name.length<2){ bad('name'); err.textContent='Type your full name.'; err.hidden=false; $('b-name').focus(); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ bad('email'); err.textContent='Type your email, so we can find your package when you arrive.'; err.hidden=false; $('b-email').focus(); return; }
-  if(st&&!st.value){ err.textContent='Choose the date you want to start.'; err.hidden=false; st.focus(); return; }
-  if(PVon&&PV){ var pe=PV.check(); if(pe){ err.textContent=pe; err.hidden=false; PV.el.scrollIntoView({block:'center',behavior:'smooth'}); return; } }
+  var gift=giftOn()?{to_name:$('b-gto').value.trim(),to_email:$('b-gemail').value.trim(),message:$('b-gmsg').value.trim()}:null;
+  if(gift&&gift.to_name.length<2){ bad('gift name'); err.textContent='Type the name of the person the gift is for.'; err.hidden=false; $('b-gto').focus(); return; }
+  if(gift&&gift.to_email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(gift.to_email)){ err.textContent='Check their email, or leave it empty.'; err.hidden=false; $('b-gemail').focus(); return; }
+  if(gift&&st) st.value=bkk(0);
+  if(!gift&&st&&!st.value){ err.textContent='Choose the date you want to start.'; err.hidden=false; st.focus(); return; }
+  if(!gift&&PVon&&PV){ var pe=PV.check(); if(pe){ err.textContent=pe; err.hidden=false; PV.el.scrollIntoView({block:'center',behavior:'smooth'}); return; } }
   try{ localStorage.setItem('pk_buyer',JSON.stringify({name:name,email:email,phone:$('b-phone').value.trim()})); }catch(x){}
   T('buy_pay',cur.name+(addsList().length?' + extras':'')+(ADD?' + course':'')); if(PVon&&PV&&PV.value().coach) T('buy_private',PV.value().coach_name);
   var pay=(document.querySelector('input[name=bpay]:checked')||{}).value||'card';
   btn.disabled=true; btn.textContent=pay==='pp'?'Making your QR':'Opening the secure payment page';
-  call({mode:'order',ref:window.PKREF?PKREF():null,ref_at:window.PKREFAT?PKREFAT():null,pay:pay,package_id:cur.id,name:name,email:email,phone:$('b-phone').value.trim(),note:$('b-note').value.trim(),start_on:st?st.value:'',private:PVon&&PV&&PV.value().coach?PV.value():null,addons:addsList().map(function(a){ return {package_id:a.package_id,qty:a.qty}; }),course_addon:ADD&&OFR?OFR.id:null,back:location.origin+location.pathname})
-    .then(function(d){ BST.paid=true; if(d.pp) showPP(d); else location.href=d.url; })
+  call({mode:'order',ref:window.PKREF?PKREF():null,ref_at:window.PKREFAT?PKREFAT():null,pay:pay,package_id:cur.id,name:name,email:email,phone:$('b-phone').value.trim(),note:$('b-note').value.trim(),start_on:st?st.value:'',gift:gift,private:!gift&&PVon&&PV&&PV.value().coach?PV.value():null,addons:addsList().map(function(a){ return {package_id:a.package_id,qty:a.qty}; }),course_addon:ADD&&OFR?OFR.id:null,back:location.origin+location.pathname})
+    .then(function(d){ BST.paid=true; try{ if(gift) localStorage.setItem('pk_gift',JSON.stringify({to:gift.to_name,email:email,at:Date.now()})); else localStorage.removeItem('pk_gift'); }catch(x){} if(d.pp) showPP(d); else location.href=d.url; })
     .catch(function(x){ T('buy_err',cur.name+': '+String(x.message||'').slice(0,60)); btn.disabled=false; payLabel(); err.textContent=x.message; err.hidden=false; if(PVon&&PV&&/free|time/i.test(x.message)) PV.reload(); });
 });
 /* PromptPay straight to the gym bank account: QR with the amount, the buyer taps I have paid, the front desk checks the bank and confirms */
@@ -267,7 +284,7 @@ function showPP(d){
 function waitPP(ref){ var box=$('doneBody'), tries=0; openDlg($('done'));
   function draw(s){
     if(s&&s.paid){ if(PK.conv) PK.conv('purchase',{id:ref}); try{ localStorage.removeItem('pk_pp'); }catch(e){} $('doneTitle').textContent=s.private?'Thank you for your booking':'You are in';
-      box.innerHTML=privDone(s.private,true)+'<p style="font-size:20px;margin:0 0 8px"><b>'+PK.esc(s.package)+'</b> is paid.</p><p>'+(s.private?'Book the rest of your sessions in the app or with us.</p><p>':'')+(s.start_on?'Your package starts on <b>'+PK.esc(longDate(s.start_on))+'</b>.':'No booking needed: just turn up. Your package starts automatically from your first class.')+'</p><p class="sub">When you arrive, type your name on the check in screen at the gym and tap it. Your classes are already on it. Sign in to the Phuket King app with the same email to see your package.</p>'; return; }
+      box.innerHTML=privDone(s.private,true)+'<p style="font-size:20px;margin:0 0 8px"><b>'+PK.esc(s.package)+'</b> is paid.</p><p>'+(s.private?'Book the rest of your sessions in the app or with us.</p><p>':'')+(s.start_on?'Your package starts on <b>'+PK.esc(longDate(s.start_on))+'</b>.':'No booking needed: just turn up. Your package starts automatically from your first class.')+'</p><p class="sub">When you arrive, type your name on the check in screen at the gym and tap it. Your classes are already on it. Sign in to the Phuket King app with the same email to see your package.</p>'; giftDone(box); return; }
     if(s&&s.rejected){ $('doneTitle').textContent='Payment not found'; box.innerHTML='<p>The front desk could not find your PromptPay payment in the bank. If you paid, <a href="'+PK.wa('Hi Phuket King, I paid by PromptPay for '+(s.package||'a package')+' on the website.')+'" target="_blank" rel="noopener">WhatsApp us</a> a screenshot of the payment slip and we will sort it out.</p>'; try{ localStorage.removeItem('pk_pp'); }catch(e){} return; }
     $('doneTitle').textContent='Thank you';
     box.innerHTML=privDone(s&&s.private,false)+'<p><b>The front desk is checking your PromptPay payment.</b> This usually takes a few minutes during opening hours. You can close this page: your package is added to your account as soon as it is confirmed.</p><p class="sub">Want to be quick? <a href="'+PK.wa('Hi Phuket King, I just paid by PromptPay on the website. Here is my slip.')+'" target="_blank" rel="noopener">WhatsApp us your payment slip</a>.</p>'; }
@@ -280,7 +297,7 @@ function waitPP(ref){ var box=$('doneBody'), tries=0; openDlg($('done'));
   var box=$('doneBody'), tries=0; openDlg($('done'));
   function draw(s){
     if(s&&s.paid){ if(PK.conv) PK.conv('purchase',{id:ref}); $('doneTitle').textContent=s.private?'Thank you for your booking':'You are in';
-      box.innerHTML=privDone(s.private,true)+'<p style="font-size:20px;margin:0 0 8px"><b>'+PK.esc(s.package)+'</b> is paid.</p><p>'+(s.private?'Book the rest of your sessions in the app or with us.</p><p>':'')+(s.start_on?'Your package starts on <b>'+PK.esc(longDate(s.start_on))+'</b>.':'No booking needed: just turn up to any group class. Your package starts automatically from your first class.')+'</p><p class="sub">When you arrive, type your name on the check in screen at the gym and tap it. Your classes are already on it. Sign in to the Phuket King app with the same email to see your package. Questions? <a href="'+PK.wa('Hi Phuket King, I just bought '+s.package+' online.')+'" target="_blank" rel="noopener">WhatsApp us</a>.</p>'; return; }
+      box.innerHTML=privDone(s.private,true)+'<p style="font-size:20px;margin:0 0 8px"><b>'+PK.esc(s.package)+'</b> is paid.</p><p>'+(s.private?'Book the rest of your sessions in the app or with us.</p><p>':'')+(s.start_on?'Your package starts on <b>'+PK.esc(longDate(s.start_on))+'</b>.':'No booking needed: just turn up to any group class. Your package starts automatically from your first class.')+'</p><p class="sub">When you arrive, type your name on the check in screen at the gym and tap it. Your classes are already on it. Sign in to the Phuket King app with the same email to see your package. Questions? <a href="'+PK.wa('Hi Phuket King, I just bought '+s.package+' online.')+'" target="_blank" rel="noopener">WhatsApp us</a>.</p>'; giftDone(box); return; }
     if(paid!=='1'){ $('doneTitle').textContent='Not paid'; box.innerHTML='<p>Nothing was charged. Choose a package and try again, or <a href="'+PK.wa('Hi Phuket King, I want to buy a package.')+'" target="_blank" rel="noopener">WhatsApp us</a>.</p>'; return; }
     $('doneTitle').textContent='Checking your payment';
     box.innerHTML='<p>'+(tries>12?'This is taking longer than usual. Your payment went to Stripe, and it will show on your account as soon as it is confirmed. QR payments can take a minute.':'One moment.')+'</p>'; }

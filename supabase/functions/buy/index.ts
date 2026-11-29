@@ -82,6 +82,12 @@ Deno.serve(async (req) => {
         ...(Array.isArray(b.addons) && b.addons.length ? { addons: b.addons.slice(0, 12).map((x: { package_id?: unknown; qty?: unknown }) => ({ package_id: String(x?.package_id ?? "").slice(0, 40), qty: Math.round(Number(x?.qty) || 1) })) } : {}) } });
       if (error) return json({ error: error.message });
       const o = data as { id: string; amount: number; what: string; email: string };
+      // a gift: once paid, a voucher with its own number is emailed instead of the package going on the buyer (gift_vouchers.sql)
+      if (b.gift && typeof b.gift === "object") {
+        const { error: ge } = await admin.rpc("web_pkg_gift", { p_order: o.id, p_gift: { to_name: String(b.gift.to_name ?? "").slice(0, 80), to_email: String(b.gift.to_email ?? "").slice(0, 120), message: String(b.gift.message ?? "").slice(0, 300) } });
+        if (ge) return json({ error: ge.message });
+        o.what = "Gift voucher: " + o.what;
+      }
       // a referral link (?ref=code, kept 60 days by the website): the package earns the affiliate their share once paid
       if (b.ref && /^[a-z0-9-]{2,30}$/i.test(String(b.ref))) await admin.rpc("affiliate_tag_order", { p_order: o.id, p_code: String(b.ref), p_at: isNaN(Date.parse(String(b.ref_at ?? ""))) ? null : new Date(String(b.ref_at)).toISOString() });
       if (pp) {
