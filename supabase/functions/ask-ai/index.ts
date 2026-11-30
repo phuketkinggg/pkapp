@@ -24,6 +24,7 @@ const ACTIONS: Record<string, string> = {
   import_members: "Bring members over from a spreadsheet exported from another system (Mindbody, Glofox and so on). Each member is matched by member id, email or phone, so nothing is doubled, and their current package comes with them. args {p_rows: [{ext_id, name, email, phone, notes, package, starts (YYYY-MM-DD), expires (YYYY-MM-DD), visits_left}], p_from (the old system's name), p_save: true}",
   shop_product_save: "Add or change a shop product. args {p: {id (empty for new), name, price (THB), cost (THB), category_id, sku, description, active, in_app, on_web, kitchen, track_stock, low_stock, locations (array of shop_locations ids), grp}}. To change an existing product, read it first and send all its current fields with your changes.",
   shop_menu_build: "Build or extend a shop menu in one go: a category, its modifiers (choices asked when the product is added, each with its own extra price) and its products. Finds everything by name, so it updates instead of making copies. args {p: {category: {name}, modifiers: [{name, required (they must choose, for example the base), multi (they can choose more than one, for example add-ons), options: [{name, price (extra THB, 0 if free)}]}], products: [{name, price (THB), description, kitchen (true if the kitchen or bar makes it), in_app (true to sell it in the app), grp (optional), modifiers (names of the modifiers it uses; leave out to use all the modifiers in this call)}]}}. Example for shakes: modifiers Base (required, one: Water 0, Milk 20, Oat milk 30), Extras (multi: Protein powder 40, Extra ice 0, Banana 20) and products Mango shake, Chocolate shake. Use this for any request to make a category, products with options, flavours, add-ons or modifiers.",
+  feature_set: "Switch one part of the app on or off for the whole business (Settings, Features). Owner and managers only. args {p_key (the key from list_features), p_on (true or false)}. Look the key up with list_features first.",
   shop_category_save: "Add, rename or hide a shop category. args {p: {id (empty for new), name, sort, active}}",
   shop_modifier_save: "Add or change one modifier (a set of choices with prices). args {p: {id (empty for new), name, required, multi, options: [{id (keep for existing choices), name, price}], products (optional: the full list of product ids that use it)}}",
   shop_product_delete: "Delete a shop product for good (past sales keep its name and price). args {p_id}. To only stop selling it, use shop_product_save with active false.",
@@ -43,6 +44,8 @@ const TOOLS = [
       table: { type: "string" }, select: { type: "string", description: "Columns, comma separated, or * (default)" },
       filters: { type: "array", items: { type: "object", properties: { column: { type: "string" }, op: { type: "string", enum: ["eq", "neq", "gt", "gte", "lt", "lte", "ilike", "is", "in"] }, value: {} }, required: ["column", "op", "value"] } },
       order: { type: "string", description: "column, or column.desc" }, limit: { type: "integer", description: "max 200, default 50" } }, required: ["table"] } },
+  { name: "list_features", description: "The parts of the app the business can switch on or off (Settings, Features): key, group, name, what it does, and whether it is on now. Filter with q (a word in the name or description, for example kitchen, privates, website). Use it when setting up the business or when someone asks for something the app may already have.",
+    input_schema: { type: "object", properties: { q: { type: "string" } } } },
   { name: "list_functions", description: "The app's own functions you may run with call_function, with their arguments. Filter with q (a word in the name, for example sell, stay, course, refund).",
     input_schema: { type: "object", properties: { q: { type: "string" } } } },
   { name: "private_free_times", description: "Free start times for private lessons, per coach and day (privates and coach holidays are taken off). Use before booking or moving a private.",
@@ -131,6 +134,10 @@ Rules:
 - Useful tables: customers, purchases (packages sold: visit_limit is the number of sessions, expires_on, cancelled), packages, privates (date, start_time, coach_id, status), classes (day 0 is Monday), checkins, staff, stays, rooms, shop_products, payments.
 - You can do anything the user can do in the app (unless switched off): first look for an action of your own, then a function from list_functions (call_function), then table_write. Read before you write, use real ids, and put everything for one request in one proposal with clear plain labels, for example "Add 24 packages from the price list".
 - Spreadsheets and files: read every line, match to what already exists (by name), then propose in bulk: table_write insert with all new rows, update for changed ones, and list lines you could not place. Members exported from another system: import_members. Products and menus: shop_menu_build.
+- The person may talk to you by voice, so a message can be rough, fragmented or have a misheard word. Work out what they mean from the business and the chat so far, and only ask when it really could mean two different things.
+- Talk like a capable colleague in a chat: short and direct. When asked to do something, do the work (read, then propose) instead of describing how. Ask at most one short question at a time.
+- After the person confirms, you get a note of what was done. If the request has more steps, carry on with the next one; if not, say in one line what changed.
+- Setting up the business (a new business, or the owner changing how things work): find out what is there first (packages, classes, staff, rooms, products, and list_features), then propose the whole setup in one go: packages and prices, the timetable, coaches, privates and their prices, the parts of the app to switch on or off (feature_set), and settings. Settings live in app_settings (key, value as JSON text): read the row first and change only the part asked, keeping the rest of the value as it is. Make sensible choices where something small is missing and say what you chose.
 - Write in plain short sentences. No em dashes. Do not use the & sign. Keep answers short; use a short list when it helps.
 Database tables (name: columns):
 ${Object.entries((schema ?? {}) as Record<string, string>).map(([t, c]) => `${t}: ${c}`).join("\n").slice(0, 60000)}`;
@@ -310,6 +317,11 @@ Deno.serve(async (req) => {
       for (const u of uses) {
         let out = "";
         if (u.name === "read_table") out = await readTable(who.user, u.input ?? {}, who.staff?.role ?? "");
+        else if (u.name === "list_features") {
+          const q = String(u.input?.q ?? "").toLowerCase(), fl = Array.isArray(b.features) ? b.features as { k: string; g?: string; n?: string; d?: string; on?: boolean }[] : [];
+          out = fl.length ? cut(JSON.stringify(fl.filter((x) => !q || (String(x.k) + " " + (x.n ?? "") + " " + (x.d ?? "") + " " + (x.g ?? "")).toLowerCase().includes(q)).slice(0, 200)), 40000)
+            : "The list of features is not available here. Open Settings, Features in the app.";
+        }
         else if (u.name === "list_functions") {
           const { data, error } = await who.user.rpc("ai_functions");
           const q = String(u.input?.q ?? "").toLowerCase();

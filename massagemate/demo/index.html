@@ -30,7 +30,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=271"></script>
+<script src="changelog.js?v=272"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1169,7 +1169,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=205; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=206; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -10357,20 +10357,41 @@ function signupsBox(){
         onSave:function(v){ return sb.rpc('app_signup_finish',{p_user:x.id,p_name:v.name,p_phone:v.phone||null}).then(must).then(function(){ SIGNUPS=(SIGNUPS||[]).filter(function(y){ return y.id!==x.id; }); signupsAt=0; return reload('customers'); }); }}); },'small')); })));
 }
 /* Ask AI (feature ask_ai): a chat with the assistant. Files go with the message; changes come back as proposals to confirm. */
-var AI={msgs:[],items:[],files:[],busy:false,err:''};
+var AI={msgs:[],items:[],files:[],busy:false,err:'',rec:null,speak:false};
+/* the chat stays on this phone until New chat, so it carries on like a conversation (files are not kept, only their names) */
+function aiKeep(){ try{ var m=JSON.stringify(AI.msgs,function(k,v){ return v&&typeof v==='object'&&(v.type==='document'||v.type==='image')&&v.source?{type:'text',text:'[a file was attached here]'}:v; });
+  if(m.length>1500000) return; localStorage.setItem('ai_chat',JSON.stringify({who:me&&me.id,msgs:JSON.parse(m),items:AI.items.map(function(it){ return it.state==='running'?Object.assign({},it,{state:'open'}):it; }),speak:AI.speak})); }catch(e){} }
+function aiRestore(){ if(AI.restored) return; AI.restored=true; try{ var s=JSON.parse(localStorage.getItem('ai_chat')||'null'); if(s&&s.who===(me&&me.id)){ AI.msgs=s.msgs||[]; AI.items=s.items||[]; AI.speak=!!s.speak; } }catch(e){} }
+/* the parts of the app that can be switched on or off, so the assistant can set the business up (feature_set) */
+function aiFeatures(){ if(!me||['manager','admin'].indexOf(me.role)<0) return null;
+  return FEATURES.filter(function(f){ return !platLocked(f.k); }).map(function(f){ return {k:f.k,g:f.g,n:f.n,d:String(f.d||'').slice(0,240),on:featOn(f.k)}; }); }
+/* talk instead of typing: the phone turns speech into text (where the browser allows it), and replies can be read out */
+function aiSR(){ return window.SpeechRecognition||window.webkitSpeechRecognition||null; }
+function aiMic(){ if(AI.rec){ try{ AI.rec.stop(); }catch(e){} return; } var SR=aiSR(); if(!SR){ toast('Tap the microphone on your keyboard to talk.'); return; }
+  var r=new SR(), base=(AI.draft||'').trim(); r.lang=I18N.l==='th'?'th-TH':I18N.l==='my'?'my-MM':(navigator.language||'en-GB'); r.continuous=true; r.interimResults=true;
+  r.onresult=function(e){ var s=''; for(var i=0;i<e.results.length;i++) s+=e.results[i][0].transcript; AI.draft=(base?base+' ':'')+s.trim(); var b=document.getElementById('ai-q'); if(b) b.value=AI.draft; };
+  r.onerror=function(e){ if(e&&e.error==='not-allowed') toast('Allow the microphone for this app, or tap the microphone on your keyboard.'); };
+  r.onend=function(){ AI.rec=null; schedule(); };
+  try{ r.start(); AI.rec=r; }catch(e){ toast('Tap the microphone on your keyboard to talk.'); } schedule(); }
+function aiSay(text){ if(!AI.speak||!window.speechSynthesis) return; try{ speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(String(text).replace(/[*#_`]/g,'').slice(0,1500)); u.lang=I18N.l==='th'?'th-TH':'en-GB'; speechSynthesis.speak(u); }catch(e){} }
 function aiCall(body){ return sb.auth.getSession().then(function(r){ var t=r&&r.data&&r.data.session&&r.data.session.access_token;
   return fetch(SB_URL+'/functions/v1/ask-ai',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(t||'')},body:JSON.stringify(body)}).then(function(x){ return x.json(); }); })
   .then(function(d){ if(d&&d.error) throw {plain:true,message:d.error}; return d; }); }
 function aiNote(text){ var l=AI.msgs[AI.msgs.length-1]; if(l&&l.role==='user'){ if(!Array.isArray(l.content)) l.content=[{type:'text',text:String(l.content||'')}]; l.content.push({type:'text',text:text}); } else AI.msgs.push({role:'user',content:[{type:'text',text:text}]}); }
 function aiSend(text){
   text=String(text||'').trim(); if((!text&&!AI.files.length)||AI.busy) return;
+  if(AI.rec){ AI.rec.onresult=null; try{ AI.rec.stop(); }catch(e){} }
   var files=AI.files; AI.files=[]; AI.err=''; AI.draft='';
   AI.items.push({who:'me',text:text,files:files.map(function(f){ return f.name; })});
   aiNote(text||'Here is the file.'); AI.busy=true; schedule(); aiScroll();
-  aiCall({messages:AI.msgs,files:files}).then(function(d){
-    AI.msgs=d.messages||AI.msgs; if(d.reply) AI.items.push({who:'ai',text:d.reply});
+  aiTurn(files,function(){ AI.msgs.pop(); });
+}
+/* one turn of the chat (also after Confirm, so it carries on with the next step by itself) */
+function aiTurn(files,onErr){ AI.busy=true; schedule();
+  aiCall({messages:AI.msgs,files:files||[],features:aiFeatures()}).then(function(d){
+    AI.msgs=d.messages||AI.msgs; if(d.reply){ AI.items.push({who:'ai',text:d.reply}); aiSay(d.reply); }
     (d.proposals||[]).forEach(function(p){ AI.items.push({who:'ai',prop:p,state:'open'}); });
-  }).catch(function(e){ AI.err=errText(e); AI.msgs.pop(); }).then(function(){ AI.busy=false; schedule(); aiScroll(); });
+  }).catch(function(e){ AI.err=errText(e); if(onErr) onErr(); }).then(function(){ AI.busy=false; aiKeep(); schedule(); aiScroll(); });
 }
 function aiScroll(){ setTimeout(function(){ var el=document.querySelector('.ailog'); if(el) el.scrollTop=el.scrollHeight; window.scrollTo(0,document.body.scrollHeight); },60); }
 function aiConfirm(it){
@@ -10379,6 +10400,8 @@ function aiConfirm(it){
     var ok=it.results.filter(function(r){ return r.ok; }).length;
     aiNote('I confirmed "'+(it.prop.summary||'the changes')+'". Done: '+ok+' of '+it.results.length+'. '+it.results.filter(function(r){ return !r.ok; }).map(function(r){ return r.label+': '+r.error; }).join('; '));
     toast(ok===it.results.length?'Done.':'Done '+ok+' of '+it.results.length+'. See the lines marked not done.'); loadAll().catch(function(){}); SHOP=null; STOCK=null;
+    if((it.prop.actions||[]).some(function(a){ return a.action==='feature_set'; })) loadFeatures();
+    aiKeep(); aiTurn([]);
   }).catch(function(e){ it.state='open'; toast(errText(e)); }).then(function(){ schedule(); });
 }
 function aiPick(){ var inp=h('input',{type:'file',multiple:true,accept:'.pdf,.xlsx,.xls,.csv,.txt,image/*',style:'display:none'});
@@ -10386,7 +10409,7 @@ function aiPick(){ var inp=h('input',{type:'file',multiple:true,accept:'.pdf,.xl
     if(f.size>15*1024*1024){ toast(f.name+' is over 15 MB.'); return; }
     var r=new FileReader(); r.onload=function(){ AI.files.push({name:f.name,type:f.type,data:String(r.result).split(',')[1]||''}); schedule(); }; r.readAsDataURL(f); }); });
   document.body.appendChild(inp); inp.click(); setTimeout(function(){ inp.remove(); },60000); }
-function vAskAi(){
+function vAskAi(){ aiRestore();
   var box=h('textarea',{id:'ai-q',rows:'3',oninput:function(e){ AI.draft=e.target.value; },placeholder:'Ask anything, or ask it to do anything you can do in the app. Attach a PDF, photo or spreadsheet, for example a price list: make these packages.','aria-label':'Message'});
   box.value=AI.draft||'';
   box.addEventListener('keydown',function(e){ if(e.key==='Enter'&&!e.shiftKey&&!('ontouchstart' in window)){ e.preventDefault(); aiSend(box.value); } });
@@ -10394,15 +10417,19 @@ function vAskAi(){
     if(it.prop){ var p=it.prop, acts=p.actions||[];
       return h('div',{class:'panel pad aiprop'},h('b',null,p.summary||'Changes to confirm'),
         h('ul',{class:'ailist notr'},acts.map(function(a,i){ var r=it.results&&it.results[i]; return h('li',null,(r?(r.ok?'✓ ':'✗ '):'')+(a.label||a.action),r&&!r.ok?h('span',{class:'sub'},' Not done: '+r.error):null); })),
-        it.state==='open'?h('div',{class:'row'},btn('Confirm',function(){ aiConfirm(it); },'primary small'),btn('Skip',function(){ it.state='skipped'; aiNote('I skipped "'+(p.summary||'the changes')+'".'); schedule(); },'small'))
+        it.state==='open'?h('div',{class:'row'},btn('Confirm',function(){ aiConfirm(it); },'primary small'),btn('Skip',function(){ it.state='skipped'; aiNote('I skipped "'+(p.summary||'the changes')+'".'); aiKeep(); schedule(); },'small'))
         :h('p',{class:'sub'},it.state==='running'?'Working on it.':it.state==='skipped'?'Skipped. Nothing changed.':'Done.')); }
     return h('div',{class:'aimsg '+(it.who==='me'?'me':'ai')},h('div',{class:'aibub notr'},it.text||'',it.files&&it.files.length?h('div',{class:'sub'},'Attached: '+it.files.join(', ')):null)); });
-  return [pageHead('Ask AI','Ask about anything in the business, or send a file. Nothing changes until you tap Confirm.',AI.items.length?btn('New chat',function(){ AI.msgs=[]; AI.items=[]; AI.files=[]; AI.err=''; schedule(); },'small'):null),
-    h('div',{class:'ailog'},log.length?log:h('div',{class:'panel pad sub'},'Try: How many people checked in this week? Which shop items are low on stock? Or attach a supplier invoice and say: add this to the shop stock.'),
+  return [pageHead('Ask AI','Ask about anything in the business, or send a file. Nothing changes until you tap Confirm.',AI.items.length?btn('New chat',function(){ AI.msgs=[]; AI.items=[]; AI.files=[]; AI.err=''; aiKeep(); schedule(); },'small'):null),
+    h('div',{class:'ailog'},log.length?log:h('div',{class:'panel pad'},h('p',{class:'sub',style:'margin-top:0'},'Talk to it like a person: tap the microphone and say what you want. It does the work and shows you the changes to confirm. Try one of these:'),
+        h('div',{class:'row wrap'},(aiFeatures()?['Help me set up the business step by step.','Add my packages and prices. I will tell you them.','Set up my weekly class timetable.','Which parts of the app should I switch on for my business?']:[]).concat(['How many people checked in this week?','Which shop items are low on stock?']).map(function(q){ return btn(q,function(){ aiSend(q); },'small'); }))),
       AI.busy?h('div',{class:'aimsg ai'},h('div',{class:'aibub sub'},'Thinking.')):null),
     AI.err?h('p',{class:'ferr',role:'alert'},AI.err):null,
     h('div',{class:'panel pad aicompose'},box,AI.files.length?h('div',{class:'row wrap'},AI.files.map(function(f,i){ return h('span',{class:'chip notr'},f.name,' ',h('button',{type:'button',class:'link','aria-label':'Remove '+f.name,onclick:function(){ AI.files.splice(i,1); schedule(); }},'×')); })):null,
-      h('div',{class:'row'},btn('Attach a file',aiPick,'small'),btn(AI.busy?'Thinking':'Send',function(){ aiSend(box.value); },'primary'+(AI.busy?' disabled':''))))];
+      h('div',{class:'row'},btn(AI.rec?'Stop':'Talk',aiMic,AI.rec?'primary small':'small'),btn('Attach a file',aiPick,'small'),
+        window.speechSynthesis?btn(AI.speak?'Read replies aloud: on':'Read replies aloud: off',function(){ AI.speak=!AI.speak; if(!AI.speak&&window.speechSynthesis) speechSynthesis.cancel(); aiKeep(); schedule(); },'small'):null,
+        btn(AI.busy?'Thinking':'Send',function(){ aiSend(box.value); },'primary'+(AI.busy?' disabled':''))),
+      AI.rec?h('p',{class:'sub',role:'status'},'Listening. Speak, then tap Stop and Send.'):null)];
 }
 /* ---------- customer Info tab (feature cust_info): everything known about one customer, newest first, from customer_info.
    Health shows only for the people allowed (feature health_private: the owner of the health records and the people they allow). ---------- */
