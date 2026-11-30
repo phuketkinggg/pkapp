@@ -1,7 +1,7 @@
 -- The package welcome email lists the class times that fit the package: no kids classes unless it is a kids package,
 -- no women only classes unless it is a women's package, no grading classes, and only the package's own kinds of class.
 -- A class that does not run every weekday shows its days, for example "15:00 Boxing Striking (Fri)".
--- Edits private.pkg_welcome_text in place; skips cleanly where it is missing or an older version.
+-- Edits private.pkg_welcome_text in place; skips cleanly where it is missing or an older version. Days in week order.
 do $p$
 declare s text; f regprocedure := to_regprocedure('private.pkg_welcome_text(uuid)'); a text; b text;
 begin
@@ -14,7 +14,7 @@ begin
   b := $b$  /* welcome_classes */
   select string_agg(t || ' ' || n || case when nd < 5 then ' (' || dl || ')' else '' end, E'\n' order by t) into cls from (
     select to_char(c.start_time, 'HH24:MI') t, min(split_part(c.title, ',', 1)) n, count(distinct c.day) nd,
-      string_agg(distinct (array['Mon','Tue','Wed','Thu','Fri'])[c.day], ', ') dl
+      (select string_agg((array['Mon','Tue','Wed','Thu','Fri'])[d], ', ' order by d) from unnest(array_agg(distinct c.day)) d) dl
     from public.classes c, (select coalesce(k.covers, '{}') cv, coalesce(k.name, '') kn from public.packages k where k.id = o.package_id) pk
     where not coalesce(c.no_checkin, false) and c.day between 1 and 5 and not coalesce(c.grading, false)
       and (c.title !~* '\mkids?\M' or 'Kids' = any (pk.cv) or pk.kn ~* '\mkids?\M')
