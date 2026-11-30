@@ -75,7 +75,7 @@ Deno.serve(async (req) => {
       if (!pp && !KEY) return json({ error: "Card payment is not set up yet. Choose PromptPay or WhatsApp us." });
       if (!isId(b.package_id) && !isId(b.course_id)) return json({ error: "Choose a package." });
       const { data, error } = await admin.rpc("web_pkg_order", { p: { package_id: isId(b.package_id) ? b.package_id : null, course_id: isId(b.course_id) ? b.course_id : null, name: String(b.name ?? "").slice(0, 80), email: String(b.email ?? "").slice(0, 120),
-        phone: String(b.phone ?? "").slice(0, 30), start_on: String(b.start_on ?? "").slice(0, 10), note: String(b.note ?? "").slice(0, 300),
+        phone: String(b.phone ?? "").slice(0, 30), qty: Math.min(Math.max(Math.round(Number(b.qty) || 1), 1), 10), start_on: String(b.start_on ?? "").slice(0, 10), note: String(b.note ?? "").slice(0, 300),
         ...(b.private && typeof b.private === "object" ? { private: b.private } : {}),
         ...(isId(b.course_addon) ? { course_addon: b.course_addon } : {}),
         ...(b.recovery && typeof b.recovery === "object" ? { recovery: { package_id: String(b.recovery.package_id ?? "").slice(0, 40), qty: Math.round(Number(b.recovery.qty) || 1) } } : {}),
