@@ -9,7 +9,7 @@
 <meta name="description" content="Muay Thai prices in Kathu, Phuket: single classes, weekly and monthly passes, private lessons, recovery, Fitness Zone, yoga and DTV visa training packages.">
 <link rel="icon" type="image/png" href="icons/favicon-48.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300&display=swap">
-<link rel="stylesheet" href="site.css?v=32">
+<link rel="stylesheet" href="site.css?v=33">
 <meta property="og:title" content="Prices">
 <meta property="og:description" content="Muay Thai prices in Kathu, Phuket: single classes, weekly and monthly passes, private lessons, recovery, Fitness Zone, yoga and DTV visa training packages.">
 <meta property="og:image" content="https://jijnshwduhgegacfvpkh.supabase.co/storage/v1/object/public/promos/site/default/home_hero.webp">
@@ -149,7 +149,7 @@ function slots(from,days){ return fetch(SLOTS,{method:'POST',headers:{'Content-T
 function T(e,i){ try{ if(window.PK&&PK.track) PK.track(e,i); }catch(x){} }
 function privBox(p,sb){
   var one=p.visits===1, q=one?'Would you like to book your session now?':'Would you like to book your first session now?';
-  sb.innerHTML='<div class="pvq"><b style="display:block;margin:0 0 8px">'+q+'</b>'+(one?'':'<p class="sub" style="margin:2px 0 8px">You can book the rest later, one at a time, in the app or with us. Packs are valid for six months from the start.</p>')+
+  sb.innerHTML='<div class="pvq"><b id="pvqT" style="display:block;margin:0 0 8px">'+q+'</b>'+(one?'':'<p class="sub" style="margin:2px 0 8px">You can book the rest later, one at a time, in the app or with us. Packs are valid for six months from the start.</p>')+
     '<div class="pp-yn"><button type="button" id="pvYes" aria-pressed="false">Yes, book now</button><button type="button" id="pvNo" aria-pressed="false">Later</button></div></div><div id="pvBox"></div>';
   var box=$('pvBox');
   function set(on){ PVon=on; setTimeout(function(){ topNote(); payLabel(); },0); $('pvYes').setAttribute('aria-pressed',String(on)); $('pvNo').setAttribute('aria-pressed',String(!on)); box.innerHTML='';
@@ -161,8 +161,21 @@ function privBox(p,sb){
 }
 /* privates: add recovery (spa) to the order, as many single sessions as they want, or a spa week or month */
 var REC=null;
+/* single privates: how many sessions in one go (1 to 10). The database checks it and sets the price. */
+var QTY=1;
+function qtyBox(p,box){
+  var w=document.createElement('div'); w.className='qtybox'; box.appendChild(w);
+  function packTip(){ var best=null; Object.keys(GP).forEach(function(k){ var x=GP[k].p; if((x.covers||[]).indexOf('Privates')>=0&&x.visits>1&&x.visits<=QTY+1&&x.price<p.price*x.visits&&(!best||x.visits>best.visits)) best=x; });
+    return best?'<p class="sub" style="margin:8px 0 0">Tip: the '+PK.esc(tidy(best.name))+' is '+PK.thb(best.price)+' for '+best.visits+' sessions ('+PK.thb(Math.round(best.price/best.visits))+' a session).</p>':''; }
+  function draw(){
+    w.innerHTML='<b style="display:block;margin:0 0 8px">How many sessions?</b><div class="qtyrow"><button type="button" data-q="-1" aria-label="Fewer"'+(QTY<=1?' disabled':'')+'>−</button><b class="qtyn" aria-live="polite">'+QTY+'</b><button type="button" data-q="1" aria-label="More"'+(QTY>=10?' disabled':'')+'>+</button><span class="sub">'+PK.thb(p.price)+' each, '+PK.thb(p.price*QTY)+'</span></div>'+
+      (QTY>1?'<p class="sub" style="margin:8px 0 0">All '+QTY+' sessions are for you. Book the first one below, the rest later in the app or with us.</p>':'')+packTip();
+    Array.prototype.forEach.call(w.querySelectorAll('[data-q]'),function(b){ b.onclick=function(){ QTY=Math.max(1,Math.min(10,QTY+Number(b.getAttribute('data-q')))); T('buy_qty',p.name+':'+QTY); draw(); var bp=$('bPrice'); if(bp) bp.textContent=PK.thb(p.price*QTY); var q=$('pvqT'); if(q) q.textContent=QTY>1?'Would you like to book your first session now?':'Would you like to book your session now?'; payLabel(); }; });
+  }
+  draw();
+}
 function coachTop(){ if(!cur||!PVon||!PV) return 0; var v=PV.value(); if(!v.rate||!cur.visits) return 0; return Math.max(0,v.rate-Math.round(cur.price/cur.visits)); }
-function recTotal(){ return cur?cur.price+addsTotal()+coachTop()+(ADD&&OFR?OFR.price:0):0; }
+function recTotal(){ return cur?cur.price*QTY+addsTotal()+coachTop()+(ADD&&OFR?OFR.price:0):0; }
 /* the online course on offer with packages (set in the app: Courses, Offer with packages); priced by the database */
 var OFR=null, ADD=false;
 fetch('https://jijnshwduhgegacfvpkh.supabase.co/rest/v1/rpc/course_offer',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:'{}'})
@@ -226,9 +239,9 @@ function buy(p,g){
   cur=p; BST={stage:'opened',paid:false,seen:{}}; T('buy_open',p.name);
   var wa=document.getElementById('buyWa'); if(wa){ wa.href=PK.wa('Hi Phuket King, I have a question about '+p.name+'.'); wa.onclick=function(){ T('buy_wa',p.name); }; } $('buyTitle').textContent='Buy: '+tidy(g.short(p.name));
   var dtv=/^DTV/i.test(p.name), priv=(p.covers||[]).indexOf('Privates')>=0;
-  $('buyWhat').innerHTML='<p style="margin:0 0 6px"><b>'+PK.esc(p.name)+'</b><br><span style="font-size:26px;font-weight:700">'+PK.thb(p.price)+'</span></p><p class="sub" style="margin:0">'+PK.esc(detail(p))+'</p>';
-  var sb=$('startBox'); sb.innerHTML=''; PV=null; PVon=false; REC=null; ADDQ={}; ADD=false;
-  if(priv&&p.visits){ privBox(p,sb); var rb=document.createElement('div'); sb.appendChild(rb); recBox(rb,p); }
+  $('buyWhat').innerHTML='<p style="margin:0 0 6px"><b>'+PK.esc(p.name)+'</b><br><span id="bPrice" style="font-size:26px;font-weight:700">'+PK.thb(p.price)+'</span></p><p class="sub" style="margin:0">'+PK.esc(detail(p))+'</p>';
+  var sb=$('startBox'); sb.innerHTML=''; PV=null; PVon=false; REC=null; ADDQ={}; ADD=false; QTY=1;
+  if(priv&&p.visits){ if(p.visits===1&&p.id){ var qb=document.createElement('div'); sb.appendChild(qb); qtyBox(p,qb); var pb=document.createElement('div'); sb.appendChild(pb); privBox(p,pb); } else privBox(p,sb); var rb=document.createElement('div'); sb.appendChild(rb); recBox(rb,p); }
   else if(p.pick_start){
     sb.innerHTML='<label>When do you want to start?<input type="date" id="b-start" required></label><p class="sub" style="margin:0">Your package runs from this date'+(p.days?' for '+span(p.days):'')+'.</p>';
     var i=$('b-start'); i.min=bkk(0); i.max=bkk(180); i.value=bkk(0);
@@ -266,10 +279,10 @@ $('buyForm').addEventListener('submit',function(e){ e.preventDefault(); if(!cur)
   if(!gift&&st&&!st.value){ err.textContent='Choose the date you want to start.'; err.hidden=false; st.focus(); return; }
   if(!gift&&PVon&&PV){ var pe=PV.check(); if(pe){ err.textContent=pe; err.hidden=false; PV.el.scrollIntoView({block:'center',behavior:'smooth'}); return; } }
   try{ localStorage.setItem('pk_buyer',JSON.stringify({name:name,email:email,phone:$('b-phone').value.trim()})); }catch(x){}
-  T('buy_pay',cur.name+(addsList().length?' + extras':'')+(ADD?' + course':'')); if(PVon&&PV&&PV.value().coach) T('buy_private',PV.value().coach_name);
+  T('buy_pay',cur.name+(QTY>1?' x '+QTY:'')+(addsList().length?' + extras':'')+(ADD?' + course':'')); if(PVon&&PV&&PV.value().coach) T('buy_private',PV.value().coach_name);
   var pay=(document.querySelector('input[name=bpay]:checked')||{}).value||'card';
   btn.disabled=true; btn.textContent=pay==='pp'?'Making your QR':'Opening the secure payment page';
-  call({mode:'order',ref:window.PKREF?PKREF():null,ref_at:window.PKREFAT?PKREFAT():null,pay:pay,package_id:cur.id,name:name,email:email,phone:$('b-phone').value.trim(),note:$('b-note').value.trim(),start_on:st?st.value:'',gift:gift,private:!gift&&PVon&&PV&&PV.value().coach?PV.value():null,addons:addsList().map(function(a){ return {package_id:a.package_id,qty:a.qty}; }),course_addon:ADD&&OFR?OFR.id:null,back:location.origin+location.pathname})
+  call({mode:'order',ref:window.PKREF?PKREF():null,ref_at:window.PKREFAT?PKREFAT():null,pay:pay,package_id:cur.id,qty:QTY,name:name,email:email,phone:$('b-phone').value.trim(),note:$('b-note').value.trim(),start_on:st?st.value:'',gift:gift,private:!gift&&PVon&&PV&&PV.value().coach?PV.value():null,addons:addsList().map(function(a){ return {package_id:a.package_id,qty:a.qty}; }),course_addon:ADD&&OFR?OFR.id:null,back:location.origin+location.pathname})
     .then(function(d){ BST.paid=true; try{ if(gift) localStorage.setItem('pk_gift',JSON.stringify({to:gift.to_name,email:email,at:Date.now()})); else localStorage.removeItem('pk_gift'); }catch(x){} if(d.pp) showPP(d); else location.href=d.url; })
     .catch(function(x){ T('buy_err',cur.name+': '+String(x.message||'').slice(0,60)); btn.disabled=false; payLabel(); err.textContent=x.message; err.hidden=false; if(PVon&&PV&&/free|time/i.test(x.message)) PV.reload(); });
 });
