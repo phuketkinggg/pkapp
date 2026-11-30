@@ -1,7 +1,8 @@
 delete from mf.template where name like 'mail_drafts:%';
 insert into mf.template (ord, phase, kind, name, sql) values (1005301, 10, 'patch', 'mail_drafts:1005301', $TPL$do $p$
 begin
-  if to_regclass('__Q__.inbound_mails') is null then raise notice 'no inbound_mails here, skipped'; return; end if;
+  if to_regclass('__Q__.inbound_mails') is null or not exists (select 1 from pg_attribute where attrelid = to_regclass('__Q__.inbound_mails') and attname = 'msg_id' and not attisdropped) then
+    raise notice 'no inbox emails here (needs ai_mail.sql), skipped'; return; end if;
   alter table __Q__.inbound_mails add column if not exists draft text;
   alter table __Q__.inbound_mails add column if not exists draft_state text;   -- null: not looked at, skip, ready, made, answered, error
   alter table __Q__.inbound_mails add column if not exists draft_note text;
@@ -10,7 +11,7 @@ begin
 end $p$;$TPL$);
 insert into mf.template (ord, phase, kind, name, sql) values (1005302, 10, 'patch', 'mail_drafts:1005302', $TPL$do $p$
 begin
-  if to_regclass('__Q__.inbound_mails') is null then return; end if;
+  if to_regclass('__Q__.inbound_mails') is null or not exists (select 1 from pg_attribute where attrelid = to_regclass('__Q__.inbound_mails') and attname = 'msg_id' and not attisdropped) then return; end if;
 
   -- keep an email: also the team's own sent emails (kind sent), which teach the AI how the team writes
   execute $f$
