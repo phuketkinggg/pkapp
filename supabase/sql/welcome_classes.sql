@@ -1,0 +1,26 @@
+-- The package welcome email lists the class times that fit the package: no kids classes unless it is a kids package,
+-- no women only classes unless it is a women's package, no grading classes, and only the package's own kinds of class.
+-- A class that does not run every weekday shows its days, for example "15:00 Boxing Striking (Fri)".
+-- Edits private.pkg_welcome_text in place; skips cleanly where it is missing or an older version.
+do $p$
+declare s text; f regprocedure := to_regprocedure('private.pkg_welcome_text(uuid)'); a text; b text;
+begin
+  if f is null then raise notice 'pkg_welcome_text not here, skipped'; return; end if;
+  s := pg_get_functiondef(f);
+  if position('/* welcome_classes */' in s) > 0 then raise notice 'already done'; return; end if;
+  a := $a$  select string_agg(t || ' ' || n, E'\n' order by t) into cls from (
+    select to_char(c.start_time, 'HH24:MI') t, min(split_part(c.title, ',', 1)) n from public.classes c
+    where not coalesce(c.no_checkin, false) and c.day between 1 and 5 group by 1) x;$a$;
+  b := $b$  /* welcome_classes */
+  select string_agg(t || ' ' || n || case when nd < 5 then ' (' || dl || ')' else '' end, E'\n' order by t) into cls from (
+    select to_char(c.start_time, 'HH24:MI') t, min(split_part(c.title, ',', 1)) n, count(distinct c.day) nd,
+      string_agg(distinct (array['Mon','Tue','Wed','Thu','Fri'])[c.day], ', ') dl
+    from public.classes c, (select coalesce(k.covers, '{}') cv, coalesce(k.name, '') kn from public.packages k where k.id = o.package_id) pk
+    where not coalesce(c.no_checkin, false) and c.day between 1 and 5 and not coalesce(c.grading, false)
+      and (c.title !~* '\mkids?\M' or 'Kids' = any (pk.cv) or pk.kn ~* '\mkids?\M')
+      and (c.title !~* 'women' or pk.kn ~* 'women')
+      and (cardinality(pk.cv) = 0 or c.discipline is null or c.discipline = any (pk.cv) or (c.discipline = 'Muay Thai' and 'Kids' = any (pk.cv)))
+    group by 1) x;$b$;
+  if position(a in s) = 0 then raise notice 'pkg_welcome_text is a different version, skipped'; return; end if;
+  execute replace(s, a, b);
+end $p$;
