@@ -38,7 +38,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=272"></script>
+<script src="changelog.js?v=273"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1054,6 +1054,7 @@ var FEATURES=[
   {k:'course_pace',g:'Training',n:'Members choose the course pace',d:'When a course has lessons that open on set days, the member chooses: one lesson at a time (recommended, on the days you set) or every lesson open now. They can change it any time. A lesson that opened stays open.'},
   {k:'gym_import',g:'Customers',n:'Moving from another system',d:'Settings, General: say what you use now, see how to export your members from it, and bring them over in one upload with their current packages, so they check in from day one. Upload again any time: nobody is doubled.'},
   {k:'alongside',g:'Customers',n:'Side by side with your old system',d:'For the first month: try the app next to your old system. Members are not contacted (no welcome emails) until you tap Make this our main system, which also gives you a ready message with your app link for your members.',def:false,spa:false},
+  {k:'ai_mail_drafts',g:'AI package',n:'Reply drafts for emails',d:'When an email asks something, the AI writes a reply from your real prices, timetable, contact details and website, in the way your team writes (your own sent emails and chats). The Gmail script puts it in Gmail as a draft reply, stars the email and labels it AI draft, and the owner gets an alert. Nothing is ever sent by itself. Needs Ask AI reads your email and the Gmail script (Settings, Booking emails, Set up Gmail).',def:false,spa:false},
   {k:'ask_ai_all',g:'Team',n:'Ask AI can do anything',d:'Ask AI can do anything the person asking can do in the app: sell packages, add packages, classes, rooms and products, bring in a whole spreadsheet, change settings and more. It works with their own rights, and nothing changes until they tap Confirm. Codes, passwords and account deletion are never offered.'},
   {k:'course_stay_price',g:'Training',n:'Resort guest price for courses',d:'A course can have a lower price for guests with a stay booked or staying now. When they buy it with the same email, the guest price is used. Set it on the course.'},
   {k:'health_intake',g:'Training',n:'Health questions after sign up',d:'In the member app, a new member is asked once, after agreeing to you keeping their health details: photo, date of birth, sex, height, weight, blood type, illnesses, medication, allergies, injuries, how active they are, sleep, smoking, alcohol, how they eat, family health history, their doctor, goals and an emergency contact. Every question is optional. The answers go into their member file.'},
@@ -1177,7 +1178,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=206; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=207; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -9978,7 +9979,20 @@ function bookingMailSetup(){ sb.rpc('mail_token_get').then(function(r){ if(r.err
     "    UrlFetchApp.fetch(URL,{method:'post',contentType:'application/json',headers:{'x-mail-token':TOKEN},muteHttpExceptions:true,\n"+
     "      payload:JSON.stringify({kind:'inbox',id:m.getId(),thread:th.getId(),from:m.getFrom(),to:m.getTo(),subject:m.getSubject(),at:m.getDate().toISOString(),text:m.getPlainBody().slice(0,40000)})}); }); });\n"+
     "  P.setProperty('last',String(now)); }\n"+
-    "function run(){ sendBookings(); sendInbox(); }\n"+
+    (featOn('ai_mail_drafts')?
+    "// Your own sent emails, so reply drafts sound like you, and the drafts the app wrote, put in Gmail as draft replies\n"+
+    "function sendSent(){ var P=PropertiesService.getScriptProperties(), last=Number(P.getProperty('lastSent')||0), now=Date.now(), since=last||now-30*864e5, me=Session.getEffectiveUser().getEmail().toLowerCase();\n"+
+    "  GmailApp.search('in:sent after:'+Math.floor(since/1000-3600),0,50).forEach(function(th){ th.getMessages().forEach(function(m){ if(m.isDraft()||m.getDate().getTime()<=since||m.getFrom().toLowerCase().indexOf(me)<0) return;\n"+
+    "    UrlFetchApp.fetch(URL,{method:'post',contentType:'application/json',headers:{'x-mail-token':TOKEN},muteHttpExceptions:true,\n"+
+    "      payload:JSON.stringify({kind:'sent',id:m.getId(),thread:th.getId(),from:m.getFrom(),to:m.getTo(),subject:m.getSubject(),at:m.getDate().toISOString(),text:m.getPlainBody().slice(0,20000)})}); }); });\n"+
+    "  P.setProperty('lastSent',String(now)); }\n"+
+    "function makeDrafts(){ var post=function(b){ return UrlFetchApp.fetch(URL,{method:'post',contentType:'application/json',headers:{'x-mail-token':TOKEN},muteHttpExceptions:true,payload:JSON.stringify(b)}); };\n"+
+    "  var d=JSON.parse(post({mode:'drafts'}).getContentText()||'{}'), label=GmailApp.getUserLabelByName('AI draft')||GmailApp.createLabel('AI draft'), me=Session.getEffectiveUser().getEmail().toLowerCase();\n"+
+    "  (d.drafts||[]).forEach(function(x){ var st='made'; try{ var m=GmailApp.getMessageById(x.msg_id), th=m.getThread(), ms=th.getMessages().filter(function(z){ return !z.isDraft(); }), last=ms[ms.length-1];\n"+
+    "    if(last.getId()!==m.getId()&&last.getFrom().toLowerCase().indexOf(me)>=0) st='answered'; else { m.createDraftReply(x.body); m.star(); th.addLabel(label); } }catch(e){ st='error'; }\n"+
+    "    post({mode:'drafted',id:x.id,state:st}); }); }\n"+
+    "function run(){ sendBookings(); sendInbox(); sendSent(); makeDrafts(); }\n"
+    :"function run(){ sendBookings(); sendInbox(); }\n")+
     "function setup(){ ScriptApp.getProjectTriggers().forEach(function(t){ ScriptApp.deleteTrigger(t); }); ScriptApp.newTrigger('run').timeBased().everyMinutes(5).create(); run(); }\n"
     :"function setup(){ ScriptApp.newTrigger('sendBookings').timeBased().everyMinutes(5).create(); sendBookings(); }\n");
   var pre=h('textarea',{class:'notr',rows:'12',readonly:true,style:'width:100%;font:12px/1.4 ui-monospace,monospace'}); pre.value=code;
@@ -9988,7 +10002,8 @@ function bookingMailSetup(){ sb.rpc('mail_token_get').then(function(r){ if(r.err
       h('li',null,'Delete what is there, paste the script below, and save it.'),
       h('li',null,'At the top choose setup and tap Run. Allow it to read your Gmail and connect to the app.'),
       h('li',null,'Done. Every 5 minutes new emails from those sites come into the app, and Gmail labels them in-app. Add other agencies to the from list if you use them.'),
-      featOn('ai_mail')?h('li',null,'It also copies every new inbox email into the app, so Ask AI can read them and help you answer. Already set up an older script? Paste this one over it and run setup again.'):null),
+      featOn('ai_mail')?h('li',null,'It also copies every new inbox email into the app, so Ask AI can read them and help you answer. Already set up an older script? Paste this one over it and run setup again.'):null,
+      featOn('ai_mail_drafts')?h('li',null,'Reply drafts: when an email asks something, the app writes a reply from your prices, timetable and website, in the way you write. Within 10 minutes it is waiting in Gmail as a draft reply, the email is starred and labelled AI draft, and you get an alert. Nothing is sent until you send it.'):null),
     pre,h('p',{class:'sub'},'Keep this script private: it has the key that lets emails into your app.'),
     h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Copy the script',function(){ copyText(code,'Script copied.'); }),btn('Close',function(){ $dlg.close(); },'primary')))));
   if($dlg.showModal) $dlg.showModal(); else $dlg.setAttribute('open',''); }); }
