@@ -29,7 +29,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=275"></script>
+<script src="changelog.js?v=276"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1016,6 +1016,8 @@ var FEATURES=[
   {k:'ios_iap',g:'Training',n:'Buy courses with Apple in the iPhone app',d:'The iPhone and iPad app shows your courses and sells them with Apple In-App Purchase. Give each course its Apple product id (Courses, edit the course) after making it in App Store Connect. A course bought with Apple opens on every device, and one bought on your website also opens in the iPhone app. Apple keeps 15 to 30 percent.',def:false,spa:false},
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
+  {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'stay_tidy',g:'Rooms',n:'Tidy up rooms',d:'In Stays, Tidy up rooms suggests moving future bookings between rooms of the same type (set the type on each room), so free nights join up into longer stretches for new bookings. You tick the moves you want. Guests who have arrived, arrive today or came from another site calendar are not moved.',def:false,spa:false},
   {k:'learn_home',g:'Training',n:'Technique videos on Home',d:'Customers see free technique videos on their Home page. A tap plays the video in Learn.',spa:false},
   {k:'techniques',g:'Training',n:'Technique library',d:'Single technique videos with notes, in categories, next to the courses (Education). Each video is public (website and app), app only, for members with a package, or only inside courses.',spa:false},
   {k:'lang_th',g:'Languages',n:'Thai',d:'Everyone can switch the app to Thai: staff, coaches and customers. Phones set to Thai start in Thai.'},
@@ -1169,7 +1171,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=208; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=209; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3772,6 +3774,39 @@ function vStayList(day){
     h('p',{class:'sub'},list.length+' booking'+(list.length===1?'':'s')+(list.length>200?', showing the first 200':'')+'.'),
     cards(rows,'No bookings match.')];
 }
+/* tidy up rooms (feature stay_tidy): move future bookings between rooms of the same type so free nights join up.
+   Score of a room = sum of (free run length)^2 over the next 180 nights; a move is kept when the two rooms together score higher. */
+function stayTidyPlan(){ var today=ymd(new Date()), end=addDays(today,180), dn=function(d){ return Math.round(Date.parse(d+'T00:00:00Z')/864e5); }, T0=dn(today), T1=dn(end);
+  var groups={}; S.rooms.filter(function(r){ return r.active!==false&&r.room_type; }).forEach(function(r){ (groups[r.room_type]=groups[r.room_type]||[]).push(r.id); });
+  var moves=[], report=[];
+  Object.keys(groups).forEach(function(g){ var ids=groups[g]; if(ids.length<2) return;
+    var st=S.stays.filter(function(s){ return ids.indexOf(s.room_id)>=0&&s.status!=='cancelled'&&s.check_out>today&&s.check_in<end; }).map(function(s){ return {s:s,room:s.room_id,a:Math.max(dn(s.check_in),T0),b:Math.min(dn(s.check_out),T1),move:s.status==='booked'&&s.check_in>today&&!s.ical_feed}; });
+    var score=function(room,skip,add){ var iv=st.filter(function(x){ return x.room===room&&x!==skip; }).map(function(x){ return [x.a,x.b]; }); if(add) iv.push([add.a,add.b]); iv.sort(function(p,q){ return p[0]-q[0]; });
+      var t=T0, sc=0, best=0; iv.forEach(function(p){ if(p[0]>t){ sc+=(p[0]-t)*(p[0]-t); best=Math.max(best,p[0]-t); } t=Math.max(t,p[1]); }); if(T1>t){ sc+=(T1-t)*(T1-t); best=Math.max(best,T1-t); } return {sc:sc,best:best}; };
+    var fits=function(x,room){ return !st.some(function(y){ return y!==x&&y.room===room&&y.a<x.b&&y.b>x.a; }); };
+    var longest=function(){ return Math.max.apply(null,ids.map(function(r){ return score(r).best; })); }, before=longest();
+    for(var pass=0;pass<6;pass++){ var changed=false;
+      st.filter(function(x){ return x.move; }).sort(function(p,q){ return p.a-q.a; }).forEach(function(x){ var from=x.room, base=score(from).sc, bestGain=0, bestRoom=null;
+        ids.forEach(function(r){ if(r===from||!fits(x,r)) return; var gain=(score(from,x).sc+score(r,null,x).sc)-(base+score(r).sc); if(gain>bestGain){ bestGain=gain; bestRoom=r; } });
+        if(bestRoom){ x.room=bestRoom; changed=true; } });
+      if(!changed) break; }
+    st.forEach(function(x){ if(x.room!==x.s.room_id) moves.push({stay:x.s,to:x.room}); });
+    report.push({type:g,before:before,after:longest()}); });
+  return {moves:moves,report:report}; }
+function stayTidy(){ var typed=S.rooms.filter(function(r){ return r.active!==false&&r.room_type; });
+  if(!typed.length){ toast('First give each room its type: Stays, edit a room, Room type. Rooms with the same type can swap bookings.'); return; }
+  var plan=stayTidyPlan(), pick=plan.moves.map(function(){ return true; });
+  var body=h('div',{class:'billbox'},h('h2',null,'Tidy up rooms'),
+    plan.report.map(function(r){ return h('p',{class:'sub'},h('b',{class:'notr'},r.type),': longest free stretch in the next 6 months '+r.before+' nights'+(r.after>r.before?', after the moves '+r.after+' nights.':'. Already as good as it gets.')); }),
+    plan.moves.length?h('div',null,h('p',null,'Moving these future bookings joins up free nights. Guests keep the same type of room. Untick any you do not want.'),
+      plan.moves.map(function(m,i){ var cb=h('input',{type:'checkbox',checked:true,onchange:function(e){ pick[i]=e.target.checked; }});
+        return h('label',{class:'row',style:'gap:8px;align-items:flex-start;margin:6px 0'},cb,h('span',{class:'notr'},h('b',null,nameOf('customers',m.stay.customer_id)||'Guest'),', '+fmtDate(m.stay.check_in)+' to '+fmtDate(m.stay.check_out)+': '+nameOf('rooms',m.stay.room_id)+' to '+nameOf('rooms',m.to))); }),
+      h('p',{class:'sub'},'Tell guests if you promised them a room by number. Guests who have arrived, arrive today or came from another site calendar are never moved.'))
+      :h('p',null,'Nothing to move: the free nights are already joined up as far as they can be.'),
+    h('div',{class:'factions'},btn('Close',function(){ $dlg.close(); }),plan.moves.length?btn('Move the ticked bookings',function(){ var mv=plan.moves.filter(function(m,i){ return pick[i]; }).map(function(m){ return {stay_id:m.stay.id,room_id:m.to}; });
+      if(!mv.length){ $dlg.close(); return; }
+      sb.rpc('stay_tidy_apply',{p_moves:mv}).then(must).then(function(r){ $dlg.close(); toast('Moved '+r.moved+(r.moved===1?' booking.':' bookings.')+((r.skipped||[]).length?' Not moved: '+r.skipped.join('; ')+'.':'')); return reload('stays'); }).catch(function(e){ toast(errText(e)); }); },'primary'):null));
+  shopDlg(body); }
 function vStays(){
   if(MPSYNC===null&&!ui.mpAsked){ ui.mpAsked=true; loadMpSync().catch(function(){}); }
   var day=ymd(new Date()), soon=addDays(day,30);
@@ -3785,7 +3820,7 @@ function vStays(){
   var free=rooms.filter(function(r){ return !here.some(function(st){ return st.room_id===r.id&&st.check_out>day; }); });
   var view=ui.stayView||'calendar';
   var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['calendar','Calendar'],featOn('stays_list')?['all','Bookings']:null,['list','Today and bills'],['extras','Meals and extras'],['aff','Referrals']].filter(Boolean).map(function(o){ return h('button',{type:'button','aria-pressed':view===o[0]?'true':'false',onclick:function(){ ui.stayView=o[0]; schedule(); }},o[1]); }));
-  var head=[pageHead('Stays',tonight+' of '+rooms.length+' rooms taken tonight',h('div',{class:'row'},seg,btn('Check availability',function(){ availability(); }),btn('Add a stay',function(){ editStay(); },'primary'))),syncLine(),icalLine(),me&&me.role==='resort'?noticesBox():null];
+  var head=[pageHead('Stays',tonight+' of '+rooms.length+' rooms taken tonight',h('div',{class:'row'},seg,btn('Check availability',function(){ availability(); }),featOn('stay_tidy')?btn('Tidy up rooms',stayTidy):null,btn('Add a stay',function(){ editStay(); },'primary'))),syncLine(),icalLine(),me&&me.role==='resort'?noticesBox():null];
   if(view==='calendar') return head.concat(vCalendar());
   if(view==='aff') return head.concat(vAff());
   if(view==='all'&&featOn('stays_list')) return head.concat(vStayList(day));
@@ -9876,7 +9911,7 @@ function vHousekeeping(){
 /* ---------- views ---------- */
 /* ---------- Today widgets: each part has a coloured title, and a manager sets the order for everyone ---------- */
 var TW=[['checkin','Check in','green'],['staff','Staff and coaches','blue'],['urgent','Needs action now','red'],['sales','Sales today','gold'],['notices','Notices and jobs','orange'],
-  ['checkedin','Checked in today','teal'],['privates','Privates today','purple'],['renewals','Renewals coming up','pink'],['housekeeping','Housekeeping','slate']];
+  ['checkedin','Checked in today','teal'],['privates','Privates today','purple'],['renewals','Renewals coming up','pink'],['housekeeping','Housekeeping','slate'],['replies','Replies to check','red']];
 var TLAY=null;
 function loadTodayLayout(){ return sb.from('app_settings').select('value').eq('key','today_layout').maybeSingle().then(function(res){ try{ TLAY=res.data&&res.data.value?JSON.parse(res.data.value):null; }catch(e){ TLAY=null; } schedule(); },function(){}); }
 function twOf(id){ return TW.filter(function(w){ return w[0]===id; })[0]; }
@@ -9887,6 +9922,28 @@ function todayWidgets(P){ var hid=(TLAY&&TLAY.hidden)||[];
   var need={checkin:'gym',checkedin:'gym',privates:'gym',renewals:'gym',housekeeping:'resort'};
   return todayOrder().filter(function(id){ return hid.indexOf(id)<0&&P[id]&&(!need[id]||inArea(need[id])); }).map(function(id){ var w=twOf(id), b=P[id]();
     return twEmpty(b)?null:h('div',{class:'wid wc-'+w[2],'data-w':id},['staff','urgent','notices','housekeeping'].indexOf(id)>=0?h('div',{class:'widlab'},w[1]):null,b); }); }
+/* replies to check (feature today_replies): email drafts (mail_drafts.sql) and AI chat replies, for the owner and admins */
+var TREP={list:null,at:0};
+function repliesLoad(){ TREP.at=Date.now(); return sb.rpc('today_replies').then(function(r){ TREP.list=r.error?[]:(r.data||[]); schedule(); },function(){}); }
+function repliesBox(){ if(!featOn('today_replies')||!me||['manager','admin'].indexOf(me.role)<0) return null;
+  if(Date.now()-TREP.at>60000) repliesLoad();
+  if(featOn('ai_learn')&&Date.now()-AIDRT>60000) aiDraftsLoad();
+  var mails=TREP.list||[], chats=featOn('ai_learn')?(AIDR||[]):[]; if(!mails.length&&!chats.length) return null;
+  var who=function(s){ s=String(s||''); var n=s.split('<')[0].replace(/"/g,'').trim(); return n||s; };
+  return section('Replies to check',null,h('div',{class:'panel'},
+    h('p',{class:'sub',style:'margin:10px 14px 4px'},'The AI drafted these replies. Nothing is sent and nothing is marked as read: check each one, then send it from Gmail or the chat.'),
+    mails.map(function(m){ return h('div',{class:'lrow',style:'display:block;padding:10px 14px'},
+      h('div',{class:'row',style:'justify-content:space-between'},h('b',{class:'notr'},'Email: '+who(m.from)),h('small',{class:'sub'},fmtDate(String(m.at).slice(0,10))+' '+String(m.at).slice(11,16))),
+      h('div',{class:'sub notr'},m.subject||'(no subject)'),
+      h('div',{class:'notr',style:'white-space:pre-wrap;margin:6px 0;max-height:220px;overflow:auto;border-left:3px solid var(--line);padding-left:10px'},m.draft||''),
+      h('div',{class:'row'},m.thread?h('a',{class:'btn small primary',href:'https://mail.google.com/mail/#all/'+encodeURIComponent(m.thread),target:'_blank',rel:'noopener'},m.state==='made'?'Open the draft in Gmail':'Open in Gmail'):null,
+        btn('Copy reply',function(){ copyText(m.draft||'','Reply copied.'); },'small'),
+        btn('Done',function(){ sb.rpc('mail_draft_seen',{p_id:m.id}).then(must).then(function(){ TREP.list=(TREP.list||[]).filter(function(x){ return x.id!==m.id; }); schedule(); }).catch(function(e){ toast(errText(e)); }); },'small'))); }),
+    chats.slice(0,10).map(function(d){ return h('div',{class:'lrow',style:'display:block;padding:10px 14px'},
+      h('b',{class:'notr'},'Message: '+(d.who||'A customer')),
+      h('div',{class:'notr',style:'white-space:pre-wrap;margin:6px 0;border-left:3px solid var(--line);padding-left:10px'},d.body||''),
+      h('div',{class:'row'},btn('Open the chat',function(){ ui.tab='chat'; var ch=(CHAT.list||[]).filter(function(x){ return x.id===d.chat_id; })[0]; if(ch) openChat(ch); else { ui.openChatId=d.chat_id; CHAT.list=null; chatRefresh(); } schedule(); },'small primary'))); })));
+}
 /* money taken today: every payment recorded today (packages, privates, rooms, balances paid off), plus the till */
 var MTK={day:null,at:0,rows:null};
 function moneyTaken(day){ if(!isDeskRole()) return null;
@@ -10218,6 +10275,7 @@ function vToday(){
       {label:'Asked by',cell:function(p){ var r=p.reschedule; return [r.by==='coach'?'Coach':'Customer',' ',r.by==='coach'?null:(r.needs_coach?(r.coach_agreed?chip('Coach agreed','ok'):chip('Late, waiting for coach','warn')):chip('In time','ok')),r.note?' '+r.note:null]; }},
       {label:'',cell:function(p){ return h('div',{class:'row'},moveReady(p.reschedule)?btn('Authorize',function(){ authorizeMove(p); },'primary small'):null,btn('Refuse',function(){ refuseMove(p); },'small')); }}],moves,'')):null]; },
     notices:function(){ return [noticesBox(),dashTodo()]; },
+    replies:function(){ return repliesBox(); },
     sales:function(){ return todaySales(day); },
     checkedin:function(){ return [checkinsDay(day,entries)]; },
     privates:function(){ return [section('Privates today',btn('Book a private',function(){ editPrivate(); },'small'),table([
@@ -11189,7 +11247,7 @@ function copyText(t,msg){ (navigator.clipboard?navigator.clipboard.writeText(t):
 function editRoom(r){ r=r||{};
   var feeds=Array.isArray(r.ical_feeds)?r.ical_feeds:[], vals=Object.assign({},r);
   for(var i=0;i<4;i++){ vals['fn'+i]=feeds[i]?feeds[i].name:''; vals['fu'+i]=feeds[i]?feeds[i].url:''; }
-  var fields=[{key:'name',label:'Name',required:true},{key:'sort',label:'Order in lists',type:'number',def:S.rooms.length+1},{key:'active',label:'In use',type:'checkbox',def:true}];
+  var fields=[{key:'name',label:'Name',required:true},{key:'room_type',label:'Room type',hint:'Rooms with the same type are the same to a guest, so Tidy up rooms can move bookings between them. For example Mango Grove twin.'},{key:'sort',label:'Order in lists',type:'number',def:S.rooms.length+1},{key:'active',label:'In use',type:'checkbox',def:true}];
   if(r.id) fields.push({key:'ical_out',label:'This room’s calendar link',readonly:true,hint:'Paste this into Booking.com, Airbnb and Agoda (import or sync calendar), so they close the dates booked here. Keep it private.'});
   for(var j=0;j<4;j++) fields.push({key:'fn'+j,label:'Their calendar '+(j+1)+', site',type:'select',options:[['','None']].concat(OTAS.map(function(o){ return [o,o]; })),hint:j===0?'Their calendar links, so bookings made there come into Stays here. In Booking.com it is under Rates and availability, Sync calendars, Export. In Airbnb under Availability, Connect calendars, Export.':null},
     {key:'fu'+j,label:'Their calendar '+(j+1)+', link',hint:j===0?'Starts with https:// and usually ends in .ics':null});
@@ -11198,7 +11256,7 @@ function editRoom(r){ r=r||{};
     onSave:function(v){ var out=[];
       for(var k=0;k<4;k++){ var u=String(v['fu'+k]||'').trim(); if(!u) continue; if(!/^https:\/\/\S+$/i.test(u)) return 'Calendar '+(k+1)+': the link must start with https://'; if(u.indexOf(SB_URL)===0) return 'Calendar '+(k+1)+' is our own link. Put their link here, and ours into their site.';
         var nm=v['fn'+k]||'Other'; if(out.some(function(x){ return x.name===nm; })) return 'Two calendars from '+nm+'. Use one per site.'; out.push({name:nm,url:u}); }
-      var body={name:v.name,sort:v.sort,active:v.active,ical_feeds:out}; return save('rooms',r.id,Object.assign({},r,body)); }});
+      var body={name:v.name,room_type:String(v.room_type||'').trim()||null,sort:v.sort,active:v.active,ical_feeds:out}; return save('rooms',r.id,Object.assign({},r,body)); }});
   setTimeout(function(){ var el=document.getElementById('f-ical_out'); if(el) el.addEventListener('focus',function(){ el.select(); copyText(el.value,'Calendar link copied.'); }); },30);
 }
 var ICAL=null;
