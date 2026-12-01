@@ -29,7 +29,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=277"></script>
+<script src="changelog.js?v=278"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -74,6 +74,13 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15p
 #nav button.navmore{font-weight:700;border:1px solid var(--line);background:var(--surface)}
 .navsheet h3{font:700 12px var(--body);letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin:18px 0 8px}
 .setfind input,.featfind input{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}.setfind{margin:0 0 6px}.featfind{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.rentcal{display:grid;gap:2px;min-width:720px;padding:10px}.rch{font:600 12px var(--body);text-align:center;opacity:.8}.rch small{display:block;font-weight:400}.rch.now{color:var(--gold-ink,var(--gold))}
+.rcname{appearance:none;border:0;background:transparent;text-align:left;font:600 13px var(--body);color:var(--ink);cursor:pointer;padding:6px 4px}.rcname small{display:block;font-weight:400;opacity:.7}
+.rcfree,.rcbusy{appearance:none;border:0;border-radius:4px;min-height:34px;cursor:pointer;font:600 11px var(--body);overflow:hidden;white-space:nowrap}.rcfree{background:var(--sunken)}.rcfree:hover{background:var(--line)}
+.rcbusy.booked{background:#f3d98b;color:#3d2f00}.rcbusy.out{background:#9fd6a8;color:#0f3d18}.rcbusy.late{background:#f0a0a0;color:#4a0b0b}
+.rentcontract{white-space:pre-wrap;border:1px solid var(--line);border-radius:10px;padding:12px;max-height:240px;overflow:auto;background:var(--surface);font-size:14px;line-height:1.5}
+.sigpad{width:100%;max-width:600px;height:160px;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none;display:block;margin:8px 0}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px;margin:10px 0}.formgrid .field{display:flex;flex-direction:column;gap:4px}.formgrid input,.formgrid select{font-size:16px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink)}
 .navtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .navtile{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 15px var(--body);text-align:left;padding:14px 12px;border-radius:12px;min-height:52px;cursor:pointer}
 .navtile.on{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
@@ -964,7 +971,7 @@ function moveReady(r){ return r.by==='coach'||!r.needs_coach||!!r.coach_agreed; 
 var COLS=['packages','staff','customers','purchases','classes','checkin_days','privates','sources','holidays','rooms','stays','charges','minibar'];
 var S={}; COLS.forEach(function(c){S[c]=[];});
 var db=null, allReady=false;
-var ALLTABS=[['today','Today'],['askai','Ask AI'],['shop','Shop'],['kitchen','Kitchen'],['stays','Stays'],['housekeeping','Housekeeping'],['actions','Pending actions'],['work','Work log'],['receipts','Receipts'],['accounts','Accounts'],['customers','Customers'],['contacts','Contacts'],['email','Newsletters'],['social','Social media'],['affiliates','Affiliates'],['webpages','Web pages'],['sitestats','Website numbers'],['packages','Packages'],['timetable','Timetable'],['privates','Privates'],['fights','Fights'],['staff','Staff'],['hours','Staff hours'],['investor','Investor view'],['commission','Commission'],['coach','Coach view'],['custview','Customer view'],['emails','Emails'],['courses','Education'],['coaching','Coaching'],['settings','Settings']];
+var ALLTABS=[['today','Today'],['askai','Ask AI'],['shop','Shop'],['kitchen','Kitchen'],['stays','Stays'],['rentals','Rentals'],['housekeeping','Housekeeping'],['actions','Pending actions'],['work','Work log'],['receipts','Receipts'],['accounts','Accounts'],['customers','Customers'],['contacts','Contacts'],['email','Newsletters'],['social','Social media'],['affiliates','Affiliates'],['webpages','Web pages'],['sitestats','Website numbers'],['packages','Packages'],['timetable','Timetable'],['privates','Privates'],['fights','Fights'],['staff','Staff'],['hours','Staff hours'],['investor','Investor view'],['commission','Commission'],['coach','Coach view'],['custview','Customer view'],['emails','Emails'],['courses','Education'],['coaching','Coaching'],['settings','Settings']];
 var TAB0={}; ALLTABS.forEach(function(t){ TAB0[t[0]]=t[1]; }); /* the standard names, before spa names and Master control names */
 var TABS=[];
 /* ---------- feature switches: each business turns parts of the app on or off (Settings, Features) ----------
@@ -1024,6 +1031,7 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
   {k:'stay_tidy',g:'Rooms',n:'Tidy up rooms',d:'In Stays, Tidy up rooms suggests moving future bookings between rooms of the same type (set the type on each room), so free nights join up into longer stretches for new bookings. You tick the moves you want. Guests who have arrived, arrive today or came from another site calendar are not moved.',def:false,spa:false},
   {k:'learn_home',g:'Training',n:'Technique videos on Home',d:'Customers see free technique videos on their Home page. A tap plays the video in Learn.',spa:false},
   {k:'techniques',g:'Training',n:'Technique library',d:'Single technique videos with notes, in categories, next to the courses (Education). Each video is public (website and app), app only, for members with a package, or only inside courses.',spa:false},
@@ -1178,7 +1186,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=210; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=211; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3781,6 +3789,147 @@ function vStayList(day){
     h('p',{class:'sub'},list.length+' booking'+(list.length===1?'':'s')+(list.length>200?', showing the first 200':'')+'.'),
     cards(rows,'No bookings match.')];
 }
+/* ---------- Rentals (feature rentals): motorbikes, cars or anything rented by the day. Fleet, calendar, hand over with a signed contract,
+   return with deposit, service log; GPS tracker link on each item. Database: rentals.sql ---------- */
+var RENT={items:null,list:null,paid:{},service:null,tpl:null,busy:false,view:'cal',at:0};
+var RENT_TPL='Rental agreement with {business}\n\nRenter: {name}\nVehicle: {item} {plate}\nFrom {from} to {to}\nRent: {price} THB. Deposit: {deposit} THB, returned when the vehicle comes back in the same condition.\n\nThe renter holds a valid driving licence for this vehicle, wears a helmet, follows Thai traffic law and does not lend the vehicle to anyone. The renter pays for fines, damage and loss while the vehicle is with them, up to its value, and for fuel used. The vehicle is returned on the agreed day, or extra days are charged. The vehicle may have a GPS tracker.\n\nSigned by the renter below.';
+function rentLoad(){ if(RENT.busy) return Promise.resolve(); RENT.busy=true; RENT.at=Date.now(); var since=addDays(ymd(new Date()),-60);
+  return Promise.all([sb.from('rental_items').select('*').order('sort').order('name'),sb.from('rentals').select('*').gte('ends_on',since).order('starts_on'),sb.rpc('rental_paid'),
+    sb.from('app_settings').select('value').eq('key','rental_contract').maybeSingle()]).then(function(r){
+    RENT.items=r[0].data||[]; RENT.list=r[1].data||[]; RENT.paid=r[2].data||{}; RENT.tpl=(r[3].data&&r[3].data.value)||''; RENT.busy=false; schedule(); }).catch(function(e){ RENT.busy=false; RENT.items=RENT.items||[]; RENT.list=RENT.list||[]; toast(errText(e)); }); }
+function rentWho(r){ return r.customer_id?nameOf('customers',r.customer_id):(r.guest_name||'Guest'); }
+function rentItem(id){ return (RENT.items||[]).filter(function(x){ return x.id===id; })[0]||{}; }
+function rentOwe(r){ return Math.max(0,(r.price_thb||0)-(Number(RENT.paid[r.id])||0)); }
+/* what needs looking at on an item: service by km or days, insurance or tax ending within 30 days */
+function rentDue(it){ var out=[], today=ymd(new Date());
+  if(it.service_every_km&&it.km!=null&&(it.km-(it.last_service_km||0))>=it.service_every_km-100) out.push('Service due ('+(it.km-(it.last_service_km||0))+' km since the last one)');
+  if(it.service_every_days&&it.last_service_on&&addDays(it.last_service_on,it.service_every_days)<=addDays(today,7)) out.push('Service due by date ('+fmtDate(addDays(it.last_service_on,it.service_every_days))+')');
+  if(it.insurance_until&&it.insurance_until<=addDays(today,30)) out.push('Insurance ends '+fmtDate(it.insurance_until));
+  if(it.tax_until&&it.tax_until<=addDays(today,30)) out.push('Tax ends '+fmtDate(it.tax_until));
+  return out; }
+function vRentals(){
+  if(!RENT.items||Date.now()-RENT.at>60000){ if(!RENT.busy) rentLoad(); if(!RENT.items) return [pageHead('Rentals',''),h('div',{class:'panel empty'},'Loading.')]; }
+  var today=ymd(new Date()), items=RENT.items.filter(function(x){ return x.active!==false; }), list=RENT.list.filter(function(r){ return r.status!=='cancelled'; });
+  var out=list.filter(function(r){ return r.status==='out'; }), due=list.filter(function(r){ return r.status==='booked'&&r.starts_on<=addDays(today,1); });
+  var mgr=me&&(me.role==='manager'||me.role==='admin');
+  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['cal','Calendar'],['out','Out now'],['fleet','Fleet'],['service','Service']].map(function(o){
+    return h('button',{type:'button','aria-pressed':RENT.view===o[0]?'true':'false',onclick:function(){ RENT.view=o[0]; schedule(); }},o[1]+(o[0]==='out'&&out.length?' ('+out.length+')':'')); }));
+  var head=[pageHead('Rentals',out.length+' out now, '+items.length+' in the fleet',h('div',{class:'row'},seg,items.length?btn('Rent out',function(){ rentEdit(); },'primary'):btn('Add a vehicle',function(){ rentItemEdit(); },'primary')))];
+  if(!items.length) return head.concat([h('div',{class:'panel pad'},h('p',null,'Add your motorbikes, cars or bicycles first: name, plate, price a day, week and month, and the deposit. Then rent them out here, with a contract the customer signs on the screen.'),btn('Add a vehicle',function(){ rentItemEdit(); },'primary'))]);
+  var dueSvc=items.filter(function(it){ return rentDue(it).length; });
+  var cardOf=function(r){ var it=rentItem(r.item_id), late=r.status==='out'&&r.ends_on<today, owe=rentOwe(r);
+    return {when:fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on),title:it.name+(it.plate?' '+it.plate:'')+', '+rentWho(r),
+      note:[r.status==='out'?(late?'Late, was due back '+fmtDate(r.ends_on):'Due back '+fmtDate(r.ends_on)):'Booked',r.deposit_state==='held'?'Deposit '+thb(r.deposit_thb)+' held':null,owe?'To pay '+thb(owe):null].filter(Boolean).join('. '),
+      right:late?chip('Late','bad'):r.status==='out'?chip('Out','ok'):chip('Booked','warn'),
+      act:h('div',{class:'row'},r.status==='booked'?btn('Hand over',function(){ rentOut(r); },'primary small'):null,r.status==='out'?btn('Back',function(){ rentBack(r); },'primary small'):null,
+        it.gps_url&&r.status==='out'?h('a',{class:'btn small',href:it.gps_url,target:'_blank',rel:'noopener'},'Where is it'):null,btn('Open',function(){ rentEdit(r); },'small'))}; };
+  if(RENT.view==='out') return head.concat([section('Out now',null,cards(out.map(cardOf),'Nothing is out.')),section('Going out today or tomorrow',null,cards(due.map(cardOf),'Nothing booked to go out.')),
+    section('Coming up',null,cards(list.filter(function(r){ return r.status==='booked'&&r.starts_on>addDays(today,1); }).map(cardOf),'No bookings coming up.'))]);
+  if(RENT.view==='fleet') return head.concat([section('Fleet',btn('Add a vehicle',function(){ rentItemEdit(); },'small'),table([
+    {label:'Vehicle',cell:function(it){ return linkBtn(it.name+(it.plate?' '+it.plate:''),function(){ rentItemEdit(it); }); }},
+    {label:'Day, week, month',cell:function(it){ return [thb(it.price_day),it.price_week?thb(it.price_week):null,it.price_month?thb(it.price_month):null].filter(Boolean).join(', '); }},
+    {label:'Deposit',num:true,cell:function(it){ return thb(it.deposit_thb); }},
+    {label:'Km',num:true,cell:function(it){ return it.km!=null?String(it.km):''; }},
+    {label:'',cell:function(it){ var d=rentDue(it); return h('span',{class:'row'},it.active===false?chip('Not in use'):null,d.length?chip(d[0],'warn'):null,it.gps_url?h('a',{class:'btn small',href:it.gps_url,target:'_blank',rel:'noopener'},'GPS'):null); }}],RENT.items,'')),
+    mgr?section('Contract',btn('Change the contract text',rentTplEdit,'small'),h('p',{class:'sub'},'Customers read and sign it on the screen when they take the vehicle. The signed copy is kept with the rental.')):null]);
+  if(RENT.view==='service'){ if(RENT.service===null) sb.from('rental_service').select('*').order('done_on',{ascending:false}).limit(100).then(function(r){ RENT.service=r.data||[]; schedule(); });
+    return head.concat([section('Needs looking at',null,cards(dueSvc.map(function(it){ return {title:it.name+(it.plate?' '+it.plate:''),note:rentDue(it).join('. '),act:btn('Log a service',function(){ rentSvc(it); },'small primary')}; }),'Nothing due. Set service every so many km or days on each vehicle, with its insurance and tax dates.')),
+      section('Service and repair log',null,table([{label:'Date',cell:function(s){ return fmtDate(s.done_on); }},{label:'Vehicle',cell:function(s){ var it=rentItem(s.item_id); return it.name||''; }},
+        {label:'What',cell:function(s){ return s.what; }},{label:'Km',num:true,cell:function(s){ return s.km!=null?String(s.km):''; }},{label:'Cost',num:true,cell:function(s){ return s.cost_thb?thb(s.cost_thb):''; }}],RENT.service||[],'Nothing logged yet.')),
+      h('div',{class:'row'},items.map(function(it){ return btn('Log for '+it.name,function(){ rentSvc(it); },'small'); }))]); }
+  /* calendar: the next 21 days, one row a vehicle; tap a free day to rent it out from that day */
+  var days=[]; for(var i=0;i<21;i++) days.push(addDays(today,i));
+  var grid=h('div',{class:'rentcal',style:'grid-template-columns:minmax(110px,160px) repeat('+days.length+',minmax(30px,1fr))'},
+    [h('div',{class:'rch'},'')].concat(days.map(function(d){ var dt=new Date(d+'T00:00:00'); return h('div',{class:'rch'+(d===today?' now':'')},String(dt.getDate()),h('small',null,dt.toLocaleDateString(LOC(),{weekday:'narrow'}))); })),
+    items.map(function(it){ return [h('button',{type:'button',class:'rcname',onclick:function(){ rentItemEdit(it); }},it.name,it.plate?h('small',null,it.plate):null)].concat(days.map(function(d){
+      var r=list.filter(function(x){ return x.item_id===it.id&&x.status!=='back'&&x.starts_on<=d&&x.ends_on>=d; })[0];
+      if(!r) return h('button',{type:'button',class:'rcfree','aria-label':'Rent '+it.name+' from '+fmtDate(d),onclick:function(){ rentEdit(null,{item_id:it.id,starts_on:d}); }},'');
+      return h('button',{type:'button',class:'rcbusy '+r.status+(r.status==='out'&&r.ends_on<today?' late':''),title:rentWho(r)+', '+fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on),onclick:function(){ r.status==='booked'&&r.starts_on<=today?rentOut(r):r.status==='out'&&r.ends_on<=today?rentBack(r):rentEdit(r); }},r.starts_on===d||d===today?rentWho(r).split(' ')[0]:''); })); }));
+  return head.concat([h('div',{class:'panel',style:'overflow-x:auto'},grid),h('p',{class:'sub'},'Tap a free day to rent from that day. Yellow is booked, green is out, red is late back.'),
+    out.length||due.length?section('Today',null,cards(due.concat(out.filter(function(r){ return r.ends_on<=today; })).map(cardOf),'')):null,
+    dueSvc.length?section('Needs looking at',null,cards(dueSvc.map(function(it){ return {title:it.name,note:rentDue(it).join('. '),act:btn('Log a service',function(){ rentSvc(it); },'small')}; }),'')):null]);
+}
+function rentItemEdit(it){ it=it||{kind:'Motorbike',active:true};
+  openForm({title:it.id?'Edit vehicle':'Add a vehicle',values:Object.assign({},it),
+    fields:[{key:'name',label:'Name',required:true,hint:'For example Honda Click 125 (white).'},{key:'kind',label:'Kind',type:'select',options:[['Motorbike','Motorbike'],['Car','Car'],['Bicycle','Bicycle'],['Other','Something else']]},
+      {key:'plate',label:'Plate or number'},{key:'price_day',label:'Price a day (THB)',type:'number',required:true},{key:'price_week',label:'Price a week (THB, optional)',type:'number'},{key:'price_month',label:'Price a month (THB, optional)',type:'number',hint:'The app charges the cheapest mix of months, weeks and days.'},
+      {key:'deposit_thb',label:'Deposit (THB)',type:'number'},{key:'gps_url',label:'GPS tracker link (optional)',hint:'The link from your tracker app or website that shows where it is. A Where is it button opens it while it is out.'},{key:'gps_id',label:'Tracker number or IMEI (optional)'},
+      {key:'km',label:'Km now',type:'number'},{key:'service_every_km',label:'Service every (km)',type:'number',hint:'For example 3000 for a scooter oil change.'},{key:'service_every_days',label:'Or service every (days)',type:'number'},
+      {key:'last_service_on',label:'Last service',type:'date'},{key:'last_service_km',label:'Km at the last service',type:'number'},{key:'insurance_until',label:'Insurance until',type:'date'},{key:'tax_until',label:'Tax until',type:'date'},
+      {key:'notes',label:'Notes',type:'textarea',rows:2},{key:'sort',label:'Order in lists',type:'number'},{key:'active',label:'In use',type:'checkbox',def:true}],
+    onSave:function(v){ var num=function(x){ return x===''||x==null?null:Math.round(Number(x)); }, gps=String(v.gps_url||'').trim();
+      if(gps&&!/^https?:\/\//.test(gps)) return 'The GPS link must start with https://';
+      var row={name:v.name,kind:v.kind,plate:v.plate||null,price_day:num(v.price_day)||0,price_week:num(v.price_week),price_month:num(v.price_month),deposit_thb:num(v.deposit_thb)||0,gps_url:gps||null,gps_id:v.gps_id||null,
+        km:num(v.km),service_every_km:num(v.service_every_km),service_every_days:num(v.service_every_days),last_service_on:v.last_service_on||null,last_service_km:num(v.last_service_km),insurance_until:v.insurance_until||null,tax_until:v.tax_until||null,notes:v.notes||null,sort:num(v.sort)||0,active:!!v.active};
+      return (it.id?sb.from('rental_items').update(row).eq('id',it.id):sb.from('rental_items').insert(row)).select('id').then(must).then(rentLoad); },
+    onDelete:it.id?function(){ return sb.from('rental_items').update({active:false}).eq('id',it.id).then(must).then(rentLoad); }:null}); }
+function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var items=(RENT.items||[]).filter(function(x){ return x.active!==false||x.id===r.item_id; }), cs=S.customers.slice().sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
+  var it0=rentItem(r.item_id||(items[0]||{}).id), start=r.starts_on||ymd(new Date());
+  openForm({title:r.id?'Rental':'Rent out',note:r.id&&r.status!=='booked'?(r.status==='out'?'Out since '+fmtDate(String(r.out_at||'').slice(0,10))+'.':'Back.')+(r.signed_at?' Contract signed '+fmtDate(String(r.signed_at).slice(0,10))+'.':''):null,
+    values:{item_id:r.item_id||it0.id,customer_id:r.customer_id||'',guest_name:r.guest_name||'',phone:r.phone||'',starts_on:start,ends_on:r.ends_on||addDays(start,6),price_thb:r.price_thb||'',deposit_thb:r.id?r.deposit_thb:(it0.deposit_thb||0),notes:r.notes||''},
+    fields:[{key:'item_id',label:'Vehicle',type:'select',options:items.map(function(x){ return [x.id,x.name+(x.plate?' '+x.plate:'')]; })},
+      {key:'customer_id',label:'Customer',type:'select',options:[['','Someone new, type the name below']].concat(cs.map(function(c){ return [c.id,c.name+(c.phone?' ('+c.phone+')':'')]; }))},
+      {key:'guest_name',label:'Name (someone new)'},{key:'phone',label:'Phone or WhatsApp'},
+      {key:'starts_on',label:'From',type:'date',required:true},{key:'ends_on',label:'Until (last day)',type:'date',required:true},
+      {key:'price_thb',label:'Price (THB)',type:'number',hint:'Leave empty and the app works it out from the vehicle prices.'},{key:'deposit_thb',label:'Deposit (THB)',type:'number'},{key:'notes',label:'Notes',type:'textarea',rows:2}],
+    saveLabel:r.id?'Save':'Book it',
+    onSave:function(v){ if(!v.customer_id&&String(v.guest_name||'').trim().length<2) return 'Choose the customer or type the name.'; if(v.ends_on<v.starts_on) return 'The last day is before the first day.';
+      var go=function(price){ var row={item_id:v.item_id,customer_id:v.customer_id||null,guest_name:v.customer_id?null:String(v.guest_name).trim(),phone:v.phone||null,starts_on:v.starts_on,ends_on:v.ends_on,price_thb:price,deposit_thb:Math.round(Number(v.deposit_thb)||0),notes:v.notes||null};
+        return (r.id?sb.from('rentals').update(row).eq('id',r.id):sb.from('rentals').insert(row)).select('id').then(must).then(function(){ toast(r.id?'Saved.':'Booked, '+thb(price)+'.'); return rentLoad(); }); };
+      if(v.price_thb!==''&&v.price_thb!=null) return go(Math.round(Number(v.price_thb)));
+      return sb.rpc('rental_price',{p_item:v.item_id,p_from:v.starts_on,p_to:v.ends_on}).then(must).then(function(p){ return go(p||0); }); },
+    onDelete:r.id&&r.status==='booked'?function(){ return sb.from('rentals').update({status:'cancelled'}).eq('id',r.id).then(must).then(rentLoad); }:null,
+    extraBtn:r.id&&r.signature?['See the signed contract',function(){ rentContract(r); }]:null}); }
+function rentTplText(r,dep){ var it=rentItem(r.item_id);
+  return String(RENT.tpl||RENT_TPL).split('{business}').join(BIZ_MAIN).split('{name}').join(rentWho(r)).split('{item}').join(it.name||'').split('{plate}').join(it.plate||'')
+    .split('{from}').join(fmtDate(r.starts_on)).split('{to}').join(fmtDate(r.ends_on)).split('{price}').join(String(r.price_thb||0)).split('{deposit}').join(String(dep)); }
+/* the customer signs with a finger or the mouse; the picture is kept with the rental */
+function sigPad(){ var c=h('canvas',{class:'sigpad',width:'600',height:'200','aria-label':'Sign here'}), ctx=c.getContext('2d'), drawing=false, used=false;
+  ctx.lineWidth=2.5; ctx.lineCap='round'; ctx.strokeStyle='#111';
+  var pos=function(e){ var b=c.getBoundingClientRect(); return [(e.clientX-b.left)*c.width/b.width,(e.clientY-b.top)*c.height/b.height]; };
+  c.addEventListener('pointerdown',function(e){ drawing=true; used=true; var p=pos(e); ctx.beginPath(); ctx.moveTo(p[0],p[1]); c.setPointerCapture(e.pointerId); e.preventDefault(); });
+  c.addEventListener('pointermove',function(e){ if(!drawing) return; var p=pos(e); ctx.lineTo(p[0],p[1]); ctx.stroke(); e.preventDefault(); });
+  c.addEventListener('pointerup',function(){ drawing=false; });
+  return {el:c,clear:function(){ ctx.clearRect(0,0,c.width,c.height); used=false; },data:function(){ if(!used) return null; var o=document.createElement('canvas'); o.width=c.width; o.height=c.height; var x=o.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,o.width,o.height); x.drawImage(c,0,0); return o.toDataURL('image/png'); }}; }
+function rentOut(r){ var it=rentItem(r.item_id), pad=sigPad(), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true});
+  var f={km:h('input',{type:'number',inputmode:'numeric',value:it.km!=null?String(it.km):''}),passport:h('input',{type:'text',class:'notr'}),licence:h('input',{type:'text',class:'notr'}),
+    dep:h('input',{type:'number',value:String(r.deposit_thb||0)}),depm:h('select',null,PAYS.slice(0,4).map(function(p){ return h('option',{value:p[0]},p[1]); })),
+    pay:h('input',{type:'number',value:String(owe)}),paym:h('select',null,PAYS.slice(0,4).map(function(p){ return h('option',{value:p[0]},p[1]); }))};
+  var lab=function(t,el){ return h('label',{class:'field'},h('span',null,t),el); }, txt=h('div',{class:'notr rentcontract'},rentTplText(r,r.deposit_thb||0));
+  f.dep.addEventListener('input',function(){ txt.textContent=rentTplText(r,Math.round(Number(f.dep.value)||0)); });
+  shopDlg(h('div',{class:'billbox'},h('h2',null,'Hand over: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+', '+fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on)+'. Rent '+thb(r.price_thb)+'.'),
+    h('div',{class:'formgrid'},lab('Km now',f.km),lab('Passport number',f.passport),lab('Driving licence number',f.licence),lab('Deposit (THB)',f.dep),lab('Deposit paid by',f.depm),lab('Rent paid now (THB)',f.pay),lab('Rent paid by',f.paym)),
+    h('h3',{class:'billh'},'Contract'),txt,h('p',{class:'sub'},'The customer reads it and signs below.'),pad.el,h('div',{class:'row'},btn('Clear the signature',pad.clear,'small')),err,
+    h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('Hand over',function(){ var sig=pad.data(); if(!sig){ err.textContent='The customer has to sign first.'; err.hidden=false; return; }
+      sb.rpc('rental_out',{p_id:r.id,p:{km_out:f.km.value,passport:f.passport.value,licence:f.licence.value,deposit_thb:Math.round(Number(f.dep.value)||0),deposit_method:f.depm.value,pay_thb:Math.round(Number(f.pay.value)||0),method:f.paym.value,signature:sig}})
+        .then(must).then(function(){ $dlg.close(); toast('Handed over. Contract signed and kept.'); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
+function rentBack(r){ var it=rentItem(r.item_id), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true});
+  var f={km:h('input',{type:'number',inputmode:'numeric',value:''}),dep:h('select',null,[h('option',{value:'returned'},'Given back in full'),h('option',{value:'kept'},'Kept, or part kept (say why)')]),note:h('input',{type:'text',placeholder:'For example: scratch on the left side, 1,000 THB kept'}),
+    pay:h('input',{type:'number',value:String(owe)}),paym:h('select',null,PAYS.slice(0,4).map(function(p){ return h('option',{value:p[0]},p[1]); }))};
+  var lab=function(t,el){ return h('label',{class:'field'},h('span',null,t),el); };
+  shopDlg(h('div',{class:'billbox'},h('h2',null,'Back: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+'. Out with '+(r.km_out!=null?r.km_out+' km':'no km noted')+'. '+(r.ends_on<ymd(new Date())?'Late: was due back '+fmtDate(r.ends_on)+'. Charge the extra days below.':'')),
+    h('div',{class:'formgrid'},lab('Km now',f.km),r.deposit_state==='held'?lab('Deposit of '+thb(r.deposit_thb),f.dep):null,r.deposit_state==='held'?lab('Why kept',f.note):null,lab('Rent still to pay (THB)',f.pay),lab('Paid by',f.paym)),err,
+    h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('It is back',function(){
+      sb.rpc('rental_back',{p_id:r.id,p:{km_back:f.km.value,deposit:f.dep.value,note:f.note.value,pay_thb:Math.round(Number(f.pay.value)||0),method:f.paym.value}})
+        .then(must).then(function(){ $dlg.close(); toast('Back. '+(r.deposit_state==='held'?(f.dep.value==='kept'?'Deposit kept and recorded.':'Give the deposit back now.'):'')); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
+function rentContract(r){ shopDlg(h('div',{class:'billbox'},h('h2',null,'Signed contract'),h('div',{class:'notr rentcontract'},r.contract_text||''),
+  r.signature?h('img',{src:r.signature,alt:'Signature',style:'max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff'}):null,
+  h('p',{class:'sub'},'Signed '+(r.signed_at?new Date(r.signed_at).toLocaleString(LOC()):'')+(r.passport?'. Passport '+r.passport:'')+(r.licence?'. Licence '+r.licence:'')+'.'),
+  h('div',{class:'factions'},h('span'),btn('Close',function(){ $dlg.close(); },'primary')))); }
+function rentSvc(it){ openForm({title:'Service or repair: '+it.name,values:{done_on:ymd(new Date()),km:it.km!=null?it.km:'',is_service:true},
+  fields:[{key:'done_on',label:'Date',type:'date'},{key:'km',label:'Km',type:'number'},{key:'what',label:'What was done',required:true,hint:'For example oil change, new rear tyre, brakes.'},{key:'cost_thb',label:'Cost (THB)',type:'number'},
+    {key:'is_service',label:'This was the regular service (the next one is counted from here)',type:'checkbox'}],
+  onSave:function(v){ return sb.rpc('rental_service_add',{p_item:it.id,p:{done_on:v.done_on,km:v.km,what:v.what,cost_thb:v.cost_thb,is_service:!!v.is_service}}).then(must).then(function(){ RENT.service=null; return rentLoad(); }); }}); }
+function rentTplEdit(){ openForm({title:'Contract text',note:'Use {name}, {item}, {plate}, {from}, {to}, {price}, {deposit} and {business}; the app fills them in. Keep it short and clear.',values:{t:RENT.tpl||RENT_TPL},
+  fields:[{key:'t',label:'The contract',type:'textarea',rows:14}],
+  onSave:function(v){ return sb.from('app_settings').upsert({key:'rental_contract',value:String(v.t||'').trim(),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; RENT.tpl=String(v.t||'').trim(); schedule(); }); }}); }
+/* Today: rentals going out, due back or late, and vehicles that need a service */
+function rentToday(){ if(!featOn('rentals')||!tabOn('rentals')) return null; if(!RENT.items||Date.now()-RENT.at>120000){ if(!RENT.busy) rentLoad(); if(!RENT.items) return null; }
+  var today=ymd(new Date()), l=(RENT.list||[]).filter(function(r){ return (r.status==='booked'&&r.starts_on<=today)||(r.status==='out'&&r.ends_on<=today); }), svc=(RENT.items||[]).filter(function(it){ return it.active!==false&&rentDue(it).length; });
+  if(!l.length&&!svc.length) return null;
+  return section('Rentals',btn('Open',function(){ go('rentals'); },'small'),cards(l.map(function(r){ var it=rentItem(r.item_id), late=r.status==='out'&&r.ends_on<today;
+    return {when:r.status==='booked'?'Goes out':late?'Late back':'Back today',title:it.name+', '+rentWho(r),right:late?chip('Late','bad'):null,act:r.status==='booked'?btn('Hand over',function(){ rentOut(r); },'small primary'):btn('Back',function(){ rentBack(r); },'small primary')}; })
+    .concat(svc.map(function(it){ return {when:'Service',title:it.name,note:rentDue(it).join('. '),act:btn('Log',function(){ rentSvc(it); },'small')}; })),'')); }
 /* tidy up rooms (feature stay_tidy): move future bookings between rooms of the same type so free nights join up.
    Score of a room = sum of (free run length)^2 over the next 180 nights; a move is kept when the two rooms together score higher. */
 function stayTidyPlan(){ var today=ymd(new Date()), end=addDays(today,180), dn=function(d){ return Math.round(Date.parse(d+'T00:00:00Z')/864e5); }, T0=dn(today), T1=dn(end);
@@ -9918,7 +10067,7 @@ function vHousekeeping(){
 /* ---------- views ---------- */
 /* ---------- Today widgets: each part has a coloured title, and a manager sets the order for everyone ---------- */
 var TW=[['checkin','Check in','green'],['staff','Staff and coaches','blue'],['urgent','Needs action now','red'],['sales','Sales today','gold'],['notices','Notices and jobs','orange'],
-  ['checkedin','Checked in today','teal'],['privates','Privates today','purple'],['renewals','Renewals coming up','pink'],['housekeeping','Housekeeping','slate'],['replies','Replies to check','red']];
+  ['checkedin','Checked in today','teal'],['privates','Privates today','purple'],['renewals','Renewals coming up','pink'],['housekeeping','Housekeeping','slate'],['replies','Replies to check','red'],['rentals','Rentals','teal']];
 var TLAY=null;
 function loadTodayLayout(){ return sb.from('app_settings').select('value').eq('key','today_layout').maybeSingle().then(function(res){ try{ TLAY=res.data&&res.data.value?JSON.parse(res.data.value):null; }catch(e){ TLAY=null; } schedule(); },function(){}); }
 function twOf(id){ return TW.filter(function(w){ return w[0]===id; })[0]; }
@@ -10299,6 +10448,7 @@ function vToday(){
       {label:'',cell:function(p){ return h('div',{class:'row'},moveReady(p.reschedule)?btn('Authorize',function(){ authorizeMove(p); },'primary small'):null,btn('Refuse',function(){ refuseMove(p); },'small')); }}],moves,'')):null]; },
     notices:function(){ return [noticesBox(),dashTodo()]; },
     replies:function(){ return repliesBox(); },
+    rentals:function(){ return rentToday(); },
     sales:function(){ return todaySales(day); },
     checkedin:function(){ return [checkinsDay(day,entries)]; },
     privates:function(){ return [section('Privates today',btn('Book a private',function(){ editPrivate(); },'small'),table([
@@ -11776,7 +11926,7 @@ function vSettings(){
   else body=[mgr?stepsSection():null,mgr?contactSection():null,mgr?regionSection():null,mgr?migrSection():null,!mgr&&featOn('notify_choice')?notifySection():null,ownerSection(),healthSection(),cleanupSection(),bookingMailSection(),backupSection(),posterSection(),mgr?aiUsageSection():null];
   return [h('div',{class:'row'},btn('‹ Settings',function(){ setGo('home'); },'small')),pageHead(cur[1],cur[2])].concat(body);
 }
-var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
+var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
 
 /* Messages: a floating button on phones, and the first item in the menu on computers, with the unread count */
 var $fab=null;
@@ -11798,7 +11948,7 @@ function loadNavL(){ return sb.from('app_settings').select('value').eq('key','na
 /* tabs in the saved order with group titles; tabs the layout does not know (new ones) go at the end; a title with nothing under it is left out */
 /* the standard menu, when the business has not arranged its own (Settings, Menu): the main pages first, then groups that open and close.
    Short menus (a front desk or coach login) stay as one list. Pages not listed here go with the main pages. */
-var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','kitchen','housekeeping','privates','timetable','actions','work','board','clock']],
+var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','rentals','kitchen','housekeeping','privates','timetable','actions','work','board','clock']],
   ['Training',['packages','coaching','courses','fights','coach']],['Marketing',['contacts','email','social','webpages','sitestats','affiliates','emails']],
   ['Money',['receipts','accounts','commission','investor']],['Team',['staff','hours','custview']]];
 function navDefault(tabs){ var by={}, used={}, out=[]; tabs.forEach(function(t){ by[t[0]]=t; });
@@ -13697,9 +13847,9 @@ function staffTabs(row){
   var A=(row.access&&row.access.areas)||[], P=(row.access&&row.access.perms)||[];
   function has(a){ return !A.length||A.indexOf(a)>=0; } function cp(x){ return P.indexOf(x)>=0; }
   var keep;
-  if(row.role==='resort') keep=['stays','housekeeping','actions','work','customers','shop','kitchen'];
+  if(row.role==='resort') keep=['stays','rentals','housekeeping','actions','work','customers','shop','kitchen'];
   else { keep=['today','actions','work','customers'];
-    if(has('gym')||has('spa')||has('cafe')||has('resort')) keep.push('shop');
+    if(has('gym')||has('spa')||has('cafe')||has('resort')) keep.push('shop','rentals');
     if(has('cafe')||has('resort')) keep.push('kitchen');
     if(has('resort')) keep.push('stays');
     if(has('gym')) keep.push('timetable','privates','fights');
