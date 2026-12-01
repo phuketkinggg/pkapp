@@ -30,7 +30,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=279"></script>
+<script src="changelog.js?v=280"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -773,7 +773,8 @@ body.lang-ru{--display:'Roboto Condensed','Barlow Condensed',system-ui,sans-seri
 .ssbar{position:relative;display:flex;align-items:center;gap:8px;min-width:160px}.sstrack{display:block;width:140px;height:10px;border-radius:5px;background:var(--sunken);flex:none;overflow:hidden}.ssbar .ssfill{display:block;height:10px;border-radius:5px;background:var(--gold)}.ssbar b{font-variant-numeric:tabular-nums}
 .hrs{display:flex;flex-direction:column;gap:10px;margin:8px 0}.hrsday{border:1px solid var(--line);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .hrsrow{display:grid;grid-template-columns:auto 1fr auto 1fr;gap:6px;align-items:center}.hrsrow input{min-width:0;width:100%}.hrsrow input:disabled{opacity:.4}
-.ailog{display:flex;flex-direction:column;gap:10px;margin:8px 0 12px}.aimsg{display:flex}.aimsg.me{justify-content:flex-end}.aibub{max-width:min(680px,92%);padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.aimsg.ai .aibub{background:var(--surface);border:1px solid var(--line)}.aimsg.me .aibub{background:var(--sunken)}.aiprop{border-left:3px solid var(--gold)}.ailist{margin:8px 0;padding-left:18px}.ailist li{margin:3px 0}.aicompose textarea{width:100%;margin-bottom:8px}
+.ailog{display:flex;flex-direction:column;gap:10px;margin:8px 0 12px}.aimsg{display:flex}.aimsg.me{justify-content:flex-end}.aistat{display:flex;align-items:center;gap:8px;margin:8px 0 0}.aidot{width:10px;height:10px;border-radius:50%;background:var(--red,#d0021b);animation:aipulse 1s ease-in-out infinite}.aimic.on{animation:aipulse 1.2s ease-in-out infinite}@keyframes aipulse{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){.aidot,.aimic.on{animation:none}}
+.aibub{max-width:min(680px,92%);padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}.aimsg.ai .aibub{background:var(--surface);border:1px solid var(--line)}.aimsg.me .aibub{background:var(--sunken)}.aiprop{border-left:3px solid var(--gold)}.ailist{margin:8px 0;padding-left:18px}.ailist li{margin:3px 0}.aicompose textarea{width:100%;margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -1133,6 +1134,7 @@ var FEATURES=[
   {k:'private_any_coach',g:'Training',n:'Book a private with any free coach',d:'When customers book a private in the app or on the website, they start with Any free coach: they pick a day and a time, and a coach who is free then is chosen for them. They can tap Pick my coach to choose one. Off: they choose the coach first.',spa:false},
   {k:'app_signups',g:'Customers',n:'App sign-ups not finished',d:'On Customers, the front desk sees people who signed up in the app but did not confirm their email or add their name yet, and can finish it for them with one tap.'},
   {k:'ask_ai',g:'AI package',n:'Ask AI',d:'An assistant in the app for the owner, and for the staff the owner ticks Ask AI on (Staff, Edit). Ask about anything in the business, send PDFs, photos or spreadsheets (for example a delivery note to add to shop stock), or ask it to write and send an email. It reads with the person\'s own rights, and every change is shown first and only done when they tap Confirm.',tabs:['askai'],spa:true},
+  {k:'ai_voice',g:'AI package',n:'Talk to Ask AI',d:'Talk to Ask AI instead of typing. Talk mode works like a phone call: it sends when you stop speaking, says the reply out loud and listens again. Uses the phone\'s own speech recognition (in the app, and in browsers that allow it). Needs Ask AI.',tabs:[],def:true},
   {k:'ai_mail',g:'AI package',n:'Ask AI reads your email',d:'Ask AI can read your business inbox and help you answer: ask what came in today, what needs a reply, or to answer someone. New inbox emails are copied into the app every 5 minutes by the Gmail script (Settings, Booking emails, Set up Gmail) and kept for 90 days. Only the owner and admins can ask about them, and every answer is sent only after you confirm.',def:false},
   {k:'ask_ai_web',g:'AI package',n:'Ask AI can search the web',d:'Ask AI can look things up on the internet, for example nearby hotels and their contact emails, prices or opening hours, and say where it found them. Web searches cost a little extra on the AI bill.'},
   {k:'course_sell',g:'Selling',n:'Sell or give a course at the desk',d:'An Add a course button on each customer: sell one of your online courses like a package (cash, card, transfer, agent or pay later), or give it free with a reason (managers, with Give packages free of charge on). It opens in their app, in Learn, as soon as it is paid.',def:true,spa:false},
@@ -1188,7 +1190,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=212; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=213; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -10611,30 +10613,66 @@ function signupsBox(){
         onSave:function(v){ return sb.rpc('app_signup_finish',{p_user:x.id,p_name:v.name,p_phone:v.phone||null}).then(must).then(function(){ SIGNUPS=(SIGNUPS||[]).filter(function(y){ return y.id!==x.id; }); signupsAt=0; return reload('customers'); }); }}); },'small')); })));
 }
 /* Ask AI (feature ask_ai): a chat with the assistant. Files go with the message; changes come back as proposals to confirm. */
-var AI={msgs:[],items:[],files:[],busy:false,err:'',rec:null,speak:false};
+var AI={msgs:[],items:[],files:[],busy:false,err:'',rec:null,talk:false,saying:false};
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='hidden'&&(AI.rec||AI.saying)){ aiHush(); aiStop(false); } });
 /* the chat stays on this phone until New chat, so it carries on like a conversation (files are not kept, only their names) */
 function aiKeep(){ try{ var m=JSON.stringify(AI.msgs,function(k,v){ return v&&typeof v==='object'&&(v.type==='document'||v.type==='image')&&v.source?{type:'text',text:'[a file was attached here]'}:v; });
-  if(m.length>1500000) return; localStorage.setItem('ai_chat',JSON.stringify({who:me&&me.id,msgs:JSON.parse(m),items:AI.items.map(function(it){ return it.state==='running'?Object.assign({},it,{state:'open'}):it; }),speak:AI.speak})); }catch(e){} }
-function aiRestore(){ if(AI.restored) return; AI.restored=true; try{ var s=JSON.parse(localStorage.getItem('ai_chat')||'null'); if(s&&s.who===(me&&me.id)){ AI.msgs=s.msgs||[]; AI.items=s.items||[]; AI.speak=!!s.speak; } }catch(e){} }
+  if(m.length>1500000) return; localStorage.setItem('ai_chat',JSON.stringify({who:me&&me.id,msgs:JSON.parse(m),items:AI.items.map(function(it){ return it.state==='running'?Object.assign({},it,{state:'open'}):it; }),talk:AI.talk})); }catch(e){} }
+function aiRestore(){ if(AI.restored) return; AI.restored=true; try{ var s=JSON.parse(localStorage.getItem('ai_chat')||'null'); if(s&&s.who===(me&&me.id)){ AI.msgs=s.msgs||[]; AI.items=s.items||[]; AI.talk=!!(s.talk||s.speak); } }catch(e){} }
 /* the parts of the app that can be switched on or off, so the assistant can set the business up (feature_set) */
 function aiFeatures(){ if(!me||['manager','admin'].indexOf(me.role)<0) return null;
   return FEATURES.filter(function(f){ return !platLocked(f.k); }).map(function(f){ return {k:f.k,g:f.g,n:f.n,d:String(f.d||'').slice(0,240),on:featOn(f.k)}; }); }
-/* talk instead of typing: the phone turns speech into text (where the browser allows it), and replies can be read out */
+/* talk to it (feature ai_voice): the phone turns speech into text, in the store apps through the phone's own speech recognition,
+   in browsers where they allow it. Talk mode is like a phone call: it sends when you stop speaking, says the reply out loud, then listens again. */
+function aiNat(){ try{ return window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform()&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SpeechRecognition||null; }catch(e){ return null; } }
 function aiSR(){ return window.SpeechRecognition||window.webkitSpeechRecognition||null; }
-function aiMic(){ if(AI.rec){ try{ AI.rec.stop(); }catch(e){} return; } var SR=aiSR(); if(!SR){ toast('Tap the microphone on your keyboard to talk.'); return; }
-  var r=new SR(), base=(AI.draft||'').trim(); r.lang=I18N.l==='th'?'th-TH':I18N.l==='my'?'my-MM':(navigator.language||'en-GB'); r.continuous=true; r.interimResults=true;
-  r.onresult=function(e){ var s=''; for(var i=0;i<e.results.length;i++) s+=e.results[i][0].transcript; AI.draft=(base?base+' ':'')+s.trim(); var b=document.getElementById('ai-q'); if(b) b.value=AI.draft; };
-  r.onerror=function(e){ if(e&&e.error==='not-allowed') toast('Allow the microphone for this app, or tap the microphone on your keyboard.'); };
-  r.onend=function(){ AI.rec=null; schedule(); };
-  try{ r.start(); AI.rec=r; }catch(e){ toast('Tap the microphone on your keyboard to talk.'); } schedule(); }
-function aiSay(text){ if(!AI.speak||!window.speechSynthesis) return; try{ speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(String(text).replace(/[*#_`]/g,'').slice(0,1500)); u.lang=I18N.l==='th'?'th-TH':'en-GB'; speechSynthesis.speak(u); }catch(e){} }
+function aiLang(){ return I18N.l==='th'?'th-TH':(/^en-[A-Za-z]{2}$/.test(navigator.language||'')?navigator.language:'en-GB'); }
+function aiOnAsk(){ return ui.tab==='askai'&&document.visibilityState!=='hidden'; }
+function aiMic(){ if(AI.rec){ aiStop(true); return; } if(AI.saying){ aiHush(); } aiListen(); }
+function aiStop(send){ var r=AI.rec; if(!r) return; AI.rec=null; clearTimeout(AI.quiet); try{ r.stop(); }catch(e){} var t=(AI.draft||'').trim(); if(send&&AI.talk&&t&&!AI.busy) aiSend(t); schedule(); }
+function aiListen(){ if(AI.rec||AI.busy||!featOn('ai_voice')) return; var nat=aiNat(), SR=aiSR(), base=(AI.draft||'').trim(), heard='', rec={stop:function(){}};
+  if(!nat&&!SR){ var bx=document.getElementById('ai-q'); if(bx) bx.focus(); toast(inStoreApp()?'Update the app to talk to it. For now, tap the microphone on your keyboard.':'Tap the microphone on your keyboard to talk.'); return; }
+  function got(s){ heard=String(s||'').trim(); if(!heard) return; AI.draft=(base?base+' ':'')+heard; var b=document.getElementById('ai-q'); if(b) b.value=AI.draft;
+    clearTimeout(AI.quiet); AI.quiet=setTimeout(function(){ if(AI.rec===rec) aiStop(true); },AI.talk?1600:30000); }
+  function fail(msg){ if(AI.rec===rec){ AI.rec=null; clearTimeout(AI.quiet); schedule(); } if(msg) toast(msg); }
+  AI.rec=rec; AI.quiet=setTimeout(function(){ if(AI.rec===rec&&!heard) aiStop(false); },AI.talk?12000:30000);
+  if(nat){ var hs=[];
+    rec.stop=function(){ try{ nat.stop(); }catch(e){} hs.forEach(function(x){ try{ x.remove(); }catch(e){} }); };
+    Promise.resolve(nat.checkPermissions()).then(function(p){ return p&&p.speechRecognition==='granted'?p:nat.requestPermissions(); }).then(function(p){
+      if(!p||p.speechRecognition!=='granted') throw {perm:true};
+      if(AI.rec!==rec) return;
+      return Promise.all([nat.addListener('partialResults',function(d){ if(AI.rec===rec) got(d&&d.matches&&d.matches[0]); }),
+        nat.addListener('listeningState',function(d){ if(d&&d.status==='stopped'&&AI.rec===rec) aiStop(true); })]).then(function(l){ hs=l; if(AI.rec!==rec){ rec.stop(); return; } return nat.start({language:aiLang(),partialResults:true,popup:false}); });
+    }).catch(function(e){ fail(e&&e.perm?'Allow the microphone and speech recognition for this app in the phone Settings.':(AI.rec===rec?'Could not hear you. Try again, or tap the microphone on your keyboard.':'')); });
+  } else { var r=new SR(); r.lang=aiLang(); r.continuous=true; r.interimResults=true;
+    r.onresult=function(e){ var s=''; for(var i=0;i<e.results.length;i++) s+=e.results[i][0].transcript; got(s); };
+    r.onerror=function(e){ if(e&&(e.error==='not-allowed'||e.error==='service-not-allowed')) fail('Allow the microphone, or tap the microphone on your keyboard.'); };
+    r.onend=function(){ if(AI.rec===rec) aiStop(true); };
+    rec.stop=function(){ r.onresult=null; r.onend=null; try{ r.stop(); }catch(e){} };
+    try{ r.start(); }catch(e){ fail('Tap the microphone on your keyboard to talk.'); return; } }
+  schedule(); }
+/* the reply out loud, in the best voice the phone has */
+function aiVoice(lang){ try{ var l2=lang.slice(0,2).toLowerCase(), v=speechSynthesis.getVoices().filter(function(x){ return String(x.lang||'').replace('_','-').toLowerCase().indexOf(l2)===0; }); if(!v.length) return null;
+  function pick(re){ return v.filter(function(x){ return re.test(x.name+' '+(x.voiceURI||'')); })[0]; }
+  return pick(/premium/i)||pick(/enhanced|natural|neural/i)||pick(/google/i)||v.filter(function(x){ return String(x.lang).replace('_','-')===lang; })[0]||v[0]; }catch(e){ return null; } }
+function aiSay(text,done){ function fin(){ if(!AI.saying) return; AI.saying=false; clearTimeout(AI.sayT); schedule(); if(done) done(); }
+  if(!AI.talk||!window.speechSynthesis||!featOn('ai_voice')){ if(done) done(); return; }
+  var t=String(text||'').replace(/\[([^\]]+)\]\([^)]+\)/g,'$1').replace(/https?:\/\/\S+/g,'the link').replace(/[*#_`>|]/g,'').replace(/\s+/g,' ').trim().slice(0,1500);
+  if(!t){ if(done) done(); return; }
+  try{ speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(t), lang=I18N.l==='th'?'th-TH':aiLang(), v=aiVoice(lang); u.lang=lang; if(v) u.voice=v; u.rate=1.05;
+    u.onend=fin; u.onerror=fin; AI.saying=true; schedule(); speechSynthesis.speak(u); AI.sayT=setTimeout(fin,t.length*110+5000); }catch(e){ AI.saying=false; if(done) done(); } }
+function aiHush(){ AI.saying=false; clearTimeout(AI.sayT); try{ speechSynthesis.cancel(); }catch(e){} schedule(); }
+function aiTalk(on){ AI.talk=on; aiKeep();
+  if(on){ try{ if(window.speechSynthesis){ var u=new SpeechSynthesisUtterance(' '); u.volume=0; speechSynthesis.speak(u); } }catch(e){} aiListen(); }
+  else { aiHush(); aiStop(false); } schedule(); }
 function aiCall(body){ return sb.auth.getSession().then(function(r){ var t=r&&r.data&&r.data.session&&r.data.session.access_token;
   return fetch(SB_URL+'/functions/v1/ask-ai',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(t||'')},body:JSON.stringify(body)}).then(function(x){ return x.json(); }); })
   .then(function(d){ if(d&&d.error) throw {plain:true,message:d.error}; return d; }); }
 function aiNote(text){ var l=AI.msgs[AI.msgs.length-1]; if(l&&l.role==='user'){ if(!Array.isArray(l.content)) l.content=[{type:'text',text:String(l.content||'')}]; l.content.push({type:'text',text:text}); } else AI.msgs.push({role:'user',content:[{type:'text',text:text}]}); }
 function aiSend(text){
   text=String(text||'').trim(); if((!text&&!AI.files.length)||AI.busy) return;
-  if(AI.rec){ AI.rec.onresult=null; try{ AI.rec.stop(); }catch(e){} }
+  if(AI.rec){ var rr=AI.rec; AI.rec=null; clearTimeout(AI.quiet); try{ rr.stop(); }catch(e){} }
+  if(AI.saying) aiHush();
   var files=AI.files; AI.files=[]; AI.err=''; AI.draft='';
   AI.items.push({who:'me',text:text,files:files.map(function(f){ return f.name; })});
   aiNote(text||'Here is the file.'); AI.busy=true; schedule(); aiScroll();
@@ -10643,9 +10681,13 @@ function aiSend(text){
 /* one turn of the chat (also after Confirm, so it carries on with the next step by itself) */
 function aiTurn(files,onErr){ AI.busy=true; schedule();
   aiCall({messages:AI.msgs,files:files||[],features:aiFeatures()}).then(function(d){
-    AI.msgs=d.messages||AI.msgs; if(d.reply){ AI.items.push({who:'ai',text:d.reply}); aiSay(d.reply); }
+    AI.msgs=d.messages||AI.msgs;
     (d.proposals||[]).forEach(function(p){ AI.items.push({who:'ai',prop:p,state:'open'}); });
-  }).catch(function(e){ AI.err=errText(e); if(onErr) onErr(); }).then(function(){ AI.busy=false; aiKeep(); schedule(); aiScroll(); });
+    var props=(d.proposals||[]).length;
+    if(d.reply){ AI.items.splice(AI.items.length-props,0,{who:'ai',text:d.reply}); }
+    /* talk mode: say it, then listen again (not while changes wait for Confirm) */
+    if(AI.talk) setTimeout(function(){ aiSay(d.reply||(props?'Check the changes and tap Confirm.':''),function(){ if(AI.talk&&!props&&aiOnAsk()) aiListen(); }); },0);
+  }).catch(function(e){ AI.err=errText(e); if(onErr) onErr(); if(AI.talk) aiSay('Sorry, that did not work. '+AI.err); }).then(function(){ AI.busy=false; aiKeep(); schedule(); aiScroll(); });
 }
 function aiScroll(){ setTimeout(function(){ var el=document.querySelector('.ailog'); if(el) el.scrollTop=el.scrollHeight; window.scrollTo(0,document.body.scrollHeight); },60); }
 function aiConfirm(it){
@@ -10680,10 +10722,15 @@ function vAskAi(){ aiRestore();
       AI.busy?h('div',{class:'aimsg ai'},h('div',{class:'aibub sub'},'Thinking.')):null),
     AI.err?h('p',{class:'ferr',role:'alert'},AI.err):null,
     h('div',{class:'panel pad aicompose'},box,AI.files.length?h('div',{class:'row wrap'},AI.files.map(function(f,i){ return h('span',{class:'chip notr'},f.name,' ',h('button',{type:'button',class:'link','aria-label':'Remove '+f.name,onclick:function(){ AI.files.splice(i,1); schedule(); }},'×')); })):null,
-      h('div',{class:'row'},btn(AI.rec?'Stop':'Talk',aiMic,AI.rec?'primary small':'small'),btn('Attach a file',aiPick,'small'),
-        window.speechSynthesis?btn(AI.speak?'Read replies aloud: on':'Read replies aloud: off',function(){ AI.speak=!AI.speak; if(!AI.speak&&window.speechSynthesis) speechSynthesis.cancel(); aiKeep(); schedule(); },'small'):null,
+      h('div',{class:'row wrap'},
+        featOn('ai_voice')?btn(AI.rec?'Stop listening':'Talk',aiMic,(AI.rec?'primary ':'')+'small aimic'+(AI.rec?' on':'')):null,
+        btn('Attach a file',aiPick,'small'),
+        featOn('ai_voice')&&window.speechSynthesis?btn(AI.talk?'Talk mode: on':'Talk mode: off',function(){ aiTalk(!AI.talk); },'small'+(AI.talk?' primary':'')):null,
+        AI.saying?btn('Stop speaking',function(){ aiHush(); if(AI.talk) aiListen(); },'small'):null,
         btn(AI.busy?'Thinking':'Send',function(){ aiSend(box.value); },'primary'+(AI.busy?' disabled':''))),
-      AI.rec?h('p',{class:'sub',role:'status'},'Listening. Speak, then tap Stop and Send.'):null)];
+      AI.rec?h('p',{class:'sub aistat',role:'status'},h('span',{class:'aidot'}),AI.talk?'Listening. Speak, it sends when you stop.':'Listening. Speak, then tap Stop listening and Send.')
+      :AI.saying?h('p',{class:'sub aistat',role:'status'},'Speaking. Tap Talk to interrupt.')
+      :AI.talk&&!AI.busy?h('p',{class:'sub aistat'},'Talk mode is on. Tap Talk to speak.'):null)];
 }
 /* ---------- customer Info tab (feature cust_info): everything known about one customer, newest first, from customer_info.
    Health shows only for the people allowed (feature health_private: the owner of the health records and the people they allow). ---------- */
