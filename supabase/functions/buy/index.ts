@@ -42,7 +42,7 @@ function backUrl(u: unknown): string {
   } catch { /* fall through */ }
   return PAGE;
 }
-async function session(o: { id: string; amount: number; what: string; email: string; fee?: number; label?: string }, back: string, promptpay: boolean) {
+async function session(o: { id: string; amount: number; what: string; email: string; fee?: number; label?: string; kind?: string }, back: string, promptpay: boolean) {
   const p = new URLSearchParams();
   p.set("mode", "payment");
   const j0 = back.includes("?") ? "&" : "?";
@@ -56,7 +56,7 @@ async function session(o: { id: string; amount: number; what: string; email: str
   p.set("payment_method_types[0]", "card");
   if (promptpay && !o.fee) p.set("payment_method_types[1]", "promptpay");
   p.set("customer_email", o.email);
-  for (const [k, v] of Object.entries({ kind: "webpkg", id: o.id, amount: String(o.amount), fee: String(o.fee ?? 0) })) { p.set(`metadata[${k}]`, v); p.set(`payment_intent_data[metadata][${k}]`, v); }
+  for (const [k, v] of Object.entries({ kind: o.kind ?? "webpkg", id: o.id, amount: String(o.amount), fee: String(o.fee ?? 0) })) { p.set(`metadata[${k}]`, v); p.set(`payment_intent_data[metadata][${k}]`, v); }
   const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST", headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": "2024-06-20" }, body: p,
   });
@@ -104,6 +104,27 @@ Deno.serve(async (req) => {
         url = await session(o, back, false); qr = false;
       }
       return json({ url, qr, fee: (o as { fee?: number }).fee ?? 0 });
+    }
+    // a rental from the website (rentals_web.sql): held 30 minutes while they pay by card or PromptPay through Stripe
+    if (b.mode === "rent") {
+      if (!KEY) return json({ error: "Card payment is not set up yet. WhatsApp us to book." });
+      if (!isId(b.item_id)) return json({ error: "Choose a vehicle." });
+      const { data, error } = await admin.rpc("rental_web_order", { p: { item_id: b.item_id, from: String(b.from ?? "").slice(0, 10), to: String(b.to ?? "").slice(0, 10),
+        name: String(b.name ?? "").slice(0, 80), email: String(b.email ?? "").slice(0, 120), phone: String(b.phone ?? "").slice(0, 30), note: String(b.note ?? "").slice(0, 300) } });
+      if (error) return json({ error: error.message });
+      const o = data as { id: string; amount: number; what: string; email: string; fee?: number; label?: string; kind?: string };
+      o.kind = "rental"; o.what = "Rental: " + o.what;
+      const back = backUrl(b.back);
+      const rule = await cardRule(); Object.assign(o, { label: cardLabel(o.amount, rule), fee: cardFee(o.amount, rule) });
+      let url: string;
+      try { url = await session(o, back, true); }
+      catch (e) { if (!/promptpay|payment method/i.test(String((e as Error).message))) throw e; url = await session(o, back, false); }
+      return json({ url, id: o.id, fee: o.fee ?? 0 });
+    }
+    if (b.mode === "rent_status") {
+      if (!isId(b.ref)) return json({ error: "No booking." });
+      const { data } = await admin.rpc("rental_web_status", { p_id: b.ref });
+      return json(data ?? { error: "Booking not found." });
     }
     if (b.mode === "claim") {
       if (!isId(b.ref)) return json({ error: "No order." });
