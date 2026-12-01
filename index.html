@@ -29,7 +29,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=274"></script>
+<script src="changelog.js?v=275"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1169,7 +1169,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=207; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=208; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -1318,7 +1318,14 @@ function loadRegion(){ return sb.rpc('app_region').then(function(r){ if(r.error|
 function fmtDate(s){ if(!s) return ''; return parseYmd(s).toLocaleDateString(LOC(),{day:'numeric',month:'short',year:'numeric'}); }
 function timeNow(){ var d=new Date(); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
 /* messages from the database are already written for people; technical ones get a plain version */
+/* AI limits: never show the AI company's own billing or busy messages, only what the business should know */
+function aiLimitText(m){ m=String(m||'');
+  if(/credit balance|billing|purchase credits|allowance is used up|AI limit is used up|quota|insufficient/i.test(m)) return 'Your AI limit is reached. Please contact '+(SPA?'Massage Mate':'Muay Friend')+' and ask for an increase, or wait until the limit resets on the 1st of next month.';
+  if(/overloaded|rate.?limit|too many requests|\b529\b|\b429\b/i.test(m)) return 'The AI is busy right now. Try again in a minute.';
+  if(/^The AI said/i.test(m)) return 'The AI could not answer just now. Try again in a minute.';
+  return null; }
 function errText(e){ var m=String((e&&e.message)||'');
+  var ai=aiLimitText(m); if(ai) return ai;
   if(e&&e.plain) return m;
   if(/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'No connection. Check the internet and try again.';
   if(/JWT|refresh token|not authenticated|session/i.test(m)) return 'You were signed out. Sign in again.';
@@ -1327,7 +1334,7 @@ function errText(e){ var m=String((e&&e.message)||'');
   if(/violates (check|foreign key|not-null) constraint|invalid input syntax/i.test(m)) return 'Something in the form is not right. Check it and try again.';
   return m||'That did not work. Try again.'; }
 var toastTimer=0;
-function toast(msg){ $toast.textContent=msg; $toast.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(function(){$toast.hidden=true;},Math.max(3200,String(msg).length*70)); }
+function toast(msg){ msg=aiLimitText(msg)||msg; $toast.textContent=msg; $toast.hidden=false; clearTimeout(toastTimer); toastTimer=setTimeout(function(){$toast.hidden=true;},Math.max(3200,String(msg).length*70)); }
 function chip(text,kind){ return h('span',{class:'chip'+(kind?' '+kind:'')},text); }
 function classOff(c,day){ return !!(c&&c.off_from&&day>=c.off_from&&day<=(c.off_to||c.off_from)); }
 function offText(c){ var a=c.off_from, b=c.off_to||a; return 'Off '+(a===b?fmtDate(a):fmtDate(a)+' to '+fmtDate(b))+(c.off_note?' ('+c.off_note+')':''); }
