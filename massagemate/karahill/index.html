@@ -30,7 +30,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=276"></script>
+<script src="changelog.js?v=277"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -72,6 +72,13 @@ body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15p
 #nav{display:flex;flex-direction:column;gap:2px}
 #nav button{appearance:none;border:0;background:transparent;color:var(--ink);font:500 15px var(--body);text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer;min-height:44px;white-space:nowrap}
 #nav button:hover{background:var(--surface)}
+#nav button.navmore{font-weight:700;border:1px solid var(--line);background:var(--surface)}
+.navsheet h3{font:700 12px var(--body);letter-spacing:.08em;text-transform:uppercase;opacity:.7;margin:18px 0 8px}
+.setfind input,.featfind input{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink)}.setfind{margin:0 0 6px}.featfind{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.navtiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.navtile{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 15px var(--body);text-align:left;padding:14px 12px;border-radius:12px;min-height:52px;cursor:pointer}
+.navtile.on{border-color:var(--gold);box-shadow:inset 3px 0 0 var(--gold)}
+.navsrch.sheet{appearance:none;width:100%;margin-top:12px;border:1px solid var(--line);background:var(--sunken);color:inherit;font:500 15px var(--body);text-align:left;padding:12px;border-radius:10px;cursor:pointer}
 #nav button.navsrch{border:1px solid var(--line);background:var(--sunken);color:var(--muted,inherit);margin-bottom:6px}
 .srchbox{width:100%;box-sizing:border-box}.srchin{width:100%;box-sizing:border-box;font:16px var(--body);padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);margin:10px 0}
 .srchres{max-height:60vh;overflow:auto}.srchgrp h3{font:700 12px var(--body);letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin:12px 0 4px}
@@ -1172,7 +1179,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=209; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=210; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -9923,6 +9930,22 @@ function todayWidgets(P){ var hid=(TLAY&&TLAY.hidden)||[];
   var need={checkin:'gym',checkedin:'gym',privates:'gym',renewals:'gym',housekeeping:'resort'};
   return todayOrder().filter(function(id){ return hid.indexOf(id)<0&&P[id]&&(!need[id]||inArea(need[id])); }).map(function(id){ var w=twOf(id), b=P[id]();
     return twEmpty(b)?null:h('div',{class:'wid wc-'+w[2],'data-w':id},['staff','urgent','notices','housekeeping'].indexOf(id)>=0?h('div',{class:'widlab'},w[1]):null,b); }); }
+/* Settings, Messages: email reply drafts (feature ai_mail_drafts): the website the AI reads, notes for it, who gets the alert */
+var MDCFG=undefined;
+function mailDraftsSection(){ if(!featOn('ai_mail_drafts')||!me||me.role!=='manager') return null;
+  if(MDCFG===undefined){ MDCFG=null; sb.from('app_settings').select('value').eq('key','mail_drafts').maybeSingle().then(function(r){ var v={}; try{ v=r.data&&r.data.value?JSON.parse(r.data.value):{}; }catch(e){} MDCFG=v||{}; schedule(); },function(){ MDCFG={}; schedule(); }); return null; }
+  if(MDCFG===null) return null; var c=MDCFG, roles=c.alert_roles&&c.alert_roles.length?c.alert_roles:['manager'];
+  return section('Email reply drafts',btn('Change',function(){
+    openForm({title:'Email reply drafts',note:'The AI writes a reply to each email that asks something, from your prices, timetable and website. It waits in Gmail as a draft and on Today. Nothing is sent by itself.',
+      values:{site:c.site||'',notes:c.notes||'',roles:roles},
+      fields:[{key:'site',label:'Your website',hint:'The AI reads it for facts, for example https://www.yourgym.com'},
+        {key:'notes',label:'Notes for the AI',type:'textarea',rows:5,hint:'Anything it should always know or say, for example: we close on Sundays, beginners are welcome every class, always sign off with the team name.'},
+        {key:'roles',label:'Who gets the alert',type:'checks',options:[['manager','Owner and managers'],['admin','Admins']]}],
+      onSave:function(v){ var site=String(v.site||'').trim(); if(site&&!/^https?:\/\//.test(site)) site='https://'+site;
+        var val=Object.assign({},c,{site:site,notes:String(v.notes||'').trim(),alert_roles:(v.roles&&v.roles.length?v.roles:['manager'])});
+        return sb.from('app_settings').upsert({key:'mail_drafts',value:JSON.stringify(val),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; MDCFG=val; schedule(); }); }}); },'small'),
+    h('div',{class:'panel pad kv'},h('div',null,h('small',null,'Website the AI reads'),c.site||'Not set'),h('div',null,h('small',null,'Notes for the AI'),c.notes?String(c.notes).slice(0,140):'None'),
+      h('div',null,h('small',null,'Alert goes to'),roles.map(function(r){ return {manager:'Owner and managers',admin:'Admins',front_desk:'Front desk'}[r]||r; }).join(', ')))); }
 /* replies to check (feature today_replies): email drafts (mail_drafts.sql) and AI chat replies, for the owner and admins */
 var TREP={list:null,at:0};
 function repliesLoad(){ TREP.at=Date.now(); return sb.rpc('today_replies').then(function(r){ TREP.list=r.error?[]:(r.data||[]); schedule(); },function(){}); }
@@ -11437,11 +11460,18 @@ function masterSection(){
     section('Features',null,h('div',null,groups.map(function(g){ return h('div',{class:'panel pad featgrp'},h('h3',{class:'billh'},g),FEATURES.filter(function(f){ return f.g===g; }).map(featRow)); }))),
     h('div',{class:'row',style:'justify-content:flex-end;margin:12px 0 40px'},btn('Save',save,'primary'))];
 }
+var FEATQ={q:'',show:'all'};
+function featMatch(f){ var q=srchNorm(FEATQ.q).trim(); if(FEATQ.show==='on'&&!featOn(f.k)) return false; if(FEATQ.show==='off'&&featOn(f.k)) return false;
+  return !q||q.split(/\s+/).every(function(w){ return srchNorm(f.n+' '+(f.d||'')+' '+f.g).indexOf(w)>=0; }); }
 function featuresSection(){
   var groups=[]; FEATURES.forEach(function(f){ if(groups.indexOf(f.g)<0) groups.push(f.g); });
+  var hits=FEATURES.filter(featMatch).length;
   return section('Features',null,h('div',null,
+    h('div',{class:'panel pad featfind'},h('input',{id:'feat-q',type:'search',placeholder:'Find a feature, for example kitchen, vouchers, WhatsApp',value:FEATQ.q,'aria-label':'Find a feature',oninput:function(e){ FEATQ.q=e.target.value; schedule(); }}),
+      h('div',{class:'ctabs small'},[['all','All'],['on','Switched on'],['off','Switched off']].map(function(o){ return h('button',{type:'button',class:'ctab'+(FEATQ.show===o[0]?' on':''),onclick:function(){ FEATQ.show=o[0]; schedule(); }},o[1]); })),
+      FEATQ.q||FEATQ.show!=='all'?h('small',{class:'sub'},hits+(hits===1?' feature':' features')):null),
     h('p',{class:'sub'},'Switch on what your business uses. Switched off parts disappear for everyone, staff and customers, and nothing is deleted: switch them back on any time.'+(featCanSet()?'':' Only the owner or an admin with settings can change these.')),
-    groups.map(function(g){ var fs=FEATURES.filter(function(f){ return f.g===g&&(PLAT.owner||!platLocked(f.k)); }); if(!fs.length) return null;
+    groups.map(function(g){ var fs=FEATURES.filter(function(f){ return f.g===g&&(PLAT.owner||!platLocked(f.k))&&featMatch(f); }); if(!fs.length) return null;
       return h('div',{class:'panel pad featgrp'},h('h3',{class:'billh'},g),fs.map(function(f){
       return h('div',{class:'featrow'},h('div',null,h('b',null,f.n),h('div',{class:'sub'},f.d||'')),platLocked(f.k)?chip((featOn(f.k)?'On':'Off')+', fixed in Master control'):featSwitch(f.k)); })); })));
 }
@@ -11490,6 +11520,17 @@ function cleanupSection(){
       h('div',{class:'row',style:'margin-top:12px'},btn('Apply '+n+' selected',cleanupApply,'primary'),h('span',{class:'sub'},'Merges and deletes cannot be undone. Everything is checked again before it changes, and each clean up is logged.'))));
 }
 /* Settings, Menu: drag nothing, just tap the arrows. Group titles split the menu into sections */
+function T0(s){ return s; }
+/* phones: the whole menu in a sheet, in the same groups as on a computer, with search at the top */
+function navSheet(){ var tabs=(TABS.length&&chatOn()?[['chat',M('tab')]].concat(TABS):TABS).filter(function(t){ return tabOn(t[0])&&t[0]!=='chat'; });
+  var list=navOrder(tabs), groups=[], cur={g:'',items:[]}; groups.push(cur);
+  list.forEach(function(x){ if(x.g){ cur={g:x.g,items:[]}; groups.push(cur); } else if(x.end){ cur={g:'',items:[x.t]}; groups.push(cur); } else cur.items.push(x.t); });
+  function go(t){ $dlg.close(); ui.tab=t[0]; if(t[0]==='customers') ui.customerId=null; try{ history.replaceState(null,'','#'+t[0]); }catch(e){} window.scrollTo(0,0); schedule(); }
+  shopDlg(h('div',{class:'billbox navsheet'},h('div',{class:'row',style:'justify-content:space-between;align-items:center'},h('h2',{style:'margin:0'},'Menu'),btn('Close',function(){ $dlg.close(); },'small')),
+    searchOn()?h('button',{type:'button',class:'navsrch sheet',onclick:function(){ $dlg.close(); appSearch(); }},'⌕ Search pages, customers and settings'):null,
+    groups.filter(function(g){ return g.items.length; }).map(function(g){ return h('div',{class:'navsheetgrp'},g.g?h('h3',null,g.g):null,
+      h('div',{class:'navtiles'},g.items.map(function(t){ return h('button',{type:'button',class:'navtile'+(ui.tab===t[0]?' on':''),onclick:function(){ go(t); }},tname(t)); }))); }))); }
+window.matchMedia&&window.matchMedia('(max-width:760px)').addEventListener&&window.matchMedia('(max-width:760px)').addEventListener('change',function(){ try{ renderNav(); }catch(e){} });
 function navSection(){
   if(!me||me.role!=='manager') return null;
   return section('Menu',btn('Arrange the menu',navEdit,'small'),h('p',{class:'sub'},NAVL?'Your own order'+(NAVL.items.some(function(x){ return x.g; })?', with group titles':'')+'.':'The standard order. Put the menu in any order, sort it A to Z, and add group titles such as Front desk, Training or Money.'));
@@ -11601,19 +11642,30 @@ function auditSection(){ var f=ui.audf||{days:7,tbl:'',who:''};
       {label:'What',cell:function(e){ return HIST_T[e.tbl]||e.tbl; }},
       {label:'Change',cell:function(e){ return histLines(e); }}],list,'')]); }
 function setGo(t){ SETT.tab=t; pref('pk_settab',t); schedule(); window.scrollTo(0,0); }
+/* Settings home: a search that finds folders and features, then the folders in three groups, then the latest change */
+var SETQ='';
+var SETGRP=[['Your business',['general','money','messages','website','rooms','privates']],['The app',['features','menu','look','plan']],['Records',['activity','news','master']]];
 function setHome(){ var tabs=setTabs(), l=clList(), on=FEATURES.filter(function(f){ return featOn(f.k); }).length;
   var langs=['English'].concat(featOn('lang_th')?['Thai']:[]).concat(featOn('lang_my')?['Myanmar']:[]);
+  var card=function(t){ return h('button',{type:'button',class:'setcard',onclick:function(){ setGo(t[0]); }},h('b',null,t[1]),h('small',{class:'sub'},t[2]),h('span',{class:'crsgo'},'›')); };
+  var q=srchNorm(SETQ).trim(), words=q?q.split(/\s+/):[];
+  var hitT=q?tabs.filter(function(t){ return words.every(function(w){ return srchNorm(t[1]+' '+t[2]).indexOf(w)>=0; }); }):[];
+  var hitF=q&&tabs.some(function(t){ return t[0]==='features'; })?FEATURES.filter(function(f){ return (PLAT.owner||!platLocked(f.k))&&words.every(function(w){ return srchNorm(f.n+' '+(f.d||'')).indexOf(w)>=0; }); }).sort(function(a,b){ var x=words.every(function(w){ return srchNorm(a.n).indexOf(w)>=0; }), y=words.every(function(w){ return srchNorm(b.n).indexOf(w)>=0; }); return (y?1:0)-(x?1:0); }).slice(0,8):[];
+  var used={};
   return [pageHead('Settings'),
-    h('div',{class:'panel pad setinfo'},
+    h('div',{class:'setfind'},h('input',{id:'set-q',type:'search',placeholder:'Search settings and features',value:SETQ,'aria-label':'Search settings and features',oninput:function(e){ SETQ=e.target.value; schedule(); }})),
+    q?h('div',null,hitT.length?section('Folders',null,h('div',{class:'setgrid'},hitT.map(card))):null,
+      hitF.length?section('Features',linkBtn('See all',function(){ FEATQ.q=SETQ; FEATQ.show='all'; setGo('features'); }),h('div',{class:'panel'},hitF.map(function(f){
+        return h('div',{class:'featrow',style:'padding:10px 14px'},h('div',null,h('b',null,f.n),h('div',{class:'sub'},f.d||'')),platLocked(f.k)?chip(featOn(f.k)?'On':'Off'):featSwitch(f.k)); }))):null,
+      !hitT.length&&!hitF.length?h('div',{class:'panel empty'},'Nothing found. Try another word, or ask Ask AI.'):null):
+    SETGRP.map(function(g){ var ts=tabs.filter(function(t){ return g[1].indexOf(t[0])>=0; }); ts.forEach(function(t){ used[t[0]]=1; }); return ts.length?section(g[0],null,h('div',{class:'setgrid'},ts.map(card))):null; })
+      .concat([(function(){ var rest=tabs.filter(function(t){ return !used[t[0]]; }); return rest.length?section('More',null,h('div',{class:'setgrid'},rest.map(card))):null; })()]),
+    q?null:h('div',{class:'panel pad setinfo'},
       h('div',null,h('small',{class:'sub'},'Business'),h('b',null,BIZ_MAIN)),
       h('div',null,h('small',{class:'sub'},'Signed in as'),h('b',{class:'notr'},currentEmail||'')),
       h('div',null,h('small',{class:'sub'},'Features on'),h('b',null,on+' of '+FEATURES.length)),
       h('div',null,h('small',{class:'sub'},'Languages'),h('b',null,langs.join(', '))),
-      l.length?h('div',null,h('small',{class:'sub'},'Last update'),h('b',null,fmtDate(l[0].date))):null),
-    l.length?section("What's new",linkBtn('See all',function(){ setGo('news'); }),h('div',{class:'panel'},l.slice(0,4).map(function(x){
-      return h('button',{type:'button',class:'lrow',onclick:function(){ setGo('news'); }},h('span',{class:'lt'},h('b',null,x.title),h('small',{class:'sub'},fmtDate(x.date)))); }))):null,
-    section('Folders',null,h('div',{class:'setgrid'},tabs.filter(function(t){ return t[0]!=='news'; }).map(function(t){
-      return h('button',{type:'button',class:'setcard',onclick:function(){ setGo(t[0]); }},h('b',null,t[1]),h('small',{class:'sub'},t[2]),h('span',{class:'crsgo'},'›')); })))];
+      l.length?h('div',null,h('small',{class:'sub'},'Latest change'),linkBtn(l[0].title+', '+fmtDate(l[0].date),function(){ setGo('news'); })):null)];
 }
 /* Settings, Privates (feature private_addons): the extras people can add when they buy a private on the website (water, hand wraps, lunch, recovery...),
    each a package with its price. Not set: the recovery (spa) packages. */
@@ -11702,7 +11754,7 @@ function vSettings(){
   else if(t==='plan') body=[planSection()];
   else if(t==='activity') body=[featOn('undo_delete')&&me&&me.role==='manager'?trashSection():null,featOn('error_log')&&me&&me.role==='manager'?errSection():null,histOk()?auditSection():null];
   else if(t==='money') body=[payWaysSection(),ppSettings(),pxSettings(),mgr&&featOn('delivery_apps')?deliveryAppsSection():null,mgr&&featOn('desk_code')?deskCodeSection():null];
-  else if(t==='messages') body=[notifySection(),featOn('ai_learn')&&mgr?section('AI learning',btn('Open',aiLearnDlg,'small'),h('div',{class:'panel pad'},h('p',{class:'sub',style:'margin:0'},'The AI learns how your team answers from the last 6 months of chats. You check what it learned and choose which answers it may send by itself.'))):null,savedSection(),welcomeSection(),pkgWelcomeSection(),reviewSection(),renewSection()];
+  else if(t==='messages') body=[notifySection(),mailDraftsSection(),featOn('ai_learn')&&mgr?section('AI learning',btn('Open',aiLearnDlg,'small'),h('div',{class:'panel pad'},h('p',{class:'sub',style:'margin:0'},'The AI learns how your team answers from the last 6 months of chats. You check what it learned and choose which answers it may send by itself.'))):null,savedSection(),welcomeSection(),pkgWelcomeSection(),reviewSection(),renewSection()];
   else if(t==='master') body=[PLAT.owner?masterSection():null];
   else if(t==='website') body=[mgr&&featOn('gym_site')?gymSiteSection():null,mgr&&featOn('centre_sites')?centresSection():null,featOn('web_booking')?spaSiteSection():null,SPA?null:webPhotosSection(),mgr&&!SPA&&featOn('site_tour')&&can('settings')?tourSection():null,mgr&&!SPA&&(featOn('room_360')||featOn('stays'))&&can('settings')?room360Section():null,SPA?null:webTextSection(),SPA?null:blogSection()];
   else if(t==='rooms') body=[
@@ -11745,8 +11797,18 @@ function msgFab(){
 var NAVL;
 function loadNavL(){ return sb.from('app_settings').select('value').eq('key','nav_layout').maybeSingle().then(function(r){ var v=null; try{ v=r.data&&r.data.value?JSON.parse(r.data.value):null; }catch(e){} NAVL=v&&Array.isArray(v.items)&&v.items.length?v:null; schedule(); },function(){ NAVL=null; }); }
 /* tabs in the saved order with group titles; tabs the layout does not know (new ones) go at the end; a title with nothing under it is left out */
+/* the standard menu, when the business has not arranged its own (Settings, Menu): the main pages first, then groups that open and close.
+   Short menus (a front desk or coach login) stay as one list. Pages not listed here go with the main pages. */
+var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','kitchen','housekeeping','privates','timetable','actions','work','board','clock']],
+  ['Training',['packages','coaching','courses','fights','coach']],['Marketing',['contacts','email','social','webpages','sitestats','affiliates','emails']],
+  ['Money',['receipts','accounts','commission','investor']],['Team',['staff','hours','custview']]];
+function navDefault(tabs){ var by={}, used={}, out=[]; tabs.forEach(function(t){ by[t[0]]=t; });
+  NAVDEF.forEach(function(g){ var items=g[1].filter(function(k){ return by[k]&&k!=='settings'; }); if(!items.length) return; if(g[0]) out.push({g:g[0]}); items.forEach(function(k){ used[k]=1; out.push({t:by[k]}); }); });
+  var extra=tabs.filter(function(t){ return !used[t[0]]&&t[0]!=='settings'; }).map(function(t){ return {t:t}; }), fg=0; while(fg<out.length&&!out[fg].g) fg++;
+  out.splice.apply(out,[fg,0].concat(extra));
+  return out.concat(by.settings?[{t:by.settings,end:true}]:[]); }
 function navOrder(tabs){
-  if(!NAVL) return tabs.map(function(t){ return {t:t}; });
+  if(!NAVL) return tabs.length>12?navDefault(tabs):tabs.map(function(t){ return {t:t}; });
   var by={}, used={}, out=[]; tabs.forEach(function(t){ by[t[0]]=t; });
   NAVL.items.forEach(function(x){ if(x.g) out.push({g:String(x.g)}); else if(x.k&&by[x.k]&&!used[x.k]){ used[x.k]=1; out.push({t:by[x.k]}); } });
   /* not placed yet (for example something new in the app): first in the menu, so it is easy to find */
@@ -11763,10 +11825,17 @@ function renderNav(){
   var chatT=tabs.filter(function(t){ return t[0]==='chat'; }), rest=navOrder(tabs.filter(function(t){ return t[0]!=='chat'; }));
   /* group titles open and close their part of the menu; the part with the page you are on opens by itself, but a tap closes it; remembered on this device */
   var open=navOpen(), grp=null, shut={}, curG=null;
-  rest.forEach(function(x){ if(x.g) grp=x.g; else if(grp&&x.t[0]===ui.tab) curG=grp; });
+  rest.forEach(function(x){ if(x.end) grp=null; if(x.g) grp=x.g; else if(grp&&x.t&&x.t[0]===ui.tab) curG=grp; });
   grp=null;
   var srch=searchOn()?h('button',{type:'button',class:'navsrch',onclick:appSearch,title:'Search (Ctrl K)'},h('span',{'aria-hidden':'true'},'\u2315 '),'Search'):null;
-  $nav.replaceChildren.apply($nav,(srch?[srch]:[]).concat(chatT.map(function(t){ return {t:t}; }).concat(rest).map(function(x){
+  /* phones: the strip shows the main pages and the page you are on, and Menu opens everything, in groups */
+  var phone=window.matchMedia&&window.matchMedia('(max-width:760px)').matches, all=rest.filter(function(x){ return x.t; });
+  if(phone&&all.length>7){ var top=[]; for(var q=0;q<rest.length&&!rest[q].g;q++) if(rest[q].t&&!rest[q].end) top.push(rest[q]);
+    var curX=all.filter(function(x){ return x.t[0]===ui.tab; })[0]; top=top.slice(0,4); if(curX&&top.indexOf(curX)<0) top.push(curX);
+    rest=top.concat([{menu:true}]); }
+  $nav.replaceChildren.apply($nav,(srch&&!phone?[srch]:[]).concat(chatT.map(function(t){ return {t:t}; }).concat(rest).map(function(x){
+    if(x.menu) return h('button',{type:'button',class:'navmore','aria-haspopup':'dialog',onclick:navSheet},'☰ ',T0('Menu'));
+    if(x.end) grp=null;
     if(x.g){ grp=x.g; var isOpen=open.indexOf(x.g)>=0||(curG===x.g&&ui.navShut!==x.g+'|'+ui.tab); shut[x.g]=!isOpen;
       return h('button',{type:'button',class:'navgrp','aria-expanded':isOpen?'true':'false',onclick:function(){ var o=navOpen(), i=o.indexOf(x.g);
         /* a tap always closes an open group, also the one with the page you are on (it opens again when you go to another page in it) */
@@ -11900,7 +11969,7 @@ var MAP={
   sources:{t:'booking_sources',r:{},w:['name','price_thb','price_local_thb']},
   privates:{t:'privates',r:{time:'start_time'},w:['customer_id','guest_name','coach_id','date','time','minutes','source_id','purchase_id','price_thb','coach_pct','coach_share_thb','status','paid','method','notes','reschedule','last_move','arrived_at','arrived_by','fee_thb','tax_thb','also_customers','adds'],clear:['reschedule']},
   holidays:{t:'holidays',r:{from:'from_date',to:'to_date'},w:['staff_id','from','to','status','note']},
-  rooms:{t:'rooms',r:{},w:['name','sort','active','ical_feeds']},
+  rooms:{t:'rooms',r:{},w:['name','room_type','sort','active','ical_feeds']},
   stays:{t:'stays',r:{},w:['customer_id','room_id','check_in','check_out','status','source_id','notes','settled','settled_method','settled_on','guests','room_price_thb','room_paid_thb','room_price_manual','training_included','dates_locked','affiliate_id','guest_names']},
   charges:{t:'room_charges',r:{},w:['stay_id','day','description','amount_thb','kind']},
   minibar:{t:'minibar_items',r:{},w:['name','price_thb','active','sort','cost_thb','shop_product_id']}
