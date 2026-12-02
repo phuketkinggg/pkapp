@@ -38,7 +38,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=281"></script>
+<script src="changelog.js?v=282"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1043,6 +1043,7 @@ var FEATURES=[
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
   {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
   {k:'rentals_web',g:'Selling',n:'Rentals online',d:'Customers book and pay for a rental on your website: they choose dates, see what is free and the price, and pay by card or PromptPay. The vehicle is held for 30 minutes while they pay, then it is booked, the customer is added, the rent is in the money taken and the desk gets a notice. The deposit is paid at hand over. Needs Rentals.',tabs:[],def:true},
+  {k:'bill_weekly',g:'Rooms',n:'Settle room bills weekly',d:'While a guest is staying, Settle on their bill settles everything up to a day you pick (mini bar, cafe, privates and nights not paid yet) and the bill stays open for more. The date starts on your usual settle day (Friday, change it in the settle window). Settle all and close is still there, and at check out the bill closes as before. Off: Settle closes the bill.',tabs:[],def:true,spa:false},
   {k:'stay_tidy',g:'Rooms',n:'Tidy up rooms',d:'In Stays, Tidy up rooms suggests moving future bookings between rooms of the same type (set the type on each room), so free nights join up into longer stretches for new bookings. You tick the moves you want. Guests who have arrived, arrive today or came from another site calendar are not moved.',def:false,spa:false},
   {k:'learn_home',g:'Training',n:'Technique videos on Home',d:'Customers see free technique videos on their Home page. A tap plays the video in Learn.',spa:false},
   {k:'techniques',g:'Training',n:'Technique library',d:'Single technique videos with notes, in categories, next to the courses (Education). Each video is public (website and app), app only, for members with a package, or only inside courses.',spa:false},
@@ -1198,7 +1199,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=213; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=214; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -2586,26 +2587,34 @@ function billTotal(st){ return extrasTotal(st)+roomDue(st)-(Number(st.app_paid_t
 /* weekly bills: parts of the bill already closed and paid (nights and charges before each date) */
 function periodsOf(st){ return (Array.isArray(st.bill_periods)?st.bill_periods:[]).slice().sort(function(a,b){ return a.upto<b.upto?-1:1; }); }
 function paidUpto(st){ var p=periodsOf(st); return p.length?p[p.length-1].upto:null; }
+/* settle the bill up to a day (feature bill_weekly): everything on the bill up to the end of that day is paid, the bill stays open for the rest of the stay.
+   Money paid ahead goes to the room first; only money beyond the whole room pays for bill items. The usual day is app_settings bill_week_day (default Friday). */
+var BWD=null, WDAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 function closePeriod(st,back){
   if(!guard()) return;
-  var start=paidUpto(st)||st.check_in, n0=nights(st), def=addDays(start,7); if(def>st.check_out) def=st.check_out;
-  function calc(upto){ if(!upto||upto<=start||upto>st.check_out) return null;
+  if(BWD===null){ sb.from('app_settings').select('value').eq('key','bill_week_day').maybeSingle().then(function(r){ var d=parseInt(r&&r.data&&r.data.value,10); BWD=d>=0&&d<=6?d:5; closePeriod(st,back); },function(){ BWD=5; closePeriod(st,back); }); return; }
+  var start=paidUpto(st)||st.check_in, n0=nights(st), last=addDays(st.check_out,-1), today=ymd(new Date()), mgr=me&&me.role==='manager';
+  function clamp(d){ return d<start?start:d>last?last:d; }
+  function defDay(wd){ var d=clamp(today), i=0; while(i<7&&parseYmd(d).getDay()!==wd&&d>start){ d=addDays(d,-1); i++; } return parseYmd(d).getDay()===wd?d:clamp(today); }
+  function calc(day){ if(!day||day<start||day>last) return null; var upto=addDays(day,1);
     var n=Math.round((parseYmd(upto)-parseYmd(start))/864e5), before=periodsOf(st).reduce(function(t,x){ return t+(Number(x.room)||0); },0);
     var room=st.room_price_thb==null?0:upto===st.check_out?Math.max(0,Number(st.room_price_thb)-before):Math.round(Number(st.room_price_thb)*n/Math.max(1,n0));
     var ch=chargesOf(st).filter(function(c){ return c.day>=start&&c.day<upto; }), chT=ch.reduce(function(t,c){ return t+(Number(c.amount_thb)||0); },0);
     var used=periodsOf(st).reduce(function(t,x){ return t+(Number(x.credit)||0); },0), pool=(Number(st.room_paid_thb)||0)+(Number(st.app_paid_thb)||0)-periodsOf(st).reduce(function(t,x){ return t+Math.max(0,(Number(x.total)||0)-(Number(x.till)||0)); },0);
-    var credit=Math.min(Math.max(0,pool-used),room+chT);
-    return {n:n,room:room,ch:chT,count:ch.length,credit:credit,total:room+chT-credit}; }
-  function preview(v,set,get){ var c=calc(get('upto'));
-    set('preview',c?(c.n+' night'+(c.n===1?'':'s')+' from '+fmtDate(start)+': room '+thb(c.room)+'. '+c.count+' charge'+(c.count===1?'':'s')+' on the bill: '+thb(c.ch)+'.'+(c.credit?' Already paid ahead: -'+thb(c.credit)+'.':'')+' To pay now: '+thb(c.total)+'.'):'Pick a date after '+fmtDate(start)+', up to check out on '+fmtDate(st.check_out)+'.'); }
-  openForm({title:'Close the bill up to a date',note:nameOf('customers',st.customer_id)+', '+nameOf('rooms',st.room_id)+'. They pay the nights and everything on the bill before this date. A new bill starts from it.',
-    saveLabel:'Paid, close this part',doneMsg:'Paid. A new bill starts from here.',values:{upto:def,method:'cash'},fields:[
-    {key:'upto',label:'Paid up to (the first night of the new bill)',type:'date',required:true,onChange:preview,hint:'For a weekly stay this is usually 7 days after the last time they paid.'},
-    {key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card'],['transfer','Bank transfer or PromptPay'],['stripe','Card link (Stripe)']])},
-    {key:'preview',label:'This part of the bill',type:'info'}],
-    onSave:function(v){ var c=calc(v.upto); if(!c) return 'Pick a date after '+fmtDate(start)+', up to '+fmtDate(st.check_out)+'.';
-      return sb.rpc('stay_close_period',{p_stay:st.id,p_upto:v.upto,p_method:v.method}).then(must).then(function(){ return Promise.all([reload('stays'),reload('charges')]); }).then(function(){ if(back) setTimeout(function(){ back(byId('stays',st.id)); },80); }); }});
-  setTimeout(function(){ var d=document.getElementById('f-upto'); if(d) d.dispatchEvent(new Event('change')); },60);
+    var left=Math.max(0,pool-used), future=Math.max(0,(Number(st.room_price_thb)||0)-before-room);
+    var credit=Math.min(left,room)+Math.min(chT,Math.max(0,left-room-future));
+    return {upto:upto,n:n,room:room,ch:chT,count:ch.length,credit:credit,total:room+chT-credit}; }
+  function preview(v,set,get){ var c=calc(get('day'));
+    set('preview',c?('From '+fmtDate(start)+' to the end of '+fmtDate(get('day'))+': '+(c.room?c.n+' night'+(c.n===1?'':'s')+', room '+thb(c.room)+'. ':'')+c.count+' item'+(c.count===1?'':'s')+' on the bill: '+thb(c.ch)+'.'+(c.credit?' Already paid: -'+thb(c.credit)+'.':'')+' To pay now: '+(thb(c.total)||'0 THB')+'.'):'Pick a day from '+fmtDate(start)+' to '+fmtDate(last)+'.'); }
+  var fields=[{key:'day',label:'Settle up to and including',type:'date',required:true,onChange:preview,hint:'Usually the '+WDAYS[BWD]+'. Everything on the bill up to the end of this day is paid now.'}];
+  if(mgr) fields.push({key:'wd',label:'Usual settle day',type:'select',options:WDAYS.map(function(d,i){ return [String(i),d]; }),onChange:function(v,set,get){ set('day',defDay(Number(v))); preview(v,set,get); },hint:'For every guest. The date above starts on the last one.'});
+  fields.push({key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card'],['transfer','Bank transfer or PromptPay'],['stripe','Card link (Stripe)']])},{key:'preview',label:'This part of the bill',type:'info'});
+  openForm({title:'Settle the bill up to a day',note:nameOf('customers',st.customer_id)+', '+nameOf('rooms',st.room_id)+'. They pay everything on the bill up to this day (mini bar, cafe, privates and the nights not paid yet). The bill stays open for the rest of the stay.',
+    saveLabel:'Paid, settle',doneMsg:'Settled. The bill stays open.',values:{day:defDay(BWD),wd:String(BWD),method:'cash'},fields:fields,
+    onSave:function(v){ var c=calc(v.day); if(!c) return 'Pick a day from '+fmtDate(start)+' to '+fmtDate(last)+'.';
+      var wd=Number(v.wd), keep=mgr&&v.wd!=null&&v.wd!==''&&wd!==BWD?sb.from('app_settings').upsert({key:'bill_week_day',value:String(wd),updated_at:new Date().toISOString()}).then(function(){ BWD=wd; }):Promise.resolve();
+      return keep.then(function(){ return sb.rpc('stay_close_period',{p_stay:st.id,p_upto:c.upto,p_method:v.method}); }).then(must).then(function(){ return Promise.all([reload('stays'),reload('charges')]); }).then(function(){ if(back) setTimeout(function(){ back(byId('stays',st.id)); },80); }); }});
+  setTimeout(function(){ var d=document.getElementById('f-day'); if(d) d.dispatchEvent(new Event('change')); },60);
 }
 function nights(st){ return Math.round((parseYmd(st.check_out)-parseYmd(st.check_in))/86400000); }
 function mealPlanOf(cid,day){ return S.purchases.filter(function(p){ return p.customer_id===cid&&isMealOnly(p)&&!p.cancelled&&!unpaidOrder(p)&&stateOf(p,day).ok; })[0]||null; }
@@ -3046,11 +3055,13 @@ function openBill(st,msg,thenOut){
   var exOwe=ex.reduce(function(t,x){ return t+x.owe; },0), exPrice=ex.reduce(function(t,x){ return t+x.price; },0), exPaid=exPrice-exOwe;
   var allOwe=Math.max(0,st.settled?0:total)+exOwe;
   var roomRows=[], pers=periodsOf(st), upto=paidUpto(st);
+  /* weekly bills: while the guest is staying, Settle settles up to a day and the bill stays open */
+  var wk=featOn('bill_weekly')&&!thenOut&&!st.settled&&st.status==='in'&&ymd(new Date())<st.check_out&&(upto||st.check_in)<st.check_out;
   if(st.room_price_thb!=null) roomRows.push(h('tr',null,h('td',null,fmtDate(st.check_in)),h('td',null,'Room, '+n+' night'+(n===1?'':'s')+(st.training_included!==false?', group Muay Thai included':'')),h('td',{class:'num'},thb(st.room_price_thb)||'0 THB'),h('td')));
   if(Number(st.room_paid_thb)>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Room already paid'),h('td',{class:'num'},'-'+thb(st.room_paid_thb)),h('td')));
   var perPay=pers.reduce(function(t,x){ return t+Math.max(0,(Number(x.total)||0)-(Number(x.till)||0)); },0), perAll=pers.reduce(function(t,x){ return t+(Number(x.total)||0); },0), appOnly=(Number(st.app_paid_thb)||0)-perPay;
   if(appOnly>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Paid in the app'),h('td',{class:'num'},'-'+thb(appOnly)),h('td')));
-  if(perAll>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Paid up to '+fmtDate(upto)+' (see Paid so far)'),h('td',{class:'num'},'-'+thb(perAll)),h('td')));
+  if(perAll>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Settled up to '+fmtDate(addDays(upto,-1))+' (see Paid so far)'),h('td',{class:'num'},'-'+thb(perAll)),h('td')));
   var method=h('select',{id:'bill-method'},payList([['card','Card'],['cash','Cash'],['transfer','Bank transfer or PromptPay']]).map(function(o){ return h('option',{value:o[0]},o[1]); }));
   var err=h('p',{class:'ferr',role:'alert',hidden:true});
   function close(){ $dlg.close(); }
@@ -3075,7 +3086,7 @@ function openBill(st,msg,thenOut){
       return h('tr',null,h('td',null,fmtDate(x.from)+' to '+fmtDate(addDays(x.upto,-1))),h('td',null,x.nights+' night'+(x.nights===1?'':'s')+' '+thb(x.room)+(Number(x.charges)?', bill '+thb(x.charges):'')+(Number(x.credit)?', paid ahead -'+thb(x.credit):'')+'. Paid by '+x.method+' on '+fmtDate(x.paid_on)+(x.by?' ('+x.by+')':'')),
         h('td',{class:'num'},thb(x.total)||'0 THB'),h('td',null,mgr&&!st.settled&&i===pers.length-1?h('button',{type:'button',class:'link',onclick:function(){ if(ui.perUndo!==st.id){ ui.perUndo=st.id; toast('Tap Undo again to take this payment back.'); return; } ui.perUndo=null;
           sb.rpc('stay_undo_period',{p_stay:st.id}).then(must).then(function(){ return reload('stays'); }).then(function(){ openBill(byId('stays',st.id),msg,thenOut); },function(e){ toast(errText(e)); }); }},'Undo'):null)); }))),
-      h('p',{class:'sub'},'Everything before '+fmtDate(upto)+' is paid. Room bill to pay is what is left for the rest of the stay.'))]:null,
+      h('p',{class:'sub'},'Settled up to the end of '+fmtDate(addDays(upto,-1))+'. Room bill to pay is what is left for the rest of the stay.'))]:null,
     ex.length?[h('h3',{class:'billh'},'Training, privates and extras'),h('div',{class:'panel scroll'},h('table',null,h('tbody',null,ex.map(function(x){
       return h('tr',null,h('td',null,fmtDate(x.day)),h('td',null,x.what),h('td',{class:'num'},thb(x.price)||'0 THB'),h('td',null,x.owe?chip('Owes '+thb(x.owe),'warn'):chip('Paid','ok'))); })),
       h('tfoot',null,h('tr',null,h('td',null,'Paid'),h('td'),h('td',{class:'num'},thb(exPaid)||'0 THB'),h('td',null,exOwe?chip('Owes '+thb(exOwe),'warn'):null)))))]:null,
@@ -3086,12 +3097,14 @@ function openBill(st,msg,thenOut){
     h('div',{class:'factions'},
       st.settled?(mgr?btn('Reopen bill',function(){ db.doc('stays/'+st.id).update({settled:false,settled_method:null,settled_on:null}).then(function(){ close(); toast('Bill reopened.'); },function(e){ err.textContent=errText(e); err.hidden=false; }); }):h('span'))
         :h('div',{class:'row'},btn('Add to bill',function(){ close(); addCharge(st,function(){ openBill(byId('stays',st.id),msg,thenOut); }); }),
-          (upto||st.check_in)<st.check_out?btn('Close up to a date (weekly)',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); }):null),
+          (upto||st.check_in)<st.check_out&&!wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); }):null),
       h('div',{class:'row'},btn('Close',close),
         !st.settled||exOwe?h('label',{class:'row',for:'bill-method'},h('span',{class:'sub'},'Paid by'),method):null,
         !st.settled&&total>=20&&!exOwe?btn('Card link',function(){ close(); stripePay('stay',st.id,nameOf('rooms',st.room_id)); },'small'):null,
         exOwe&&allOwe>=20?btn('Card link',function(){ close(); stripePay('customer',st.customer_id,nameOf('customers',st.customer_id)); },'small'):null,
-        !st.settled?btn(thenOut?'Settle and check out':(exOwe?'Settle everything, '+thb(allOwe):'Settle bill'),settle,'primary'):exOwe?btn('Pay the rest, '+thb(exOwe),settle,'primary'):null)));
+        wk?btn('Settle all and close',settle,'small'):null,
+        wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); },'primary')
+        :!st.settled?btn(thenOut?'Settle and check out':(exOwe?'Settle everything, '+thb(allOwe):'Settle bill'),settle,'primary'):exOwe?btn('Pay the rest, '+thb(exOwe),settle,'primary'):null)));
   $dlg.replaceChildren(box);
   if($dlg.showModal) $dlg.showModal(); else $dlg.setAttribute('open','');
 }
