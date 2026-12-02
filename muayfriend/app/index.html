@@ -38,7 +38,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=283"></script>
+<script src="changelog.js?v=284"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1200,7 +1200,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=215; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=216; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -7922,12 +7922,18 @@ function loadHours(){ var f=ui.hFrom||weekStart(ymd(new Date())), t=ui.hTo||ymd(
 function editHours(e,pre){
   e=e||{}; pre=pre||{};
   var staff=sortBy(S.staff.filter(function(s){ return s.active!==false; }),'name');
-  openForm({title:e.id?'Edit hours':'Add hours',note:e.what?e.staff+', '+e.what:pre.what?pre.staff+', '+pre.what:null,saveLabel:'Save',doneMsg:'Hours saved.',
-    values:{staff_id:e.staff_id||pre.staff_id||'',day:e.day||pre.day||ymd(new Date()),in:e.in_at?bkkTime(e.in_at):pre.time||'',out:e.out_at?bkkTime(e.out_at):'',note:e.note||''},
-    fields:(e.id||pre.staff_id?[]:[{key:'staff_id',label:'Who',type:'select',required:true,options:staff.map(function(s){ return [s.id,s.name+' ('+(ROLES[s.role]||s.role)+')']; })}]).concat([
+  /* adding by hand: a shift, or a class (any class in the timetable, so a coach who forgot to check in for a commission class can be added) */
+  var pick=!e.id&&!pre.kind, kls=sortBy(S.classes.filter(function(c){ return c.time; }),'day','time'), kOf=function(v){ return byId('classes',String(v||'').slice(2)); };
+  var forOpts=[['shift','Shift (front desk, kitchen, housekeeping)']].concat(kls.map(function(c){ return ['k:'+c.id,DAYS[Number(c.day)]+' '+c.time+', '+c.title+(c.pay_share&&featOn('class_pay')?' (commission class)':'')]; }));
+  openForm({title:e.id?'Edit hours':'Add hours',note:e.what?e.staff+', '+e.what:pre.what?(pre.staff?pre.staff+', ':'')+pre.what:null,saveLabel:'Save',doneMsg:'Hours saved.',
+    values:{staff_id:e.staff_id||pre.staff_id||'',day:e.day||pre.day||ymd(new Date()),in:e.in_at?bkkTime(e.in_at):pre.time||'',out:e.out_at?bkkTime(e.out_at):pre.end||'',note:e.note||'',for:'shift'},
+    fields:(e.id||pre.staff_id?[]:[{key:'staff_id',label:'Who',type:'select',required:true,options:staff.map(function(s){ return [s.id,s.name+' ('+(ROLES[s.role]||s.role)+')']; })}]).concat(pick?[
+      {key:'for',label:'For',type:'select',options:forOpts,onChange:function(v,set){ var c=kOf(v); if(!c) return; set('in',c.time); if(c.end) set('out',c.end); var d=ymd(new Date()), back=0; while(back<7&&(parseYmd(d).getDay()+6)%7!==Number(c.day)){ d=addDays(d,-1); back++; } set('day',d); },hint:'A class: the coach is counted as having taught it, for example a commission class they forgot to check in for.'}]:[]).concat([
       {key:'day',label:'Day',type:'date',required:true},{key:'in',label:'Started',type:'time',required:true},{key:'out',label:'Finished',type:'time',hint:'Leave empty if they are still working.'},
       {key:'note',label:'Note',hint:'For example: forgot to scan, added by the manager.'}]),
-    onSave:function(v){ return sb.rpc('staff_clock_save',{p:{id:e.id||null,staff_id:e.staff_id||pre.staff_id||v.staff_id,kind:e.kind||pre.kind||'shift',ref_id:e.ref_id||pre.ref_id||null,slot:e.slot||pre.slot||null,day:v.day,in:v.in,out:v.out||null,note:v.note||null}}).then(must).then(function(){ CB={}; return loadHours(); }); },
+    onSave:function(v){ var kind=e.kind||pre.kind||'shift', ref=e.ref_id||pre.ref_id||null, slot=e.slot||pre.slot||null, c=pick?kOf(v.for):null;
+      if(c){ if((parseYmd(v.day).getDay()+6)%7!==Number(c.day)) return 'That class is on '+DAYS[Number(c.day)]+'. Pick a '+DAYS[Number(c.day)]+'.'; kind='class'; ref=c.id; slot=c.time; }
+      return sb.rpc('staff_clock_save',{p:{id:e.id||null,staff_id:e.staff_id||pre.staff_id||v.staff_id,kind:kind,ref_id:ref,slot:slot,day:v.day,in:v.in,out:v.out||null,note:v.note||(e.id?null:'Added by the manager')}}).then(must).then(function(){ CB={}; if(typeof loadClassPay==='function'&&CPAY!==null) loadClassPay(); return HOURS?loadHours():null; }); },
     onDelete:e.id?function(){ return sb.rpc('staff_clock_save',{p:{id:e.id,void:true}}).then(must).then(function(){ CB={}; return loadHours(); }); }:null});
 }
 var STAFFQR=null;
@@ -11300,11 +11306,11 @@ function vCommission(){
       {label:'Gym keeps',num:true,cell:function(r){return thb(r.got-r.share);}},
       {label:'',cell:function(r){ return mgr?btn('Paid',function(){ payCommission(r.id,rows); },'primary small'):null; }}]),
       rows,'Nothing waiting. Finished privates'+(cpOn?' and commission classes':'')+' show here until you mark them paid.',['Total','',T.n].concat(cpOn?[T.cn]:[]).concat([thb(T.got),thb(T.share),thb(T.got-T.share),'']))),
-    cpOn&&noCoach.length?h('div',{class:'row'},chip(noCoach.length+' commission class'+(noCoach.length===1?'':'es')+' with people but no coach checked in. Add the coach\u2019s times in Clock, Hours, so it is paid.','warn')):null,
+    cpOn&&noCoach.length?h('div',{class:'row'},chip(noCoach.length+' commission class'+(noCoach.length===1?'':'es')+' with people but no coach checked in. Tap Add coach on the class below.','warn')):null,
     cpOn&&cls.length?section('Commission classes not paid yet',null,table([
       {label:'Date',cell:function(x){ return fmtDate(x.day)+' '+(x.at||''); }},
       {label:'Class',cell:function(x){ return h('span',null,x.title,h('div',{class:'sub'},(x.lines||[]).map(function(l){ return l.who+' ('+(l.value?thb(l.value):l.pack==='No pack'?'no pack':'unlimited, 0')+')'; }).join(', '))); }},
-      {label:'Coach',cell:function(x){ return x.coach_id?nameOf('staff',x.coach_id)+(x.coaches>1?' (shared by '+x.coaches+')':''):chip('No coach checked in','warn'); }},
+      {label:'Coach',cell:function(x){ return x.coach_id?nameOf('staff',x.coach_id)+(x.coaches>1?' (shared by '+x.coaches+')':''):h('span',{class:'row'},chip('No coach checked in','warn'),mgr?btn('Add coach',function(){ var k=byId('classes',x.class_id); editHours(null,{kind:'class',ref_id:x.class_id,slot:x.at,day:x.day,time:x.at,end:k&&k.end||'',what:x.title+', '+fmtDate(x.day)+' '+x.at}); },'small primary'):null); }},
       {label:'People',num:true,cell:function(x){ return x.people; }},
       {label:'Class took',num:true,cell:function(x){ return thb(x.received)||'0 THB'; }},
       {label:'Coach is paid',num:true,cell:function(x){ return x.coach_id?h('b',null,thb(x.share)):''; }}],cls,'')):null,
