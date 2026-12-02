@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=287"></script>
+<script src="changelog.js?v=288"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1808,9 +1808,15 @@ function coachBusy(coachId,date,time,exceptId,minutes){
 function slotInfo(date,time,minutes,coachId,exceptId){
   if(!date||!time) return Promise.resolve('');
   return sb.rpc('private_slots',{p_from:date,p_days:1,p_minutes:Number(minutes)||60,p_coach:null,p_except:exceptId||null}).then(must).then(function(r){
-    var cs=(r.days&&r.days[0]&&r.days[0].coaches)||[], t=String(time).slice(0,5), free=cs.filter(function(c){ return c.free.indexOf(t)>=0; });
+    var cs=(r.days&&r.days[0]&&r.days[0].coaches)||[], t=String(time).slice(0,5), mins=Number(minutes)||60;
+    /* free at t when the whole private fits inside the coach's free time (the free list is start times on the coach's own step, like 10:45, 11:15,
+       so 11:30 is free when 11:15 and 11:45 are both free) */
+    var fits=function(c){ var st=(c.free||[]).map(pMin).sort(function(x,y){ return x-y; }), a=pMin(t), e=a+mins, cov=null;
+      for(var i=0;i<st.length;i++){ if(st[i]+mins<=a) continue; if(st[i]>(cov===null?a:cov)) break; cov=Math.max(cov===null?a:cov,st[i]+mins); if(cov>=e) return true; }
+      return false; };
+    var free=cs.filter(fits);
     var me1=cs.filter(function(c){ return c.id===coachId; })[0], out=[];
-    if(me1){ if(me1.free.indexOf(t)>=0) out.push(me1.name+' is free then.');
+    if(me1){ if(fits(me1)) out.push(me1.name+' is free then.');
       else { var near=me1.free.slice().sort(function(a,b){ return Math.abs(pMin(a)-pMin(t))-Math.abs(pMin(b)-pMin(t)); }).slice(0,6).sort();
         var b=(me1.busy||[]).filter(function(x){ return x.what==='holiday'; }).length?' is on holiday that day.':' is busy then'+((me1.busy||[]).length?' ('+me1.busy.filter(function(x){ return pMin(x.from)<pMin(t)+(Number(minutes)||60)&&pMin(t)<pMin(x.to); }).map(function(x){ return x.from+' to '+x.to; }).join(', ')+')':'')+'.';
         out.push(me1.name+b+(near.length?' Nearest free times: '+near.join(', ')+'.':' No free time that day.')); } }

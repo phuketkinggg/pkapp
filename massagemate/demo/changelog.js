@@ -2,6 +2,7 @@
    Newest at the top. feature: the switch in Settings, Features, when it can be turned on or off.
    Write for any business: no business names, no em dashes, no "&". */
 window.CHANGELOG = [
+  {date: '2026-12-02', title: 'Coach free times fixed', what: 'When booking a private, a coach whose day starts at a time like 10:45 was shown as busy at 11:30 even when free, because only their own 30-minute steps were checked. Now any start time counts when the whole private fits in their free time.'},
   {date: '2026-12-02', title: 'No charge for a private', what: 'A private waiting in To be paid that nobody pays for, like a coach practice, can be cleared: tap it, choose Paid by: No charge. It comes off To be paid, no money is recorded and the coach gets no commission for it.', feature: 'till_private'},
   {date: '2026-12-02', title: 'Photos for rentals', what: 'Each vehicle in Rentals, Fleet can have a photo: tap Add a photo when you edit it. The photo shows in the fleet list and on your website rentals page.', feature: 'rentals'},
   {date: '2026-12-02', title: 'Always encrypted', what: 'If the app or your website is ever opened with an old http:// link, it now switches to the secure https:// address straight away, so logins and data only ever travel encrypted.'},
