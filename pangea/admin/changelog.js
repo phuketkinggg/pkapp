@@ -2,6 +2,7 @@
    Newest at the top. feature: the switch in Settings, Features, when it can be turned on or off.
    Write for any business: no business names, no em dashes, no "&". */
 window.CHANGELOG = [
+  {date: '2026-12-02', title: 'No charge for a private', what: 'A private waiting in To be paid that nobody pays for, like a coach practice, can be cleared: tap it, choose Paid by: No charge. It comes off To be paid, no money is recorded and the coach gets no commission for it.', feature: 'till_private'},
   {date: '2026-12-02', title: 'Photos for rentals', what: 'Each vehicle in Rentals, Fleet can have a photo: tap Add a photo when you edit it. The photo shows in the fleet list and on your website rentals page.', feature: 'rentals'},
   {date: '2026-12-02', title: 'Always encrypted', what: 'If the app or your website is ever opened with an old http:// link, it now switches to the secure https:// address straight away, so logins and data only ever travel encrypted.'},
   {date: '2026-12-02', title: 'Add a coach to a class by hand', what: 'Staff hours, Add hours now asks what the hours are for: a shift, or any class in the timetable. Pick the class and the times fill in. Use it when a coach taught a class but forgot to check in. In Commission, a commission class with people but no coach has an Add coach button that does the same in one step. Any times can still be fixed with Edit in Staff hours.', feature: 'class_pay'},

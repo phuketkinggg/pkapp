@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=286"></script>
+<script src="changelog.js?v=287"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1192,7 +1192,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=217; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=218; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -2522,8 +2522,9 @@ function payPrivate(p){ if(!guard()) return; if(!privOwes(p)){ toast('Nothing to
   var base=Number(p.price_thb)||0, px=pxFields('x_base',{base:base},null,'Customer pays now');
   openForm({title:'Payment received',note:pWho(p)+', private '+fmtDate(p.date)+(p.time?' '+String(p.time).slice(0,5):'')+', '+thb(base)+' to pay.',saveLabel:'Payment received',doneMsg:'Paid. The private is marked paid.',
     values:Object.assign({x_base:base},px.values),fields:[{key:'x_base',label:'To pay (THB)',type:'number',readonly:true}].concat(px.fields,[
-    {key:'method',label:'Paid by',type:'select',def:'cash',options:payList(PAYOPTS),onChange:function(v,set,get,o,show){ px.method(v,set,get,show); }}]),
-    onSave:function(v){ var x=pxOf(v);
+    {key:'method',label:'Paid by',type:'select',def:'cash',options:payList(PAYOPTS).concat([['nocharge','No charge (nothing to pay)']]),onChange:function(v,set,get,o,show){ px.method(v,set,get,show); },hint:'No charge: for a private nobody pays for, like a coach practice. It comes off To be paid, no money is recorded and the coach gets no commission for it.'}]),
+    onSave:function(v){ if(v.method==='nocharge') return db.doc('privates/'+p.id).update({paid:true,method:'free',price_thb:0}).then(function(){ return reload('privates'); });
+      var x=pxOf(v);
       return pxAdd('private',p.id,x).then(function(){ return db.doc('privates/'+p.id).update({paid:true,method:v.method}); }).then(function(){ return reload('privates'); }); }});
 }
 
