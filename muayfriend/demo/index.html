@@ -30,7 +30,7 @@
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=282"></script>
+<script src="changelog.js?v=283"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1027,6 +1027,7 @@ var FEATURES=[
   {k:'help_videos',g:'',n:'Tutorial videos',d:'A Watch how button on Packages, Timetable, Staff, Customers, Accounts, Stays, Web pages and Social media plays a short video of how to do it.',spa:false},
   {k:'coach_push',g:'Training',n:'Coach notifications for privates',d:'A coach gets a notification on their phone when a private is booked with them, moved or cancelled. The coach turns notifications on once, on their own screen in the app.'},
   {k:'commission',g:'Training',n:'Coach commission',d:'Coach shares of privates and paying them out.',tabs:['commission']},
+  {k:'class_pay',g:'Training',n:'Commission classes',d:'Scheduled classes where the coach is paid from what the class takes, like a private. On the class: a minimum per class and a share (for example 300 THB or 50%, whichever is more). Whichever coach checks in for it in Clock gets it. Each visit counts what the person paid for it (a 10 pack of 2,500 is 250), or the class value you set on the package. Unpaid classes wait in Commission and are paid with the privates.',tabs:[],def:false,spa:false},
   {k:'fights',g:'Training',n:'Fights',d:'Fighters, fight dates and results.',tabs:['fights'],spa:false},
   {k:'ios_digital',g:'Training',n:'Courses and videos in the iPhone app',d:'Off: the App Store app on iPhone and iPad hides online courses, the course offer and technique videos that need a package, because Apple only allows paid digital content sold with its own In-App Purchase. Free technique videos still show. People get everything on your website, the web app and Android. Turn on only if Apple has approved them.',def:false,spa:false},
   {k:'ios_iap',g:'Training',n:'Buy courses with Apple in the iPhone app',d:'The iPhone and iPad app shows your courses and sells them with Apple In-App Purchase. Give each course its Apple product id (Courses, edit the course) after making it in App Store Connect. A course bought with Apple opens on every device, and one bought on your website also opens in the iPhone app. Apple keeps 15 to 30 percent.',def:false,spa:false},
@@ -1191,7 +1192,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=214; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=215; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -1505,6 +1506,7 @@ function editPackage(p){ p=p||{}; if(SPA) return editSpaPack(p);
     {key:'qty_unit',label:'The amount is',type:'select',def:'visits',options:[['visits','Number of sessions or visits'],['days','Number of days (unlimited classes for those days)']],hint:'Only for price per amount. Days: 1:400, 7:358 means 1 to 6 days are 400 a day, 7 or more are 358 a day.'},
     {key:'qty_default',label:'Amount shown first',type:'number',hint:'Only for price per amount. For example 10.'},
     {key:'class_limit',label:'Number of visits',type:'number',hint:'Leave empty for unlimited. On a class pass this counts classes. With price per amount, the amount bought is used instead.'},
+    {key:'class_value_thb',label:'Class value for coach pay (THB, optional)',type:'number',hide:!featOn('class_pay'),hint:'For commission classes: what one visit with this package is worth to the coach. Empty: the price divided by the visits (a 10 pack of 2,500 is 250). Set it when part of the price is not the class, for example 300 for a 450 class that includes the spa. Unlimited passes count 0 unless you set it.'},
     {key:'per_week_limit',label:'Visits allowed per week',type:'number',hint:'Leave empty for no weekly limit.'},
     {key:'duration_days',label:'Valid for (days)',type:'number',hint:'30 is a month, 274 is 9 months, 365 is a year. Leave empty if it never expires.'},
     {key:'start_within_days',label:'Must start within (days of buying)',type:'number',hint:'Leave empty for no deadline.'},
@@ -1767,7 +1769,8 @@ function onHol(sid,day){ return (S.holidays||[]).some(function(x){ return x.staf
 function classCoaches(c,day){ return (c.coach_ids||[]).filter(function(id){ var st=byId('staff',id); return st&&st.active!==false&&(!day||!onHol(id,day)); }); }
 function ctime(c){ return c&&c.time?c.time+(c.end?' - '+c.end:''):''; }
 function editClass(c){ c=c||{};
-  openForm({title:c.id?'Edit class':'New class',values:Object.assign({},c,{checkin:c.no_checkin?'no':'yes'}),fields:[
+  var cp=featOn('class_pay');
+  openForm({title:c.id?'Edit class':'New class',values:Object.assign({},c,{checkin:c.no_checkin?'no':'yes',pay_min_thb:c.pay_min_thb==null?300:c.pay_min_thb,pay_pct:c.pay_pct==null?50:c.pay_pct}),fields:[
     {key:'day',label:'Day',type:'select',def:'0',options:DAYS.map(function(d,i){return [String(i),d];})},
     {key:'time',label:'Start time',type:'time'},
     {key:'end',label:'End time',type:'time',hint:'Optional.'},
@@ -1776,8 +1779,11 @@ function editClass(c){ c=c||{};
     {key:'checkin',label:'Check in',type:'select',def:'yes',options:[['yes','Check in needed'],['no','No check in needed']],hint:'No check in needed: the class shows on the timetable, but nobody checks in for it and it never uses a visit from a package.'},
     {key:'blocks_privates',hide:featOn('classes_block_privates'),label:'Blocks privates (the hall is in use, so no private can be booked at this time)',type:'checkbox',hint:'For example yoga. Without an end time it blocks one hour. When the class is off, privates can be booked.'},
     {key:'grading',hide:!featOn('grading'),label:'Counts for grading (each check in adds its hours towards the next grading level)',type:'checkbox'},
-    {key:'coach_ids',label:'Coaches',type:'checks',options:coaches().map(function(x){ return [x.id,x.name]; }),hint:'The coaches ticked here clock in and out for this class. Coaches not ticked do not have to. A coach on approved holiday is left out for those days.'}],
-    onSave:function(v){ v.coach_ids=v.coach_ids||[]; if(v.end&&v.time&&v.end<=v.time) return 'The end time must be after the start time.'; if(v.end&&!v.time) return 'Add the start time too.'; var nc=v.checkin==='no'; delete v.checkin; return save('classes',c.id,Object.assign({},c,v,{end:v.end||null,no_checkin:nc,blocks_privates:!!v.blocks_privates,grading:!!v.grading})); },
+    {key:'coach_ids',label:'Coaches',type:'checks',options:coaches().map(function(x){ return [x.id,x.name]; }),hint:'The coaches ticked here clock in and out for this class. Coaches not ticked do not have to. A coach on approved holiday is left out for those days.'},
+    {key:'pay_share',hide:!cp,label:'Commission class: the coach who checks in for it is paid from what the class takes',type:'checkbox',onChange:function(v,set,get,o,show){ show('pay_min_thb',!!v); show('pay_pct',!!v); },hint:'Any coach can check in for it in Clock. Paid with the privates in Commission.'},
+    {key:'pay_min_thb',hide:!(cp&&c.pay_share),label:'Coach minimum per class (THB)',type:'number',hint:'Paid when at least one person comes, for example 300.'},
+    {key:'pay_pct',hide:!(cp&&c.pay_share),label:'Coach share of what the class takes (%)',type:'number',hint:'The coach gets this share or the minimum, whichever is more. 3 people at 300 is 900, so 50% is 450. A visit from a 10 pack of 2,500 counts 250.'}],
+    onSave:function(v){ v.coach_ids=v.coach_ids||[]; if(cp){ v.pay_share=!!v.pay_share; if(v.pay_share){ var mn=Number(v.pay_min_thb), pc=Number(v.pay_pct); if(!(mn>=0)) return 'Type the minimum per class, or 0.'; if(!(pc>=0&&pc<=100)) return 'The share is 0 to 100.'; v.pay_min_thb=Math.round(mn); v.pay_pct=Math.round(pc); } } else { delete v.pay_share; delete v.pay_min_thb; delete v.pay_pct; } if(v.end&&v.time&&v.end<=v.time) return 'The end time must be after the start time.'; if(v.end&&!v.time) return 'Add the start time too.'; var nc=v.checkin==='no'; delete v.checkin; return save('classes',c.id,Object.assign({},c,v,{end:v.end||null,no_checkin:nc,blocks_privates:!!v.blocks_privates,grading:!!v.grading})); },
     onDelete:c.id?function(){ return db.doc('classes/'+c.id).delete(); }:null});
 }
 function packOpts(customerId,priv){
@@ -11182,7 +11188,7 @@ function vTimetable(){
     var rows=sortBy(S.classes.filter(function(c){return Number(c.day)===i;}),'time'); if(!rows.length) return;
     out.push(section(d,null,table([
       {label:'Time',cell:function(c){return ctime(c)||'To set';}},
-      {label:'Class',cell:function(c){return [linkBtn(c.title,function(){ editClass(c); }),exChip(c),c.no_checkin?chip('No check in needed'):null,c.blocks_privates?chip('Blocks privates'):null,c.grading&&featOn('grading')?chip('Grading class','ok'):null];}},
+      {label:'Class',cell:function(c){return [linkBtn(c.title,function(){ editClass(c); }),exChip(c),c.no_checkin?chip('No check in needed'):null,c.blocks_privates?chip('Blocks privates'):null,c.grading&&featOn('grading')?chip('Grading class','ok'):null,c.pay_share&&featOn('class_pay')?chip('Commission class','ok'):null];}},
       {label:'Discipline',cell:function(c){return chip(c.discipline||'');}},
       {label:'Coaches',cell:function(c){ var ids=classCoaches(c,null); return ids.length?ids.map(function(id){ return nameOf('staff',id); }).join(', '):h('span',{class:'sub'},'Nobody has to clock in'); }},
       {label:'',cell:function(c){ var on=c.off_from&&(c.off_to||c.off_from)>=ymd(new Date()); return on?h('div',{class:'row'},chip(offText(c),'warn'),btn('Turn back on',function(){ resumeClass(c); },'small')):btn('Pause',function(){ pauseClass(c); },'small'); }}],rows,'')));
@@ -11234,18 +11240,19 @@ function vStaff(){
       hol,'No holidays coming up. A coach on approved holiday cannot be booked for privates on those days.'))];
 }
 /* commission: finished privates wait in "Not paid yet" until a manager marks them paid. Each payment is saved as a batch with a copy of every private in it. */
-var PAYOUTS=null;
-function loadPayouts(){ return sb.from('commission_payouts').select('*').order('paid_on',{ascending:false}).order('created_at',{ascending:false}).limit(300).then(function(r){ PAYOUTS=r.error?[]:(r.data||[]); schedule(); }); }
+var PAYOUTS=null, CPAY=null;
+function loadClassPay(){ if(!featOn('class_pay')){ CPAY=[]; return Promise.resolve(); } return sb.rpc('class_pay_open').then(function(r){ CPAY=r.error?[]:(r.data||[]); schedule(); }); }
+function loadPayouts(){ loadClassPay(); return sb.from('commission_payouts').select('*').order('paid_on',{ascending:false}).order('created_at',{ascending:false}).limit(300).then(function(r){ PAYOUTS=r.error?[]:(r.data||[]); schedule(); }); }
 function payCommission(coachId,rows){
   var day=ymd(new Date()), list=coachId?rows.filter(function(r){ return r.id===coachId; }):rows;
-  var n=list.reduce(function(t,r){ return t+r.n; },0), share=list.reduce(function(t,r){ return t+r.share; },0);
+  var n=list.reduce(function(t,r){ return t+r.n; },0), cn=list.reduce(function(t,r){ return t+(r.cn||0); },0), share=list.reduce(function(t,r){ return t+r.share; },0);
   openForm({title:coachId?'Paid: '+nameOf('staff',coachId):'Mark all coaches paid',
-    note:(coachId?'':list.map(function(r){ return nameOf('staff',r.id)+' '+thb(r.share); }).join(', ')+'. ')+n+' private'+(n===1?'':'s')+', '+thb(share)+' to '+(coachId?'the coach':'the coaches')+'. This saves the payment and starts a new commission list.',
+    note:(coachId?'':list.map(function(r){ return nameOf('staff',r.id)+' '+thb(r.share); }).join(', ')+'. ')+n+' private'+(n===1?'':'s')+(cn?' and '+cn+' class'+(cn===1?'':'es'):'')+', '+thb(share)+' to '+(coachId?'the coach':'the coaches')+'. This saves the payment and starts a new commission list.',
     values:{paid_on:day,upto:day},saveLabel:'Paid',doneMsg:'Saved as paid. A new commission list has started.',fields:[
       {key:'paid_on',label:'Paid on',type:'date',required:true},
       {key:'upto',label:'Includes privates up to',type:'date',required:true,hint:'Finished privates on or before this day go in this payment. Later ones stay for next time.'},
       {key:'note',label:'Note',hint:'Optional. For example: cash, or bank transfer.'}],
-    onSave:function(v){ return sb.rpc('commission_pay',{p_coach:coachId||null,p_upto:v.upto,p_paid_on:v.paid_on,p_note:v.note||null}).then(must).then(function(){ return Promise.all([loadPayouts(),reload('privates')]); }); }});
+    onSave:function(v){ return sb.rpc('commission_pay',{p_coach:coachId||null,p_upto:v.upto,p_paid_on:v.paid_on,p_note:v.note||null}).then(must).then(function(){ return Promise.all([loadPayouts(),loadClassPay(),reload('privates')]); }); }});
 }
 function payoutView(po){
   var lines=po.lines||[], close=function(){ $dlg.close(); };
@@ -11261,28 +11268,38 @@ function payoutView(po){
 }
 function confirmUndo(po){
   openForm({title:'Undo this payment?',note:'The '+po.n+' privates go back into Not paid yet for '+nameOf('staff',po.coach_id)+'. The record stays in the history, marked undone.',fields:[],saveLabel:'Undo payment',doneMsg:'Payment undone.',
-    onSave:function(){ return sb.rpc('commission_undo',{p_id:po.id}).then(must).then(function(){ return Promise.all([loadPayouts(),reload('privates')]); }); }});
+    onSave:function(){ return sb.rpc('commission_undo',{p_id:po.id}).then(must).then(function(){ return Promise.all([loadPayouts(),loadClassPay(),reload('privates')]); }); }});
 }
 function vCommission(){
   if(PAYOUTS===null&&!ui.poAsked){ ui.poAsked=true; loadPayouts().catch(function(){}); }
   var day=ymd(new Date()), m=ui.month;
   var open=S.privates.filter(function(p){ return p.status==='done'&&!p.refunded_at&&!p.payout_id&&p.coach_id; });
   var late=S.privates.filter(function(p){ return p.status==='confirmed'&&p.date&&p.date<day; }).length;
-  var by={}; open.forEach(function(p){ var r=by[p.coach_id]||(by[p.coach_id]={id:p.coach_id,n:0,got:0,share:0,from:p.date}); r.n++; r.got+=netPrice(p)+(Number(p.extra_thb)||0); r.share+=pShare(p); if(p.date<r.from) r.from=p.date; });
+  var by={}; open.forEach(function(p){ var r=by[p.coach_id]||(by[p.coach_id]={id:p.coach_id,n:0,cn:0,got:0,share:0,from:p.date}); r.n++; r.got+=netPrice(p)+(Number(p.extra_thb)||0); r.share+=pShare(p); if(p.date<r.from) r.from=p.date; });
+  var cls=CPAY||[], noCoach=cls.filter(function(x){ return !x.coach_id; });
+  cls.forEach(function(x){ if(!x.coach_id) return; var r=by[x.coach_id]||(by[x.coach_id]={id:x.coach_id,n:0,cn:0,got:0,share:0,from:x.day}); r.cn++; r.got+=Number(x.received)||0; r.share+=Number(x.share)||0; if(x.day<r.from) r.from=x.day; });
   var rows=Object.keys(by).map(function(k){return by[k];}).sort(function(a,b){return b.share-a.share;});
-  var T=rows.reduce(function(t,r){ t.n+=r.n; t.got+=r.got; t.share+=r.share; return t; },{n:0,got:0,share:0});
-  var mgr=me&&me.role==='manager', paid=(PAYOUTS||[]);
-  return [pageHead('Commission','Finished privates by coach. Mark them paid when you pay the coach, and a new list starts.'),
+  var T=rows.reduce(function(t,r){ t.n+=r.n; t.cn+=r.cn; t.got+=r.got; t.share+=r.share; return t; },{n:0,cn:0,got:0,share:0});
+  var mgr=me&&me.role==='manager', paid=(PAYOUTS||[]), cpOn=featOn('class_pay');
+  return [pageHead('Commission',cpOn?'Finished privates and commission classes by coach. Mark them paid when you pay the coach, and a new list starts.':'Finished privates by coach. Mark them paid when you pay the coach, and a new list starts.'),
     late?h('div',{class:'row'},chip(late+' past private'+(late===1?'':'s')+' still confirmed, not marked done. Mark them done so they count.','warn')):null,
     section('Not paid yet',mgr&&rows.length>1?btn('Mark all paid',function(){ payCommission(null,rows); },'primary small'):null,table([
       {label:'Coach',cell:function(r){return nameOf('staff',r.id);}},
       {label:'Since',cell:function(r){return fmtDate(r.from);}},
-      {label:'Privates',num:true,cell:function(r){return r.n;}},
+      {label:'Privates',num:true,cell:function(r){return r.n;}}].concat(cpOn?[{label:'Classes',num:true,cell:function(r){return r.cn;}}]:[]).concat([
       {label:'You received',num:true,cell:function(r){return thb(r.got);}},
       {label:'Coach is paid',num:true,cell:function(r){return h('b',null,thb(r.share));}},
       {label:'Gym keeps',num:true,cell:function(r){return thb(r.got-r.share);}},
-      {label:'',cell:function(r){ return mgr?btn('Paid',function(){ payCommission(r.id,rows); },'primary small'):null; }}],
-      rows,'Nothing waiting. Finished privates show here until you mark them paid.',['Total','',T.n,thb(T.got),thb(T.share),thb(T.got-T.share),''])),
+      {label:'',cell:function(r){ return mgr?btn('Paid',function(){ payCommission(r.id,rows); },'primary small'):null; }}]),
+      rows,'Nothing waiting. Finished privates'+(cpOn?' and commission classes':'')+' show here until you mark them paid.',['Total','',T.n].concat(cpOn?[T.cn]:[]).concat([thb(T.got),thb(T.share),thb(T.got-T.share),'']))),
+    cpOn&&noCoach.length?h('div',{class:'row'},chip(noCoach.length+' commission class'+(noCoach.length===1?'':'es')+' with people but no coach checked in. Add the coach\u2019s times in Clock, Hours, so it is paid.','warn')):null,
+    cpOn&&cls.length?section('Commission classes not paid yet',null,table([
+      {label:'Date',cell:function(x){ return fmtDate(x.day)+' '+(x.at||''); }},
+      {label:'Class',cell:function(x){ return h('span',null,x.title,h('div',{class:'sub'},(x.lines||[]).map(function(l){ return l.who+' ('+(l.value?thb(l.value):l.pack==='No pack'?'no pack':'unlimited, 0')+')'; }).join(', '))); }},
+      {label:'Coach',cell:function(x){ return x.coach_id?nameOf('staff',x.coach_id)+(x.coaches>1?' (shared by '+x.coaches+')':''):chip('No coach checked in','warn'); }},
+      {label:'People',num:true,cell:function(x){ return x.people; }},
+      {label:'Class took',num:true,cell:function(x){ return thb(x.received)||'0 THB'; }},
+      {label:'Coach is paid',num:true,cell:function(x){ return x.coach_id?h('b',null,thb(x.share)):''; }}],cls,'')):null,
     privTop(),
     open.length?section('Each private not paid yet',null,table([
       {label:'Date',cell:function(p){return fmtDate(p.date);}},
@@ -12172,11 +12189,11 @@ function tillSide(on){
 var SB_URL='https://yojllgjjekitbktzblcc.supabase.co', SB_KEY='sb_publishable_RSMrHUIN5CFQgUX0o_gIpw_MyogMxJX';
 var sb=null, me=null, currentUser=null, lastLoad=0;
 var MAP={
-  packages:{t:'packages',r:{class_limit:'visit_limit'},w:['name','price_thb','price_local_thb','price_thai_thb','addon_fz_thb','addon_fz_local_thb','audience','covers','times','class_limit','per_week_limit','duration_days','start_within_days','clock','active','notes','tiers','tiers_local','qty_default','qty_unit','service_ids','badge','was_thb','group_prices']},
+  packages:{t:'packages',r:{class_limit:'visit_limit'},w:['name','price_thb','price_local_thb','price_thai_thb','addon_fz_thb','addon_fz_local_thb','audience','covers','times','class_limit','per_week_limit','duration_days','start_within_days','clock','active','notes','tiers','tiers_local','qty_default','qty_unit','service_ids','badge','was_thb','group_prices','class_value_thb']},
   staff:{t:'staff',r:{},w:['name','email','role','commission_pct','phone','active','investor_zones','work_days','work_start','work_end','access','bio','photo_url','also_coach','private_rate_thb','privates_any','video_url','web_show','web_name','web_title','web_about','web_sort','branches']},
   customers:{t:'customers',r:{},w:['name','email','phone','tier','price_group','notes','tags','marketing_ok','lead_source','country','is_fighter','fighter_name','fighter_free','fight_weight','home_branch']},
   purchases:{t:'purchases',r:{class_limit:'visit_limit',classes_left:'visits_left'},w:['customer_id','package_id','package_name','price_thb','price_group','paid','method','source_id','purchased_on','covers','times','class_limit','classes_left','per_week_limit','duration_days','start_by','starts_on','expires_on','cancelled','paid_thb','stay_id','used_before','for_stay','fee_thb','tax_thb','people','coaches']},
-  classes:{t:'classes',r:{time:'start_time',end:'end_time'},clear:['end'],w:['day','time','end','title','discipline','coach_ids','off_from','off_to','off_note','no_checkin','blocks_privates','grading']},
+  classes:{t:'classes',r:{time:'start_time',end:'end_time'},clear:['end'],w:['day','time','end','title','discipline','coach_ids','off_from','off_to','off_note','no_checkin','blocks_privates','grading','pay_share','pay_min_thb','pay_pct']},
   sources:{t:'booking_sources',r:{},w:['name','price_thb','price_local_thb']},
   privates:{t:'privates',r:{time:'start_time'},w:['customer_id','guest_name','coach_id','date','time','minutes','source_id','purchase_id','price_thb','coach_pct','coach_share_thb','status','paid','method','notes','reschedule','last_move','arrived_at','arrived_by','fee_thb','tax_thb','also_customers','adds'],clear:['reschedule']},
   holidays:{t:'holidays',r:{from:'from_date',to:'to_date'},w:['staff_id','from','to','status','note']},
