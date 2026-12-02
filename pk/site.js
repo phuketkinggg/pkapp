@@ -1,4 +1,6 @@
 /* Phuket King website: shared header behaviour and live data from the app (packages, prices, timetable). */
+/* never over plain http */
+if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.hostname)) location.replace('https:'+location.href.slice(5));
 (function(){
 'use strict';
 var FN='https://jijnshwduhgegacfvpkh.supabase.co/functions/v1/site';
