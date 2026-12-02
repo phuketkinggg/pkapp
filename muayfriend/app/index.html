@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=285"></script>
+<script src="changelog.js?v=286"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1201,7 +1201,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=216; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=217; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3858,7 +3858,7 @@ function vRentals(){
   if(RENT.view==='out') return head.concat([section('Out now',null,cards(out.map(cardOf),'Nothing is out.')),section('Going out today or tomorrow',null,cards(due.map(cardOf),'Nothing booked to go out.')),
     section('Coming up',null,cards(list.filter(function(r){ return r.status==='booked'&&r.starts_on>addDays(today,1); }).map(cardOf),'No bookings coming up.'))]);
   if(RENT.view==='fleet') return head.concat([section('Fleet',btn('Add a vehicle',function(){ rentItemEdit(); },'small'),table([
-    {label:'Vehicle',cell:function(it){ return linkBtn(it.name+(it.plate?' '+it.plate:''),function(){ rentItemEdit(it); }); }},
+    {label:'Vehicle',cell:function(it){ return h('span',{class:'row'},it.photo_url?h('img',{src:it.photo_url,alt:'',loading:'lazy',style:'width:64px;height:48px;object-fit:cover;border-radius:8px'}):null,linkBtn(it.name+(it.plate?' '+it.plate:''),function(){ rentItemEdit(it); })); }},
     {label:'Day, week, month',cell:function(it){ return [thb(it.price_day),it.price_week?thb(it.price_week):null,it.price_month?thb(it.price_month):null].filter(Boolean).join(', '); }},
     {label:'Deposit',num:true,cell:function(it){ return thb(it.deposit_thb); }},
     {label:'Km',num:true,cell:function(it){ return it.km!=null?String(it.km):''; }},
@@ -3884,17 +3884,21 @@ function vRentals(){
 function rentItemEdit(it){ it=it||{kind:'Motorbike',active:true};
   openForm({title:it.id?'Edit vehicle':'Add a vehicle',values:Object.assign({},it),
     fields:[{key:'name',label:'Name',required:true,hint:'For example Honda Click 125 (white).'},{key:'kind',label:'Kind',type:'select',options:[['Motorbike','Motorbike'],['Car','Car'],['Bicycle','Bicycle'],['Other','Something else']]},
-      {key:'plate',label:'Plate or number'},{key:'price_day',label:'Price a day (THB)',type:'number',required:true},{key:'price_week',label:'Price a week (THB, optional)',type:'number'},{key:'price_month',label:'Price a month (THB, optional)',type:'number',hint:'The app charges the cheapest mix of months, weeks and days.'},
+      {key:'plate',label:'Plate or number'},{key:'photo_url',label:'Photo (shown on your website)',hint:'Tap Add a photo below, or paste a link.'},{key:'photo_btn',label:'',type:'info'},{key:'price_day',label:'Price a day (THB)',type:'number',required:true},{key:'price_week',label:'Price a week (THB, optional)',type:'number'},{key:'price_month',label:'Price a month (THB, optional)',type:'number',hint:'The app charges the cheapest mix of months, weeks and days.'},
       {key:'deposit_thb',label:'Deposit (THB)',type:'number'},{key:'gps_url',label:'GPS tracker link (optional)',hint:'The link from your tracker app or website that shows where it is. A Where is it button opens it while it is out.'},{key:'gps_id',label:'Tracker number or IMEI (optional)'},
       {key:'km',label:'Km now',type:'number'},{key:'service_every_km',label:'Service every (km)',type:'number',hint:'For example 3000 for a scooter oil change.'},{key:'service_every_days',label:'Or service every (days)',type:'number'},
       {key:'last_service_on',label:'Last service',type:'date'},{key:'last_service_km',label:'Km at the last service',type:'number'},{key:'insurance_until',label:'Insurance until',type:'date'},{key:'tax_until',label:'Tax until',type:'date'},
       {key:'notes',label:'Notes',type:'textarea',rows:2},{key:'sort',label:'Order in lists',type:'number'},{key:'active',label:'In use',type:'checkbox',def:true}],
     onSave:function(v){ var num=function(x){ return x===''||x==null?null:Math.round(Number(x)); }, gps=String(v.gps_url||'').trim();
       if(gps&&!/^https?:\/\//.test(gps)) return 'The GPS link must start with https://';
-      var row={name:v.name,kind:v.kind,plate:v.plate||null,price_day:num(v.price_day)||0,price_week:num(v.price_week),price_month:num(v.price_month),deposit_thb:num(v.deposit_thb)||0,gps_url:gps||null,gps_id:v.gps_id||null,
+      var row={name:v.name,kind:v.kind,plate:v.plate||null,price_day:num(v.price_day)||0,price_week:num(v.price_week),price_month:num(v.price_month),deposit_thb:num(v.deposit_thb)||0,photo_url:String(v.photo_url||'').trim()||null,gps_url:gps||null,gps_id:v.gps_id||null,
         km:num(v.km),service_every_km:num(v.service_every_km),service_every_days:num(v.service_every_days),last_service_on:v.last_service_on||null,last_service_km:num(v.last_service_km),insurance_until:v.insurance_until||null,tax_until:v.tax_until||null,notes:v.notes||null,sort:num(v.sort)||0,active:!!v.active};
       return (it.id?sb.from('rental_items').update(row).eq('id',it.id):sb.from('rental_items').insert(row)).select('id').then(must).then(rentLoad); },
-    onDelete:it.id?function(){ return sb.from('rental_items').update({active:false}).eq('id',it.id).then(must).then(rentLoad); }:null}); }
+    onDelete:it.id?function(){ return sb.from('rental_items').update({active:false}).eq('id',it.id).then(must).then(rentLoad); }:null});   var pb=document.getElementById('f-photo_btn'); if(pb) pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
+    shrinkPhoto(f,1600).then(function(blob){ var path='rentals/'+Date.now()+'.jpg'; return sb.storage.from('promos').upload(path,blob,{contentType:'image/jpeg',upsert:false}).then(function(r){ if(r.error) throw r.error; return sb.storage.from('promos').getPublicUrl(path).data.publicUrl; }); })
+      .then(function(url){ var x=document.getElementById('f-photo_url'); if(x) x.value=url; toast('Photo added. Tap Save.'); },function(e){ toast(errText(e)); }); }}); document.body.appendChild(inp); inp.click(); },'small'));
+}
+
 function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var items=(RENT.items||[]).filter(function(x){ return x.active!==false||x.id===r.item_id; }), cs=S.customers.slice().sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
   var it0=rentItem(r.item_id||(items[0]||{}).id), start=r.starts_on||ymd(new Date());
   openForm({title:r.id?'Rental':'Rent out',note:r.id&&r.status!=='booked'?(r.status==='out'?'Out since '+fmtDate(String(r.out_at||'').slice(0,10))+'.':'Back.')+(r.signed_at?' Contract signed '+fmtDate(String(r.signed_at).slice(0,10))+'.':''):null,
