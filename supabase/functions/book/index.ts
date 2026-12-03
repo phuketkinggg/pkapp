@@ -84,9 +84,9 @@ const isDay = (d: unknown) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.tes
 type Season = { id: string; name: string; ranges?: { from: string; to: string }[] };
 type Group = { id: string; name: string; rooms: string[]; prices: Record<string, number>; note?: string; month?: number; months?: Record<string, number> };
 type Opt = { id: string; name: string; price: number; limit?: number };
-type Extra = { id: string; name: string; kind: "pick" | "day" | "qty"; second?: boolean; price?: number; covers?: string[]; per_day?: number; tiers?: { max: number; price: number }[]; addon?: { name: string; price: number }; options?: Opt[]; any?: boolean; any_max?: number; max?: number; unit?: string; note?: string };
+type Extra = { id: string; name: string; kind: "pick" | "day" | "qty" | "rental"; second?: boolean; price?: number; covers?: string[]; per_day?: number; tiers?: { max: number; price: number }[]; addon?: { name: string; price: number }; options?: Opt[]; any?: boolean; any_max?: number; max?: number; unit?: string; note?: string };
 type Rates = { base: string; month_nights?: number; max_guests?: number; seasons: Season[]; groups: Group[]; extras?: Extra[]; map?: { img?: string; pins?: Record<string, { x: number; y: number }> } };
-type Item = { name: string; price: number; covers: string[]; limit?: number | null; days?: number | null; starts?: string | null; expires?: string | null; course_id?: string };
+type Item = { name: string; price: number; covers: string[]; limit?: number | null; days?: number | null; starts?: string | null; expires?: string | null; course_id?: string; rental?: string };
 // the online course on offer (Courses, Offer it), added to a stay as an extra; checked and priced by the database
 async function courseOffer() { try { const { data } = await admin.rpc("course_offer"); return data && (data as { id?: string }).id ? data : null; } catch { return null; } }
 async function courseItem(body: Record<string, unknown>, items: Item[], from: string, to: string): Promise<Item | null> {
@@ -281,6 +281,7 @@ function extraItems(R: Rates, picks: unknown, from: string, to: string, guests =
     const covers = e.covers || [];
     // second guest only extras need two guests; other pick and day extras can be for more than one guest (price and sessions times guests)
     if (e.second && guests < 2) continue;
+    if (e.kind === "rental") continue; // priced from Rentals in rentalItem
     const ppl = e.kind !== "qty" && !e.second ? Math.max(1, Math.min(guests, Math.round(Number(p.ppl) || 1))) : 1;
     const who = ppl > 1 ? `, for ${ppl} guests` : "", mark = out.length;
     if (e.kind === "pick") {
@@ -305,6 +306,20 @@ function extraItems(R: Rates, picks: unknown, from: string, to: string, guests =
     if (ppl > 1) for (const it of out.slice(mark)) { it.price *= ppl; it.name += who; if (it.limit) it.limit *= ppl; }
   }
   return out.filter((i) => i.price > 0);
+}
+// a vehicle from Rentals picked with the room: only one that is free for the stay, priced by Rentals (check in to the day before check out)
+async function rentalItem(R: Rates, picks: unknown, from: string, to: string): Promise<Item | { error: string } | null> {
+  if (!Array.isArray(picks)) return null;
+  const p = (picks as Record<string, unknown>[]).find((x) => (R.extras || []).some((e) => e.id === x.id && e.kind === "rental" && !(e as { off?: boolean }).off));
+  if (!p || !p.item) return null;
+  const e = (R.extras || []).find((x) => x.id === p.id)!, last = addDays(to, -1);
+  const { data } = await admin.rpc("rental_web_list", { p_from: from, p_to: last });
+  const d = data as { on?: boolean; items?: { id: string; name: string; free: boolean; price: number }[] } | null;
+  const it = d?.on ? (d.items || []).find((x) => x.id === String(p.item)) : null;
+  if (!it) return { error: "That vehicle cannot be booked online. Choose another one, or message us." };
+  if (!it.free) return { error: `Sorry, the ${it.name} was just booked for some of your dates. Choose another one.` };
+  const n = Math.round((Date.parse(last) - Date.parse(from)) / 864e5) + 1;
+  return { name: `${e.name}: ${it.name}, ${n} day${n === 1 ? "" : "s"}`, price: Number(it.price) || 0, covers: [], starts: from, expires: last, rental: it.id };
 }
 async function takenRooms(from: string, to: string) {
   await admin.rpc("web_holds_cleanup");
@@ -381,6 +396,7 @@ async function mailQuote(R: Rates, body: Record<string, unknown>) {
   if ((mine ?? 0) >= 3 || (all ?? 0) >= 30) return json({ error: "We already sent you a price. Check your inbox, or WhatsApp us." });
   if (!RESEND) return json({ error: "Email is not set up. WhatsApp us for a price." });
   const nights = q.nights.length, rp = roomPrice(R, g, q.nights, O), items = extraItems(R, notFree(body.extras, rp.promo), from, to, await guestsOf(R, body)), fr = freeItem(R, rp.promo, from, to);
+  { const ri = await rentalItem(R, body.extras, from, to); if (ri && !("error" in ri) && ri.price > 0) items.push(ri); }
   try { const ci = await courseItem(body, items, from, to); if (ci) items.push(ci); } catch (e) { return json({ error: (e as Error).message }); }
   const total = rp.total + items.reduce((t, i) => t + i.price, 0), plan = depositPlan(R, O, from, nights, rp.total, total - rp.total, rp.monthly);
   const { data: rm } = await admin.from("rooms").select("name").eq("id", roomId).maybeSingle();
@@ -654,6 +670,7 @@ Deno.serve(async (req) => {
       const { data: rm } = await admin.from("rooms").select("name").eq("id", roomId).maybeSingle();
       const items = extraItems(R, notFree(body.extras, rp.promo), from, to, await guestsOf(R, body)), fr = freeItem(R, rp.promo, from, to);
       try { const ci = await courseItem(body, items, from, to); if (ci) items.push(ci); } catch (e) { return json({ error: (e as Error).message }); }
+      const ri = await rentalItem(R, body.extras, from, to); if (ri && "error" in ri) return json({ error: ri.error }); if (ri && ri.price > 0) items.push(ri);
       if (fr) items.push(fr);
       const total = q.total + items.reduce((t, i) => t + i.price, 0);
       // the thank you gift for a bigger booking, written on the stay for the front desk
@@ -676,6 +693,8 @@ Deno.serve(async (req) => {
       if (body.ref && /^[a-z0-9-]{2,30}$/i.test(String(body.ref))) await admin.rpc("affiliate_tag_stay", { p_stay: stayId, p_code: String(body.ref), p_at: isNaN(Date.parse(String(body.ref_at ?? ""))) ? null : new Date(String(body.ref_at)).toISOString() });
       try {
         if (items.length) { const { error: ie } = await admin.rpc("web_add_items", { p_stay: stayId, p_items: items }); if (ie) throw new Error(ie.message); }
+        const rItem = items.find((i) => i.rental);
+        if (rItem) { const { error: re } = await admin.rpc("rental_stay_book", { p_stay: stayId, p_item: rItem.rental, p_from: from, p_to: addDays(to, -1), p_price: rItem.price }); if (re) throw new Error(re.message); }
         if (plan || pplan) { const { error: de } = await admin.from("stays").update({ web_pay_now_thb: pplan ? pplan.first : plan!.now }).eq("id", stayId); if (de) throw new Error(de.message); }
         if (rp.promo) await admin.from("stays").update({ web_promo: rp.promo.id }).eq("id", stayId);
         if (pp) return json({ pp: acc, stay_id: stayId, total: payNow, all: total, deposit: !!plan, what: `${plan ? "Deposit: " : ""}${STAY}, ${rm?.name ?? "room"}, ${from} to ${to}` });

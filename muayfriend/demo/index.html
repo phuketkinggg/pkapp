@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=288"></script>
+<script src="changelog.js?v=290"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1193,7 +1193,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=218; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=219; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -2767,9 +2767,9 @@ function editExtra(e){
   var tiers=e.tiers&&e.tiers.length;
   var vals={cat:e.cat||'misc',name:e.name||'',note:e.note||'',kind:e.kind,price:e.price,opts:exOptsText(e),any:!!e.any,any_max:e.any_max||30,unit:e.unit||'',addon:e.addon?e.addon.price:null,max:e.max||null,off:!!e.off,second:!!e.second};
   var fields=[{key:'cat',label:'Category',type:'select',options:EXCATS},{key:'name',label:'Name',required:true},{key:'note',label:'Short description',hint:'One line guests see under the name.'}];
-  if(isNew) fields.push({key:'kind',label:'How it is priced',type:'select',options:[['qty','A price each (guests choose how many)'],['pick','A choice of options (for example 1 session or 10 sessions)'],['day','A price per day of the stay']],
-    onChange:function(v,set,get,o,show){ show('price',v!=='pick'); show('opts',v==='pick'); show('any',v==='pick'); show('any_max',v==='pick'); show('max',v==='qty'); show('unit',v==='qty'); }});
-  if(!tiers) fields.push({key:'price',label:'Price (THB)',type:'number',hide:e.kind==='pick',hint:'Each, or per day.'});
+  if(isNew) fields.push({key:'kind',label:'How it is priced',type:'select',options:[['qty','A price each (guests choose how many)'],['pick','A choice of options (for example 1 session or 10 sessions)'],['day','A price per day of the stay']].concat(featOn('rentals')?[['rental','A vehicle from Rentals (guests pick one that is free for their stay, priced by Rentals)']]:[]),
+    onChange:function(v,set,get,o,show){ show('price',v!=='pick'&&v!=='rental'); show('opts',v==='pick'); show('any',v==='pick'); show('any_max',v==='pick'); show('max',v==='qty'); show('unit',v==='qty'); }});
+  if(!tiers) fields.push({key:'price',label:'Price (THB)',type:'number',hide:e.kind==='pick'||e.kind==='rental',hint:'Each, or per day.'});
   (e.tiers||[]).forEach(function(t,i){ var lo=i?e.tiers[i-1].max+1:1; vals['t'+i]=t.price; fields.push({key:'t'+i,label:'Price per day for '+(t.max>=999?lo+' days or more':lo+' to '+t.max+' days')+' (THB)',type:'number',required:true}); });
   fields.push({key:'opts',label:'Choices and prices',type:'textarea',hide:e.kind!=='pick',hint:'One choice per line, written as name = price. For example, 1 session = 2000 on one line, and 10 sessions = 15000 on the next.'});
   fields.push({key:'any',label:'Guests can also choose any number',type:'checkbox',hide:e.kind!=='pick',hint:'The price is worked out from your choices above. For example with 1 = 900 and 10 = 7500, 7 costs 5,300. Needs a number at the start of each choice.'});
@@ -2786,6 +2786,7 @@ function editExtra(e){
       var x=isNew?{id:'x'+Date.now().toString(36),kind:v.kind||'qty',covers:[]}:n.extras.filter(function(y){ return y.id===e.id; })[0]; if(!x) return 'Not found.';
       x.cat=v.cat||'misc'; x.name=String(v.name||'').trim(); x.note=String(v.note||'').trim(); x.off=!!v.off; if(featOn('stay_two_guests')) x.second=!!v.second||undefined;
       if(x.kind==='pick'){ var o=exParseOpts(v.opts,x.options); if(o.err) return o.err; x.options=o.opts; x.any=!!v.any; x.any_max=v.any_max?Math.max(2,Math.round(v.any_max)):30; if(x.any&&!x.options.some(function(z){ return z.limit>0; })) return 'To allow any number, start each choice with a number, like 10 sessions = 15000.'; }
+      else if(x.kind==='rental'){ delete x.price; delete x.tiers; }
       else if(!(x.tiers&&x.tiers.length)){ var pr=Math.round(Number(v.price)); if(!(pr>0)) return 'Type the price.'; x.price=pr; }
       (x.tiers||[]).forEach(function(t,i){ t.price=Math.round(v['t'+i]); }); if(x.addon&&v.addon!=null) x.addon.price=Math.round(v.addon);
       if(x.kind==='qty'){ x.unit=String(v.unit||'').trim()||undefined; x.max=v.max?Math.max(1,Math.round(v.max)):10; }
@@ -2794,7 +2795,8 @@ function editExtra(e){
 }
 function extrasSettings(){
   var r=needRates(), mgr=me&&me.role==='manager'; if(!r) return null;
-  function priceText(e){ if(e.options) return e.options.map(function(o){ return o.name+' '+thb(o.price); }).join(', ')+(e.any?', or any number up to '+(e.any_max||30):'');
+  function priceText(e){ if(e.kind==='rental') return 'Priced by Rentals, Fleet, for the days of the stay';
+    if(e.options) return e.options.map(function(o){ return o.name+' '+thb(o.price); }).join(', ')+(e.any?', or any number up to '+(e.any_max||30):'');
     if(e.tiers) return e.tiers.map(function(t,i){ var lo=i?e.tiers[i-1].max+1:1; return (t.max>=999?lo+'+':lo+' to '+t.max)+' days '+thb(t.price); }).join(', ')+' a day';
     return thb(e.price)+(e.kind==='day'?' a day':e.unit?' '+e.unit:' each')+(e.addon?', '+e.addon.name+' +'+thb(e.addon.price):''); }
   var ex=r.extras||[];
@@ -2989,7 +2991,7 @@ function editStay(st){
 /* booking extras (Settings, Booking page extras: meal plans, transport, training, recovery) added to a stay by the team, priced like the booking page.
    Each one is a purchase on the stay, not paid yet: it shows on the bill, and cafe extras start the guest's food plan by themselves. */
 function stayExFields(nights){
-  var ex=((RATES&&RATES.extras)||[]).filter(function(e){ return e&&e.name; }), out=[];
+  var ex=((RATES&&RATES.extras)||[]).filter(function(e){ return e&&e.name&&e.kind!=='rental'; }), out=[];
   ex.forEach(function(e,i){ var k='sx_'+e.id, cat=exCatName(e.cat||'misc')+': ', hid=e.off?' (hidden on the booking page)':'';
     if(e.kind==='pick') out.push({key:k,label:cat+e.name+hid,type:'select',options:[['','None']].concat((e.options||[]).map(function(o){ return [o.id,o.name+', '+thb(o.price)]; })),def:'',hide:true,ex:1});
     else if(e.kind==='day') out.push({key:k,label:cat+e.name+', days'+hid,type:'number',def:0,hide:true,ex:1,hint:'For the whole stay, type the number of nights (6 nights: 6). '+(e.tiers&&e.tiers.length?e.tiers.map(function(t,j){ var lo=j?e.tiers[j-1].max+1:1; return (t.max>=999?lo+'+':lo+' to '+t.max)+' days '+thb(t.price); }).join(', ')+' a day':thb(e.price)+' a day')+(e.addon?'. With '+e.addon.name+' +'+thb(e.addon.price)+' a day: tick below.':'')+' 0 for none.'});
@@ -6681,14 +6683,15 @@ function planInfo(id){ var box=h('span',null,'Loading.');
       (Number(p.rest)>0?' '+thb(Number(p.rest))+' to pay on arrival.':'')+(st?' '+st:''); });
   return box; }
 /* the room booking offer on the website: book direct discount, and a gift for long stays */
-var SOFF=null;
+var SOFF=null, SPASS=null;
 function stayOfferSection(){
+  if(SPASS===null){ SPASS=false; sb.from('app_settings').select('value').eq('key','stay_pass_covers').maybeSingle().then(function(res){ try{ SPASS=res.data?JSON.parse(res.data.value):['Muay Thai']; }catch(e){ SPASS=['Muay Thai']; } schedule(); }); }
   if(SOFF===null){ SOFF=false; sb.from('app_settings').select('value').eq('key','stay_offer').maybeSingle().then(function(res){ var v=must(res); try{ SOFF=v?JSON.parse(v.value):{}; }catch(e){ SOFF={}; } schedule(); }); }
   var o=SOFF||{};
   var line=(!SOFF?'Loading.':o.on?((o.pct>0?o.pct+'% off every room booked on the website':'No discount')+(o.gift&&o.gift_nights?'. Stays of '+o.gift_nights+' nights or more get '+o.gift+'.':'.')):'Off. Rooms are full price on the website.')+(SOFF&&o.vgift_on&&o.vgift&&o.vgift_over?' Thank you gift for bookings of '+thb(o.vgift_over)+' or more: '+o.vgift+'.':'')+(SOFF&&o.includes?' Every room shows: '+o.includes+'.':'')+(SOFF&&o.month_banner?' Banner: '+o.month_banner+'.':'')+(SOFF?(o.dep_on?' Deposit on: stays of '+(o.dep_nights||14)+' nights or more can pay '+(o.dep_pct||30)+'% now ('+(o.dep_high_pct||50)+'% in busier seasons), the rest '+(o.dep_balance_days==null?14:o.dep_balance_days)+' days before arrival.':' Deposit off: every stay is paid in full.')+(o.quote_on===false?' Email me this price is off.':'')+(o.followup_on===false?' Unpaid bookings are not followed up.':' Unpaid bookings get a friendly follow up email.'):'');
   return section('Website offer and banners',me&&me.role==='manager'&&SOFF?btn('Change',function(){
     openForm({title:'Room booking offer',note:'Shown at the top of the booking page and on every room. The discount comes off the room price (not extras). The gift is written on the stay for the front desk.',
-      values:{on:o.on!==false,pct:o.pct==null?10:o.pct,gift_nights:o.gift_nights==null?7:o.gift_nights,gift:o.gift||'a free Muay Fight Gym training top',includes:o.includes||'',month_banner:o.month_banner==null?'Book monthly, save big':o.month_banner,all_include:o.all_include==null?'All prices include unlimited group classes':o.all_include,
+      values:{on:o.on!==false,pct:o.pct==null?10:o.pct,gift_nights:o.gift_nights==null?7:o.gift_nights,gift:o.gift||'a free Muay Fight Gym training top',includes:o.includes||'',month_banner:o.month_banner==null?'Book monthly, save big':o.month_banner,all_include:o.all_include==null?'All prices include unlimited group classes':o.all_include,pass_covers:SPASS||['Muay Thai'],
         dep_on:!!o.dep_on,dep_nights:o.dep_nights==null?14:o.dep_nights,dep_pct:o.dep_pct==null?30:o.dep_pct,dep_high_pct:o.dep_high_pct==null?50:o.dep_high_pct,dep_min_nights:o.dep_min_nights==null?7:o.dep_min_nights,dep_balance_days:o.dep_balance_days==null?14:o.dep_balance_days,dep_month_first:o.dep_month_first!==false,dep_terms:o.dep_terms||'',plan_on:!!o.plan_on,plan_nights:o.plan_nights==null?30:o.plan_nights,plan_ahead:o.plan_ahead==null?60:o.plan_ahead,plan_first_pct:o.plan_first_pct==null?15:o.plan_first_pct,plan_min_pct:o.plan_min_pct==null?50:o.plan_min_pct,plan_last_days:o.plan_last_days==null?14:o.plan_last_days,plan_grace:o.plan_grace==null?7:o.plan_grace,plan_terms:o.plan_terms||'',quote_on:o.quote_on!==false,followup_on:o.followup_on!==false,book_url:o.book_url||'',nudge_on:o.nudge_on!==false,vgift_on:!!o.vgift_on,vgift_over:o.vgift_over==null?20000:o.vgift_over,vgift:o.vgift||'a Muay Fight Gym training top'},fields:[
       {key:'on',label:'Offer is on',type:'checkbox'},
       {key:'pct',label:'Book direct discount, % off the room',type:'number',hint:'0 for no discount.'},
@@ -6697,6 +6700,7 @@ function stayOfferSection(){
       {key:'includes',label:'Every room includes',hint:'Shown with a tick on every room on the booking page, even when the offer is off. For example: Unlimited group Muay Thai classes for 1 person. Leave empty to show nothing.'},
       {key:'month_banner',label:'Monthly banner',hint:'Big words at the top of the booking page when a room price group has a monthly price, with the lowest monthly price. Leave empty to hide it.'},
       {key:'all_include',label:'Banner line, every price includes',hint:'Shown with a tick under the banner at the top of the booking page. Leave empty to hide it.'},
+      {key:'pass_covers',label:'Training that comes with the room covers',type:'checks',options:['Muay Thai','Fitness zone','Open gym','Spa','Yoga'].map(function(c){ return [c,c]; }),hint:'What one guest can check in to for free during their stay. Guests staying now or booked get it straight away.'},
       {key:'dep_on',label:'Long stays can pay a deposit',type:'checkbox',hint:'Guests choose: pay the whole stay, or a deposit now and the rest later. Short stays always pay in full.'},
       {key:'dep_nights',label:'Deposit from (nights)',type:'number',hint:'Stays shorter than this pay in full.'},
       {key:'dep_pct',label:'Deposit, % of the room',type:'number',hint:'Extras are always paid in full with the deposit.'},
@@ -6724,7 +6728,8 @@ function stayOfferSection(){
         var dn=function(k,lo,hi){ var x=Math.round(Number(v[k])); return isFinite(x)?Math.max(lo,Math.min(hi,x)):null; };
         var val={on:!!v.on,pct:pct,gift_nights:gn,gift:String(v.gift||'').trim(),includes:String(v.includes||'').trim(),month_banner:String(v.month_banner||'').trim(),all_include:String(v.all_include||'').trim(),
           promos:o.promos||[],dep_on:!!v.dep_on,dep_nights:dn('dep_nights',1,90),dep_pct:dn('dep_pct',5,95),dep_high_pct:dn('dep_high_pct',5,95),dep_min_nights:dn('dep_min_nights',0,60),dep_balance_days:dn('dep_balance_days',0,90),dep_month_first:!!v.dep_month_first,dep_terms:String(v.dep_terms||'').trim().slice(0,300),plan_on:!!v.plan_on,plan_nights:dn('plan_nights',7,365),plan_ahead:dn('plan_ahead',30,365),plan_first_pct:dn('plan_first_pct',5,80),plan_min_pct:dn('plan_min_pct',20,100),plan_last_days:dn('plan_last_days',3,60),plan_grace:dn('plan_grace',2,30),plan_terms:String(v.plan_terms||'').trim().slice(0,400),quote_on:!!v.quote_on,followup_on:!!v.followup_on,nudge_on:!!v.nudge_on,vgift_on:!!v.vgift_on,vgift_over:dn('vgift_over',0,10000000),vgift:String(v.vgift||'').trim().slice(0,80),book_url:/^https:\/\/\S+$/.test(v.book_url||'')?v.book_url:''}, txt=JSON.stringify(val);
-        return sb.from('app_settings').update({value:txt,updated_at:new Date().toISOString()}).eq('key','stay_offer').select('key').then(must).then(function(rows){ if(!rows||!rows.length) return sb.from('app_settings').insert({key:'stay_offer',value:txt}).then(must); }).then(function(){ SOFF=val; schedule(); }); }}); },'small'):null,
+        var pc=(v.pass_covers&&v.pass_covers.length?v.pass_covers:['Muay Thai']), pcSave=JSON.stringify(pc)===JSON.stringify(SPASS||['Muay Thai'])?Promise.resolve():sb.from('app_settings').upsert({key:'stay_pass_covers',value:JSON.stringify(pc),updated_at:new Date().toISOString()}).then(must).then(function(){ SPASS=pc; });
+        return pcSave.then(function(){ return sb.from('app_settings').update({value:txt,updated_at:new Date().toISOString()}).eq('key','stay_offer').select('key'); }).then(must).then(function(rows){ if(!rows||!rows.length) return sb.from('app_settings').insert({key:'stay_offer',value:txt}).then(must); }).then(function(){ SOFF=val; schedule(); }); }}); },'small'):null,
     h('div',{class:'panel pad'},h('p',{style:'margin:0'},line)));
 }
 /* dated offers: nights between two dates get their own % off on the booking page, for example 1 to 15 November 20% off */
