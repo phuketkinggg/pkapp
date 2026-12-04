@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=290"></script>
+<script src="changelog.js?v=291"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1193,7 +1193,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=219; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=220; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3509,6 +3509,7 @@ function affUrl(path,code){ var u=String(path||'/'); if(!/^https?:/i.test(u)) u=
 function affPages(){
   var o=[['/','Home page'],['/prices','Prices and packages']];
   if(featOn('stays')) o.push(['/book','Book a stay']);
+  if(featOn('rentals')&&featOn('rentals_web')) o.push(['/rentals','Rentals']);
   if(!SPA) o.push(['/dtv','DTV visa'],['/wellness','Wellness and recovery']);
   if(featOn('courses')) o.push(['/courses','Online courses']);
   if(featOn('shop')) o.push(['/shop','Shop']);
@@ -12871,6 +12872,7 @@ function vCHome(){
     cuGrading(),
     kidPractise(),
     section('My packages',btn('Buy a package',function(){ go('c_buy'); },'small'),cards(live.map(pkgCard),'No active package yet. Order one here and pay at the front desk.')),
+    cuRent(),
     nextP?section('Next private',btn('All privates',function(){ go('c_pt'); },'small'),cards([ptCard(nextP,true)],'')):null,
     CU.fights&&CU.fights.length?section('regular customers in action',null,h('div',{class:'panel cards'},CU.fights.map(function(f){
       return h('div',{class:'card fightpromo'},
@@ -12886,6 +12888,11 @@ function vCHome(){
     section('My details',btn('Edit',editMe,'small'),h('div',{class:'panel pad kv narrow'},
       h('div',null,h('small',null,'Name'),CU.me.name),h('div',null,h('small',null,'Email'),CU.me.email||''),h('div',null,h('small',null,'Phone'),CU.me.phone||'Not given')))];
 }
+/* rent a vehicle (features rentals and rentals_web): see what is free, book and pay on the website's rentals page */
+function cuRent(){ if(!featOn('rentals')||!featOn('rentals_web')) return null;
+  return h('div',{class:'panel pad row',style:'justify-content:space-between;align-items:center;gap:12px'},
+    h('div',null,h('b',null,'Rent a scooter'),h('div',{class:'sub'},'See which ones are free for your dates, book and pay online. Pick it up at reception.')),
+    h('a',{class:'btn primary small',href:SITE_URL+'/rentals',target:'_blank',rel:'noopener'},'See scooters')); }
 function vCClasses(){
   var wd=cuWd(), ps=cuClassPacks().filter(function(p){ return cuState(p).ok||cuState(p).status==='week_limit'; });
   var out=[pageHead('Timetable','Group classes are turn up and check in. No booking needed.')];
