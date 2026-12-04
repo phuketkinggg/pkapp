@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=291"></script>
+<script src="changelog.js?v=292"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1192,7 +1192,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=220; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=221; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -10517,13 +10517,32 @@ function vToday(){
   ].concat(todayWidgets(PART));
 }
 
-/* shop sales put on the customer's bill, waiting to be paid */
-function custBills(c){
+/* one bill per customer: shop sales put on their bill, packages and privates not paid yet, and the room bill, in one list with one total.
+   Take payment pays all of it in one go (the shop sales through the shop, the rest oldest first). */
+function custBill(c){
   if(!SALES&&!ui.salesAsked&&me&&['manager','front_desk','resort'].indexOf(me.role)>=0){ ui.salesAsked=true; shopRefresh().then(function(){ schedule(); }); }
-  var L=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===c.id; }); if(!L.length) return null;
-  var tot=L.reduce(function(t,o){ return t+Number(o.total||0); },0);
-  return h('div',{class:'panel pad owebox'},h('div',{class:'row'},h('b',null,'Shop bill not paid: '+thb(tot)),btn('Take payment in Shop',function(){ ui.tab='shop'; ui.shopView=''; schedule(); window.scrollTo(0,0); },'primary small')),
-    h('ul',{class:'plain'},L.map(function(o){ return h('li',{class:'sub'},'#'+o.number+', '+fmtDate(ymd(new Date(o.at)))+': '+o.items.map(function(i){ return i.qty+' x '+i.name; }).join(', ')+', '+thb(o.total)); })));
+  var L=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===c.id; }), shopTot=L.reduce(function(t,o){ return t+Number(o.total||0); },0);
+  var o=customerOwes(c.id), total=shopTot+o.total; if(!total) return null;
+  var lines=[];
+  L.forEach(function(x){ lines.push([fmtDate(ymd(new Date(x.at))),'Shop #'+x.number+': '+x.items.map(function(i){ return i.qty+' x '+i.name; }).join(', '),Number(x.total||0)]); });
+  sortBy(S.purchases.filter(function(p){ return p.customer_id===c.id&&owedOf(p)>0; }),'purchased_on').forEach(function(p){ lines.push([fmtDate(p.purchased_on),p.package_name||'Package',owedOf(p)]); });
+  sortBy(S.privates.filter(function(x){ return x.customer_id===c.id&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }),'date','time').forEach(function(x){ lines.push([fmtDate(x.date),'Private '+(x.time||'')+(x.coach_id?' with '+nameOf('staff',x.coach_id):''),Number(x.price_thb)]); });
+  if(o.stays) lines.push(['','Room bill',o.stays]);
+  return h('div',{class:'panel pad owebox'},
+    h('div',{class:'row'},h('b',null,'Owes '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
+      btn('PromptPay QR',function(){ L.length?promptPayAmount(c,total,'Bill'):deskPromptPay(c); },'small'),
+      !L.length?btn('Card payment link',function(){ stripePay('customer',c.id,c.name); },'small'):null),
+    h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',null,l[1]),h('td',{class:'num'},thb(l[2]))); }))));
+}
+function payBill(c,L,o){
+  var shopTot=L.reduce(function(t,x){ return t+Number(x.total||0); },0), total=shopTot+o.total;
+  openForm({title:'Take payment from '+c.name,note:'Everything on their bill: '+thb(total)+' ('+thb(shopTot)+' shop'+(o.total?', '+thb(o.total)+' packages, privates and room':'')+'). For a card fee or a Stripe card link, pay the shop sale in the Shop first.',
+    saveLabel:'Payment received',doneMsg:'Paid in full.',values:{method:'cash'},
+    fields:[{key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card machine'],['transfer','Bank transfer or PromptPay']])}],
+    onSave:function(v){ var chain=Promise.resolve();
+      L.forEach(function(x){ chain=chain.then(function(){ return sb.rpc('shop_sell',{p:{location_id:x.location_id||shopLoc(),method:v.method,order_id:x.id}}).then(must); }); });
+      if(o.total) chain=chain.then(function(){ return sb.rpc('pay_customer',{p_customer:c.id,p_amount:o.total,p_method:v.method,p_note:null}).then(must); });
+      return chain.then(function(){ return Promise.all([shopRefresh(),reload('purchases'),reload('privates'),reload('stays')]); }); }});
 }
 function openCustomer(id){ ackCustomer(id); ui.tab='customers'; if(ui.customerId!==id) ui.ctab='main'; ui.customerId=id; schedule(); }
 var REVIEW_URL='https://search.google.com/local/writereview?placeid=ChIJP3H551swUDARAlnVam0_73w';
@@ -10870,10 +10889,9 @@ function vCustomers(){
       h('div',null,linkBtn('Back to all customers',function(){ ui.customerId=null; schedule(); })),
       pageHead(c.name,null,h('div',{class:'row'},btn('Edit',function(){ editCustomer(c); }),cardLinkBtn(c),featOn('member_file')&&tabOn('coaching')&&!c.is_agency&&me&&(me.role==='manager'||me.role==='coach'||me.also_coach)?btn('Member file',function(){ mfOpen(c.id); }):null,isDeskRole()&&chatOn()&&!c.is_agency?btn('Message',function(){ if(!c.user_id) toast(c.name+' has no app login yet. They see the message when they sign in.'); chatStart({p_customer:c.id},c.name); }):null,btn('Customer view',function(){ viewAsCustomer(c); }),reviewPhone(c)?btn(reviewAsked(c)?'Ask for a review again':'Ask for a Google review',function(){ reviewAsk(c); }):null,me&&(me.role==='manager'||me.role==='coach')?btn('Coaching',function(){ openCoaching(c.id); }):null,featOn('coaching')&&featOn('coach_choose')&&me&&['manager','admin','coach'].indexOf(me.role)>=0?btn('Coaching options',function(){ coachParts(c); }):null,me&&me.role==='manager'&&c.email?btn(c.user_id?'App access (has login)':'Give app access',function(){ giveAccess('customer',c); }):null,me&&me.role==='manager'?btn('Send an email',function(){ emailOne(c); }):null,me&&me.role==='manager'?btn('Merge',function(){ mergeCustomer(c); }):null,me&&me.role==='manager'?btn('Past check in',function(){ pastCheckIn(c); }):null,btn('Build a package',function(){ buildPackage(c); }),courseSellOk()&&!c.is_agency?btn('Add a course',function(){ sellCourse(c); }):null,btn('Sell a package',function(){ sellPackage(c); },'primary'))),
       ctabs,
-      custBills(c),
+      custBill(c),
       me&&me.role==='manager'?emailOneSection(c):null,
       me&&(me.role==='manager'||me.role==='coach')?intakePanel(c.id,true):null,
-      customerOwes(c.id).total?h('div',{class:'panel pad row owebox'},h('b',null,'Owes '+thb(customerOwes(c.id).total)),btn('Take payment',function(){ payCustomer(c); },'primary small'),btn('PromptPay QR',function(){ deskPromptPay(c); },'small'),btn('Card payment link',function(){ stripePay('customer',c.id,c.name); },'small')):null,
       c.is_fighter?h('div',{class:'panel pad row'},chip('Fighter','ok'),h('b',null,c.fighter_name||c.name),c.fight_weight?h('span',{class:'sub'},c.fight_weight):null,chip(c.fighter_free?'Free training':'Paid training',c.fighter_free?'ok':null),btn('Fights',function(){ ui.tab='fights'; schedule(); },'small')):null,
       h('div',{class:'panel pad kv'},
         h('div',null,h('small',null,'Level'),TIERS[c.tier]||'Train'),h('div',null,h('small',null,'Pricing'),GROUPS[c.price_group||'standard']),h('div',null,h('small',null,'Email'),c.email||'Not given'),
