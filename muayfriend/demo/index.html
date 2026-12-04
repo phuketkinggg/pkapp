@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=293"></script>
+<script src="changelog.js?v=294"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -10532,12 +10532,12 @@ function custBill(c){
   return h('div',{class:'panel pad owebox'},
     h('div',{class:'row'},h('b',null,'Owes '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
       btn('PromptPay QR',function(){ L.length?promptPayAmount(c,total,'Bill'):deskPromptPay(c); },'small'),
-      !L.length?btn('Card payment link',function(){ stripePay('customer',c.id,c.name); },'small'):null),
+      btn('Card payment link',function(){ stripePay(L.length?'bill':'customer',c.id,c.name); },'small')),
     h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',null,l[1]),h('td',{class:'num'},thb(l[2]))); }))));
 }
 function payBill(c,L,o){
   var shopTot=L.reduce(function(t,x){ return t+Number(x.total||0); },0), total=shopTot+o.total;
-  openForm({title:'Take payment from '+c.name,note:'Everything on their bill: '+thb(total)+' ('+thb(shopTot)+' shop'+(o.total?', '+thb(o.total)+' packages, privates and room':'')+'). For a card fee or a Stripe card link, pay the shop sale in the Shop first.',
+  openForm({title:'Take payment from '+c.name,note:'Everything on their bill: '+thb(total)+' ('+thb(shopTot)+' shop'+(o.total?', '+thb(o.total)+' packages, privates and room':'')+'). To pay by card online, close this and tap Card payment link.',
     saveLabel:'Payment received',doneMsg:'Paid in full.',values:{method:'cash'},
     fields:[{key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card machine'],['transfer','Bank transfer or PromptPay']])}],
     onSave:function(v){ var chain=Promise.resolve();
