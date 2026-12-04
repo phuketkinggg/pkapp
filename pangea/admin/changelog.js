@@ -2,7 +2,7 @@
    Newest at the top. feature: the switch in Settings, Features, when it can be turned on or off.
    Write for any business: no business names, no em dashes, no "&". */
 window.CHANGELOG = [
-  {date: '2026-12-04', title: 'Card payment link for the whole bill', what: 'A customer with shop sales on their tab can now pay everything they owe with one Stripe card link: shop sales, packages, privates and room together. Each part marks itself paid when the money goes through.'},
+  {date: '2026-12-04', title: 'Card payment link for the whole bill', what: 'A customer with shop sales on their tab can now pay everything they owe with one Stripe card link: shop sales, packages, privates and room together. Choose Card link (Stripe) in Take payment, or tap Card payment link. Each part marks itself paid when the money goes through.'},
   {date: '2026-12-04', title: 'Front desk code from the Staff page', what: 'Managers can set or change the front desk code from the Staff page (Front desk code button) as well as Settings, Money.', feature: 'desk_code'},
   {date: '2026-12-04', title: 'One bill per customer', what: 'A customer page now shows one bill: shop sales put on their bill, unpaid packages and privates, and the room bill, in one list with one total. Take payment pays all of it in one go, by cash, card machine or transfer. For a card fee or a Stripe card link on a shop sale, pay that sale in the Shop first.'},
   {date: '2026-12-04', title: 'Rentals easy to find', what: 'Customers see a Rent a scooter card on their app home, which opens your website rentals page to see what is free, book and pay. Affiliates can link to the rentals page too.', feature: 'rentals_web'},

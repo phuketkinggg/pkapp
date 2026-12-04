@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=294"></script>
+<script src="changelog.js?v=295"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -10536,10 +10536,10 @@ function custBill(c){
 }
 function payBill(c,L,o){
   var shopTot=L.reduce(function(t,x){ return t+Number(x.total||0); },0), total=shopTot+o.total;
-  openForm({title:'Take payment from '+c.name,note:'Everything on their bill: '+thb(total)+' ('+thb(shopTot)+' shop'+(o.total?', '+thb(o.total)+' packages, privates and room':'')+'). To pay by card online, close this and tap Card payment link.',
-    saveLabel:'Payment received',doneMsg:'Paid in full.',values:{method:'cash'},
-    fields:[{key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card machine'],['transfer','Bank transfer or PromptPay']])}],
-    onSave:function(v){ var chain=Promise.resolve();
+  openForm({title:'Take payment from '+c.name,note:'Everything on their bill: '+thb(total)+' ('+thb(shopTot)+' shop'+(o.total?', '+thb(o.total)+' packages, privates and room':'')+'). Card link (Stripe) makes one link for all of it that they pay by card.',
+    saveLabel:'Payment received',doneMsg:function(v){ return v.method==='stripe'?'The card payment page is opening.':'Paid in full.'; },values:{method:'cash'},
+    fields:[{key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card machine'],['transfer','Bank transfer or PromptPay'],['stripe','Card link (Stripe)']])}],
+    onSave:function(v){ if(v.method==='stripe'){ setTimeout(function(){ stripePay('bill',c.id,c.name); },300); return Promise.resolve(); } var chain=Promise.resolve();
       L.forEach(function(x){ chain=chain.then(function(){ return sb.rpc('shop_sell',{p:{location_id:x.location_id||shopLoc(),method:v.method,order_id:x.id}}).then(must); }); });
       if(o.total) chain=chain.then(function(){ return sb.rpc('pay_customer',{p_customer:c.id,p_amount:o.total,p_method:v.method,p_note:null}).then(must); });
       return chain.then(function(){ return Promise.all([shopRefresh(),reload('purchases'),reload('privates'),reload('stays')]); }); }});
