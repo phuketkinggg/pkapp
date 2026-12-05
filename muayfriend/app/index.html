@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=298"></script>
+<script src="changelog.js?v=299"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -11487,7 +11487,6 @@ function vCoach(){
   var earned=doneM.reduce(function(t,p){return t+pShare(p);},0);
   var hol=sortBy(S.holidays.filter(function(x){return x.staff_id===me.id&&x.to>=day;}),'from');
   function moveBtn(p){ return p.reschedule?chip('Move asked, waiting for a manager','warn'):(p.status==='confirmed'?btn('Ask to move',function(){ askMove(p,'coach'); },'small'):null); }
-  function aboutBtn(p){ return featOn('coach_about')&&p.cid?btn(th?'เกี่ยวกับลูกค้า':'About them',function(){ delete INTAKE[p.cid]; aboutDlg(p.cid,p.customer); },'small'):null; }
   function doneBtn(p){ return p.status==='confirmed'?h('div',{class:'row'},btn('Mark done',function(){ setPrivate(p,{status:'done'},'Marked done.'); },'small'),moveBtn(p)):chip('Done','ok'); }
   var asks=mine.filter(function(p){ var r=p.reschedule; return r&&r.by==='customer'&&r.needs_coach&&!r.coach_agreed; });
   var todayRows=classes.map(function(c){return {time:ctime(c),what:c.title,who:'Group class',act:''};})
@@ -12348,11 +12347,21 @@ function fromRow(col,r){
 function bkkTime(ts){ return new Date(ts).toLocaleTimeString(LOC(),{timeZone:TZ(),hour:'2-digit',minute:'2-digit',hour12:false}); }
 function reload(col){
   if(col==='checkin_days'){
-    return sb.from('checkins').select('*').gte('day',addDays(ymd(new Date()),-60)).order('checked_in_at').then(function(res){
-      var by={}; must(res).forEach(function(r){ (by[r.day]=by[r.day]||[]).push({key:r.id,customer_id:r.customer_id,purchase_id:r.purchase_id,class_id:r.class_id,facility:r.facility,counted:r.counted,time:bkkTime(r.checked_in_at)}); });
+    /* in pages of 1,000 (the most the database sends at once), newest first, so a busy gym never loses today's check ins */
+    var since=addDays(ymd(new Date()),-60), rowsAll=[];
+    function page(from){ return sb.from('checkins').select('*').gte('day',since).order('checked_in_at',{ascending:false}).order('id').range(from,from+999).then(function(res){
+      var d=must(res)||[]; rowsAll=rowsAll.concat(d); return d.length===1000&&from<20000?page(from+1000):rowsAll; }); }
+    return page(0).then(function(all){
+      all.reverse();
+      var by={}; all.forEach(function(r){ (by[r.day]=by[r.day]||[]).push({key:r.id,customer_id:r.customer_id,purchase_id:r.purchase_id,class_id:r.class_id,facility:r.facility,counted:r.counted,time:bkkTime(r.checked_in_at)}); });
       S.checkin_days=Object.keys(by).sort().map(function(d){ return {id:d,entries:by[d]}; }); schedule(); });
   }
-  return sb.from(MAP[col].t).select(cols(MAP[col].t)).then(function(res){ S[col]=must(res).map(function(r){ return fromRow(col,r); }); schedule(); });
+  /* every list in pages of 1,000 (the most the database sends at once), so a growing business never loses rows */
+  var got=[];
+  function more(from){ return sb.from(MAP[col].t).select(cols(MAP[col].t)).order('id').range(from,from+999).then(function(res){
+    var d=must(res)||[]; got=got.concat(d); return d.length===1000&&from<50000?more(from+1000):got; }); }
+  return sb.from(MAP[col].t).select(cols(MAP[col].t)).then(function(res){ var d=must(res)||[]; return d.length<1000?d:more(0); })
+    .then(function(all){ S[col]=all.map(function(r){ return fromRow(col,r); }); schedule(); });
 }
 function loadAll(){ lastLoad=Date.now(); var jobs=COLS.map(reload); jobs.push(flagsLoad()); if(seesNotices()) jobs.push(loadNotices()); jobs.push(loadTodayLayout()); jobs.push(loadPayExtras()); if(me&&me.role==='manager') jobs.push(loadCode().catch(function(){})); if(me&&(me.role==='manager'||me.role==='front_desk')){ jobs.push(loadReviewMsg().catch(function(){})); jobs.push(loadRenewMsg().catch(function(){})); } return Promise.all(jobs); }
 function makeDb(){
@@ -12569,6 +12578,7 @@ function vMine(){
     if(p.reschedule) return chip(C('moveWaiting'),'warn');
     return btn(C('askMove'),function(){ coachAskMove(p); },'small');
   }
+  function aboutBtn(p){ return featOn('coach_about')&&p.cid?btn(th?'เกี่ยวกับลูกค้า':'About them',function(){ delete INTAKE[p.cid]; aboutDlg(p.cid,p.customer); },'small'):null; }
   function doneBtn(p){
     if(p.status==='done') return chip(C('done'),'ok');
     return h('div',{class:'row'},btn(C('markDone'),function(){ coachDo('coach_mark_done',{p_private:p.id},C('markedDone')); },'primary small'),moveBtn(p));
