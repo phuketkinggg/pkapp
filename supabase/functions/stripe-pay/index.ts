@@ -95,10 +95,10 @@ Deno.serve(async (req) => {
     if (error) return json({ error: error.message });
     const amount = Number(q.amount);
     if (!(amount >= 20)) return json({ error: "Card payments need at least 20 THB." });
-    // a customer paying for themselves (member app), or anyone on the kiosk, pays the card fee; staff making a link choose on their own form
+    // a customer paying for themselves (member app), or anyone on the kiosk, pays the card fee; staff making a link choose (fee: true adds it)
     const { data: who } = await admin.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     const { data: st } = who?.user ? await admin.from("staff").select("id").eq("user_id", who.user.id).eq("active", true).maybeSingle() : { data: null };
-    const rule = (!st || body.kiosk === true) ? await cardRule() : null, fee = rule ? cardFee(amount, rule, body.kind === "stay") : 0;
+    const rule = (!st || body.kiosk === true || body.fee === true) ? await cardRule() : null, fee = rule ? cardFee(amount, rule, body.kind === "stay") : 0;
     const m = await make(amount, String(q.what ?? "Phuket King"), { kind: String(body.kind), id: String(body.kind === "customer" ? q.customer_id : body.id), amount: String(amount), fee: String(fee) }, q.email ?? null, backUrl(body.back), fee, rule ? cardLabel(amount, rule) : "Card fee",
       body.kind === "stay" && KEY_MAIN && await staysToMain() ? KEY_MAIN : KEY);
     return json({ url: m.s.url, amount, fee, total: amount + fee, promptpay: m.promptpay });

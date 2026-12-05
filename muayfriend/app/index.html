@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=296"></script>
+<script src="changelog.js?v=297"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1082,6 +1082,7 @@ var FEATURES=[
   {k:'health_intake',g:'Training',n:'Health questions after sign up',d:'In the member app, a new member is asked once, after agreeing to you keeping their health details: photo, date of birth, sex, height, weight, blood type, illnesses, medication, allergies, injuries, how active they are, sleep, smoking, alcohol, how they eat, family health history, their doctor, goals and an emergency contact. Every question is optional. The answers go into their member file.'},
   {k:'member_file',g:'Training',n:'Member files',d:'One file per member for life, in Coaching (Member file) and on the customer page: photo, alerts every coach sees, illnesses, medication, allergies, injuries, goals and emergency contact, a coaching diary with a dated entry after every session (with files, shared with the member or team only) and documents such as blood tests and letters from doctors. Only the member, their coaches and the managers see it, health details need the member to agree, and managers see who opened each file. Members see and update their own file in the app.',spa:false},
   {k:'coach_about',g:'Training',n:'Coaches see the About you form',d:'Coaches see what a student wrote in the About you form before they arrive: their photo, goals, experience and worries about training. A button on each private in the coach app opens it, and it shows in Coaching. Injuries stay private when Private health records is on. Off, only managers see it.',def:true,spa:true},
+  {k:'till_room_bill',g:'Money',n:'Pay a room bill at the till',d:'A Pay a room bill button in the Shop opens any open room bill, so room money is taken on the guest\'s bill and not rung up as a shop item. Staff card links on room and customer bills can add the card fee.',def:true},
   {k:'sales_rank',g:'Money',n:'What sells most',d:'In Shop, Sales and money in: your best sellers for any dates, by number sold or by amount. Packages, shop and cafe products, privates and treatments, privates by coach, rooms and rentals.',def:true,spa:true},
   {k:'brief_push',g:'Training',n:'Know your students',d:'At 6pm, coaches and managers get one phone notice in the app about tomorrow\'s new students: who they are, if they stay at the resort and what they want. Each coach and manager can turn it off for themselves. Tapping it opens Coaching, Arriving soon.'},
   {k:'coaching',g:'Training',n:'Online coaching',d:'Programmes, check ins and messages with coaching clients.',tabs:['coaching','c_coach'],spa:false},
@@ -1203,7 +1204,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=222; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=223; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -2389,17 +2390,26 @@ function ppSettings(){
 
 /* card payments with Stripe: the server works out the amount, the customer pays on Stripe's page */
 var stripeBusy=false;
-function stripePay(kind,id,label){
+function stripePay(kind,id,label,fee){
   if(stripeBusy) return; stripeBusy=true; toast('Opening the card payment page.');
   var kiosk=document.body.classList.contains('kiosk'), store=!!(window.pkNative&&window.pkNative());
   /* in the iPhone and Android apps the card page opens in the phone's browser (with its own way back), and comes back to a short "paid" page */
-  sb.functions.invoke('stripe-pay',{body:{kind:kind,id:id,back:store?location.origin+'/paid.html':appHere(),kiosk:kiosk}}).then(function(res){
+  sb.functions.invoke('stripe-pay',{body:{kind:kind,id:id,back:store?location.origin+'/paid.html':appHere(),kiosk:kiosk,fee:!!fee}}).then(function(res){
     stripeBusy=false;
     var d=res.data||{}; if(res.error||d.error||!d.url){ toast(d.error||'Card payment could not start. Try again.'); return; }
     if(me&&me.role!=='customer'&&!CU) return stripeLinkDlg(d.url,d.total||d.amount,label+(d.fee?', includes card fee '+thb(d.fee):''));
     if(store){ window.open(d.url,'_blank'); stripeWaitDlg(d.url); return; }
     location.href=d.url;
   },function(){ stripeBusy=false; toast('Card payment could not start. Check the connection.'); });
+}
+/* staff making a card link: choose to add the card fee (Settings, Card fee and tax), so nobody rings a bill through the shop just to add it */
+function cardLinkAsk(kind,id,label,amount,stay){
+  var f=onlineFee(amount,stay);
+  if(!f) return stripePay(kind,id,label);
+  shopDlg(h('div',{class:'billbox'},h('h2',null,'Card link, '+thb(amount)),
+    h('p',{class:'sub'},'Add the card fee of '+thb(f)+' ('+cardFeeLong()+')? It shows as its own line on the card page and goes to Card fees in Accounts.'),
+    h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),h('div',{class:'row'},btn('No card fee',function(){ $dlg.close(); setTimeout(function(){ stripePay(kind,id,label,false); },200); }),
+      btn('Add card fee, '+thb(amount+f),function(){ $dlg.close(); setTimeout(function(){ stripePay(kind,id,label,true); },200); },'primary')))));
 }
 /* store apps: the card page is open in the phone's browser; when they come back, refresh what they owe */
 function stripeWaitDlg(url){
@@ -3118,8 +3128,8 @@ function openBill(st,msg,thenOut){
           (upto||st.check_in)<st.check_out&&!wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); }):null),
       h('div',{class:'row'},btn('Close',close),
         !st.settled||exOwe?h('label',{class:'row',for:'bill-method'},h('span',{class:'sub'},'Paid by'),method):null,
-        !st.settled&&total>=20&&!exOwe?btn('Card link',function(){ close(); stripePay('stay',st.id,nameOf('rooms',st.room_id)); },'small'):null,
-        exOwe&&allOwe>=20?btn('Card link',function(){ close(); stripePay('customer',st.customer_id,nameOf('customers',st.customer_id)); },'small'):null,
+        !st.settled&&total>=20&&!exOwe?btn('Card link',function(){ close(); cardLinkAsk('stay',st.id,nameOf('rooms',st.room_id),total,true); },'small'):null,
+        exOwe&&allOwe>=20?btn('Card link',function(){ close(); cardLinkAsk('customer',st.customer_id,nameOf('customers',st.customer_id),allOwe); },'small'):null,
         wk?btn('Settle all and close',settle,'small'):null,
         wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); },'primary')
         :!st.settled?btn(thenOut?'Settle and check out':(exOwe?'Settle everything, '+thb(allOwe):'Settle bill'),settle,'primary'):exOwe?btn('Pay the rest, '+thb(exOwe),settle,'primary'):null)));
@@ -9081,6 +9091,21 @@ function tabDlg(o){
     h('h3',null,'Close the tab and take payment'),
     shift?h('div',{class:'paybtns'},payList(PAYS).filter(function(m){ return m[0]!=='bill'; }).map(function(m){ return btn(m[1],function(){ payDlg(m[0],o); },m[0]==='cash'?'primary':''); })):chip('Open a shift to take payment','warn'),
     h('div',{class:'factions'},btn('Remove the whole tab',function(){ saleMistake(o); },'small'),btn('Close',function(){ $dlg.close(); })))); }
+/* the till: take a room bill payment on the stay itself (feature till_room_bill), so room money is never a shop item */
+function roomBillPick(){
+  var q='', list=h('div');
+  function draw(){
+    var t=q.toLowerCase(), open=sortBy((S.stays||[]).filter(function(st){ return (st.status==='booked'||st.status==='in')&&!st.settled; }),'check_in')
+      .filter(function(st){ return !t||(nameOf('customers',st.customer_id)+' '+nameOf('rooms',st.room_id)+' '+(st.guest_names||'')).toLowerCase().indexOf(t)>=0; });
+    list.replaceChildren(open.length?table([{label:'Guest',cell:function(st){ return h('span',{class:'notr'},nameOf('customers',st.customer_id)); }},{label:'Room',cell:function(st){ return nameOf('rooms',st.room_id); }},
+      {label:'Dates',cell:function(st){ return fmtDate(st.check_in)+' to '+fmtDate(st.check_out); }},{label:'To pay',num:true,cell:function(st){ return thb(Math.max(0,billTotal(st)))||'0 THB'; }},
+      {label:'',cell:function(st){ return btn('Open bill',function(){ $dlg.close(); setTimeout(function(){ openBill(st); },200); },'primary small'); }}],open.slice(0,40),''):h('p',{class:'sub'},'No open room bills match.'));
+  }
+  var inp=h('input',{type:'search',placeholder:'Guest or room',oninput:function(e){ q=e.target.value; draw(); }});
+  draw();
+  shopDlg(h('div',{class:'billbox'},h('h2',null,'Pay a room bill'),h('p',{class:'sub'},'Room payments go on the guest\'s room bill, not through the till. Open the bill to take cash, card, a transfer or a card link (with or without the card fee).'),inp,list,
+    h('div',{class:'factions'},h('span'),btn('Close',function(){ $dlg.close(); }))));
+}
 function vShop(){
   if(!SHOP){
     if(ui.shopErr) return [pageHead('Shop',''),h('div',{class:'panel empty'},ui.shopErr,' ',btn('Try again',function(){ ui.shopErr=null; loadShop(); },'small'))];
@@ -9112,6 +9137,7 @@ function vShop(){
     isBoss()&&!lows.length?btn('Stock',function(){ ui.shopView='stock'; ui.stockLoc=loc; schedule(); },'small'):null,
     isBoss()?btn('Sales report',function(){ ui.shopView='report'; ui.report=null; schedule(); },'small'):null,
     me.role==='manager'?btn('Products',function(){ ui.shopView='products'; schedule(); },'small'):null,
+    tabOn('stays')&&featOn('till_room_bill')?btn('Pay a room bill',roomBillPick,'small'):null,
     btn('Staff tabs',function(){ ui.shopView='tabs'; TABS_ST=null; schedule(); },'small'),
     featOn('gift_vouchers')?btn('Gift vouchers',function(){ ui.shopView='vouchers'; VOUCH=null; schedule(); },'small'):null,
     isBoss()?btn(SHOP.has_pin?'Change my PIN':'Set my approval PIN',pinDlg,SHOP.has_pin?'small':'primary small'):null);
@@ -10575,7 +10601,7 @@ function custBill(c){
   return h('div',{class:'panel pad owebox'},
     h('div',{class:'row'},h('b',null,'Owes '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
       btn('PromptPay QR',function(){ L.length?promptPayAmount(c,total,'Bill'):deskPromptPay(c); },'small'),
-      btn('Card payment link',function(){ stripePay(L.length?'bill':'customer',c.id,c.name); },'small')),
+      btn('Card payment link',function(){ cardLinkAsk(L.length?'bill':'customer',c.id,c.name,total); },'small')),
     h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',null,l[1]),h('td',{class:'num'},thb(l[2]))); }))));
 }
 function payBill(c,L,o){
@@ -10583,7 +10609,7 @@ function payBill(c,L,o){
   openForm({title:'Take payment from '+c.name,note:'Everything on their bill: '+thb(total)+' ('+thb(shopTot)+' shop'+(o.total?', '+thb(o.total)+' packages, privates and room':'')+'). Card link (Stripe) makes one link for all of it that they pay by card.',
     saveLabel:'Payment received',doneMsg:function(v){ return v.method==='stripe'?'The card payment page is opening.':'Paid in full.'; },values:{method:'cash'},
     fields:[{key:'method',label:'Paid by',type:'select',options:payList([['cash','Cash'],['card','Card machine'],['transfer','Bank transfer or PromptPay'],['stripe','Card link (Stripe)']])}],
-    onSave:function(v){ if(v.method==='stripe'){ setTimeout(function(){ stripePay('bill',c.id,c.name); },300); return Promise.resolve(); } var chain=Promise.resolve();
+    onSave:function(v){ if(v.method==='stripe'){ setTimeout(function(){ cardLinkAsk('bill',c.id,c.name,total); },300); return Promise.resolve(); } var chain=Promise.resolve();
       L.forEach(function(x){ chain=chain.then(function(){ return sb.rpc('shop_sell',{p:{location_id:x.location_id||shopLoc(),method:v.method,order_id:x.id}}).then(must); }); });
       if(o.total) chain=chain.then(function(){ return sb.rpc('pay_customer',{p_customer:c.id,p_amount:o.total,p_method:v.method,p_note:null}).then(must); });
       return chain.then(function(){ return Promise.all([shopRefresh(),reload('purchases'),reload('privates'),reload('stays')]); }); }});
