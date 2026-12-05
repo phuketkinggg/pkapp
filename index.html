@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=297"></script>
+<script src="changelog.js?v=298"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1195,7 +1195,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=223; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=224; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -8834,11 +8834,14 @@ function rankSection(f,t){
   var by=ui.rankBy||'total';
   var pick=h('div',{class:'row'},btn('By amount',function(){ ui.rankBy='total'; schedule(); },by==='total'?'primary small':'small'),btn('By number sold',function(){ ui.rankBy='n'; schedule(); },by==='n'?'primary small':'small'));
   if(!RANK.d) return section('What sells most',pick,h('div',{class:'panel empty'},RANK.err||'Loading.'));
-  var d=RANK.d, open=ui.rankOpen||{};
+  var d=RANK.d, open=ui.rankOpen||{}, fq=(ui.rankQ||'').trim().toLowerCase(), found={n:0,total:0,lines:0};
+  var find=h('input',{type:'search',id:'rank-q',placeholder:'Find an item, for example online course',value:ui.rankQ||'',oninput:function(e){ ui.rankQ=e.target.value; schedule(); setTimeout(function(){ var el=document.getElementById('rank-q'); if(el){ el.focus(); var v=el.value; el.setSelectionRange(v.length,v.length); } },0); }});
   function list(k,title,nLabel,extra){
-    var rows=(d[k]||[]).slice().sort(function(a,b){ return by==='n'?(b.n-a.n)||(b.total-a.total):(b.total-a.total)||(b.n-a.n); });
+    var rows=(d[k]||[]).filter(function(x){ return !fq||String(x.name||'').toLowerCase().indexOf(fq)>=0; });
+    if(fq&&k!=='coaches') rows.forEach(function(x){ found.n+=Number(x.n||0); found.total+=Number(x.total||0); found.lines++; });
+    rows=rows.slice().sort(function(a,b){ return by==='n'?(b.n-a.n)||(b.total-a.total):(b.total-a.total)||(b.n-a.n); });
     if(!rows.length) return null;
-    var all=Number(rows.reduce(function(s2,x){ return s2+Number(x.total||0); },0)), many=rows.length>10&&!open[k];
+    var all=Number(rows.reduce(function(s2,x){ return s2+Number(x.total||0); },0)), many=rows.length>10&&!open[k]&&!fq;
     var cols=[{label:'',num:true,cell:function(x){ return String(rows.indexOf(x)+1); }},{label:title,cell:function(x){ return h('span',null,h('span',{class:'notr'},x.name),x.shop?h('small',{class:'sub'},' '+x.shop):null); }},
       {label:nLabel,num:true,cell:function(x){ return String(x.n); }}];
     if(extra) cols.push({label:extra,num:true,cell:function(x){ return String(x.nights||0); }});
@@ -8847,7 +8850,9 @@ function rankSection(f,t){
       many?linkBtn('Show all '+rows.length,function(){ open[k]=true; ui.rankOpen=open; schedule(); }):null);
   }
   var parts=[list('packages','Packages','Sold'),list('products','Shop and cafe','Sold'),list('privates','Privates and treatments','Booked'),list('coaches','Privates by coach','Privates'),list('rooms','Rooms','Stays','Nights'),list('rentals','Rentals','Rentals','Days')].filter(Boolean);
-  return section('What sells most',pick,h('div',{class:'panel pad'},parts.length?parts:h('p',{class:'sub'},'Nothing sold on these dates.'),
+  return section('What sells most',pick,h('div',{class:'panel pad'},find,
+    fq&&found.lines?h('div',{class:'stats'},h('span',null,h('b',null,String(found.n)),' sold'),h('span',null,h('b',null,thb(found.total)||'0 THB'),' in total')):null,
+    parts.length?parts:h('p',{class:'sub'},fq?'Nothing matching "'+ui.rankQ+'" was sold on these dates. Try a longer date range.':'Nothing sold on these dates.'),
     h('p',{class:'sub'},'Packages by the day they were bought, shop and cafe by the sale, privates and treatments by their date (ones from a pack show 0 THB, their money is in the pack), rooms and rentals by the day they start. Amounts are the price, not money taken.')));
 }
 function vReport(){
@@ -8865,7 +8870,7 @@ function vReport(){
   var orders=r?r.orders:[], paid=orders.filter(function(o){ return o.status==='paid'||o.status==='room'; });
   var today=ymd(new Date()), mStart=today.slice(0,8)+'01', lmEnd=addDays(mStart,-1), lmStart=lmEnd.slice(0,8)+'01';
   function setRange(a,b){ ui.repFrom=a; ui.repTo=b; ui.report=null; schedule(); }
-  var ranges=h('div',{class:'row wrap'},[['Today',today,today],['Yesterday',addDays(today,-1),addDays(today,-1)],['This week',weekStart(today),today],['This month',mStart,today],['Last month',lmStart,lmEnd],['Last 3 months',addDays(today,-90),today],['This year',today.slice(0,4)+'-01-01',today]].map(function(x){
+  var ranges=h('div',{class:'row wrap'},[['Today',today,today],['Yesterday',addDays(today,-1),addDays(today,-1)],['This week',weekStart(today),today],['This month',mStart,today],['Last month',lmStart,lmEnd],['Last 3 months',addDays(today,-90),today],['This year',today.slice(0,4)+'-01-01',today],['Last 12 months',addDays(today,-365),today]].map(function(x){
     var on=(ui.repFrom||today)===x[1]&&(ui.repTo||ui.repFrom||today)===x[2]; return btn(x[0],function(){ setRange(x[1],x[2]); },on?'primary small':'small'); }));
   var P=(r&&r.money&&r.money.payments)||[];
   var shopIn=paid.filter(function(o){ return o.method!=='room'; }).reduce(function(t,o){ return t+o.total; },0), toRooms=paid.filter(function(o){ return o.method==='room'; }).reduce(function(t,o){ return t+o.total; },0);

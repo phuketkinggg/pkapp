@@ -2,6 +2,7 @@
    Newest at the top. feature: the switch in Settings, Features, when it can be turned on or off.
    Write for any business: no business names, no em dashes, no "&". */
 window.CHANGELOG = [
+  {date: '2026-12-05', title: 'Find one item in What sells most', what: 'Type an item in the new search box in What sells most (for example a course, a package or a drink) to see how many sold and for how much, on any dates. New Last 12 months date button.', feature: 'sales_rank'},
   {date: '2026-12-05', title: 'Pay a room bill at the till', what: 'A Pay a room bill button in the Shop finds any open room bill by guest or room and opens it, so room money goes on the guest\'s one bill and never shows up as a shop sale. Card links made by staff on room and customer bills now ask whether to add the card fee.', feature: 'till_room_bill'},
   {date: '2026-12-05', title: 'What sells most', what: 'In Shop, Sales and money in, a new What sells most section shows your best sellers for any dates, by amount or by number sold: packages, shop and cafe products, privates and treatments, privates by coach, rooms and rentals. New date buttons for the last 3 months and this year.', feature: 'sales_rank'},
   {date: '2026-12-05', title: 'Coaches see the About you form', what: 'Coaches can open a student\'s About you form from each private in the coach app (About them button): their photo, goals, experience and worries, so they know who is coming. Injuries stay private when Private health records is on. Switch it off and only managers see it.', feature: 'coach_about'},
