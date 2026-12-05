@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=295"></script>
+<script src="changelog.js?v=296"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1072,6 +1072,8 @@ var FEATURES=[
   {k:'course_stay_price',g:'Training',n:'Resort guest price for courses',d:'A course can have a lower price for guests with a stay booked or staying now. When they buy it with the same email, the guest price is used. Set it on the course.'},
   {k:'health_intake',g:'Training',n:'Health questions after sign up',d:'In the member app, a new member is asked once, after agreeing to you keeping their health details: photo, date of birth, sex, height, weight, blood type, illnesses, medication, allergies, injuries, how active they are, sleep, smoking, alcohol, how they eat, family health history, their doctor, goals and an emergency contact. Every question is optional. The answers go into their member file.'},
   {k:'member_file',g:'Training',n:'Member files',d:'One file per member for life, in Coaching (Member file) and on the customer page: photo, alerts every coach sees, illnesses, medication, allergies, injuries, goals and emergency contact, a coaching diary with a dated entry after every session (with files, shared with the member or team only) and documents such as blood tests and letters from doctors. Only the member, their coaches and the managers see it, health details need the member to agree, and managers see who opened each file. Members see and update their own file in the app.',spa:false},
+  {k:'coach_about',g:'Training',n:'Coaches see the About you form',d:'Coaches see what a student wrote in the About you form before they arrive: their photo, goals, experience and worries about training. A button on each private in the coach app opens it, and it shows in Coaching. Injuries stay private when Private health records is on. Off, only managers see it.',def:true,spa:true},
+  {k:'sales_rank',g:'Money',n:'What sells most',d:'In Shop, Sales and money in: your best sellers for any dates, by number sold or by amount. Packages, shop and cafe products, privates and treatments, privates by coach, rooms and rentals.',def:true,spa:true},
   {k:'brief_push',g:'Training',n:'Know your students',d:'At 6pm, coaches and managers get one phone notice in the app about tomorrow\'s new students: who they are, if they stay at the resort and what they want. Each coach and manager can turn it off for themselves. Tapping it opens Coaching, Arriving soon.'},
   {k:'coaching',g:'Training',n:'Online coaching',d:'Programmes, check ins and messages with coaching clients.',tabs:['coaching','c_coach'],spa:false},
   {k:'meal_bills',g:'Selling',n:'Meal plans held until served, cafe meal bills',d:'Money paid for a meal plan comes in as Meal plans held for the business that sold it, not as cafe sales, so it can always be refunded. The kitchen or the cafe till ticks each meal as it is served, and sends a bill for the meals served, for example once a week. A manager marks the bill paid: only then does Accounts show it as cafe sales. Meal plans bought before this was switched on stay as they were.',def:false,spa:false},
@@ -1192,7 +1194,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=221; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=222; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -6244,6 +6246,13 @@ function coClient(){
   var body=COACH.sub==='file'&&featOn('member_file')?mfPanel(d):COACH.sub==='logs'?coLogs(d):COACH.sub==='groups'?coClientGroups(d):COACH.sub==='food'?coFood(d):COACH.sub==='weight'?coWeight(d):COACH.sub==='programs'?coPrograms(d):COACH.sub==='videos'?coVideos(d):COACH.sub==='pangea'?coStayPanel(d):COACH.sub==='about'?intakePanel(d.customer.id):coHabits(d);
   return [back,pageHead(d.customer.name,'Coaching. Private to this client, their coaches and the managers.'),coaches,sub,body];
 }
+/* the About you answers in a pop up (coach app, feature coach_about) */
+function aboutDlg(cid,name){
+  var box=h('div');
+  function draw(){ box.replaceChildren(intakePanel(cid)); if(INTAKE[cid]===null) setTimeout(draw,300); }
+  draw();
+  shopDlg(h('div',{class:'billbox'},h('h2',{class:'notr'},name||''),box,h('div',{class:'factions'},h('span'),btn(coLang()==='th'?'ปิด':'Close',function(){ $dlg.close(); },'primary'))));
+}
 /* one customer's "About you" answers (Coaching, About them, and the customer page) */
 var INTAKE={};
 function intakePanel(cid,asSection){
@@ -8806,6 +8815,31 @@ function vStock(){
       {label:'',cell:function(p){ return btn('Start counting',function(){ stockDlg(p,loc,'count'); },'small'); }}],untracked.slice(0,q?200:60),'')):null,
     untracked.length>60&&!q?h('p',{class:'sub'},'Showing 60. Search to find the rest.'):null];
 }
+/* what sells most (feature sales_rank): packages, products, privates, rooms and rentals for the report's dates */
+var RANK=null;
+function rankSection(f,t){
+  if(!featOn('sales_rank')||!me||me.role!=='manager'||!f) return null;
+  t=t||f; var key=f+'|'+t;
+  if(!RANK||RANK.key!==key){ RANK={key:key}; sb.rpc('sales_ranking',{p_from:f,p_to:t}).then(function(res){ if(RANK.key!==key) return; RANK=res.error?{key:key,err:errText(res.error)}:{key:key,d:res.data||{}}; schedule(); }); }
+  var by=ui.rankBy||'total';
+  var pick=h('div',{class:'row'},btn('By amount',function(){ ui.rankBy='total'; schedule(); },by==='total'?'primary small':'small'),btn('By number sold',function(){ ui.rankBy='n'; schedule(); },by==='n'?'primary small':'small'));
+  if(!RANK.d) return section('What sells most',pick,h('div',{class:'panel empty'},RANK.err||'Loading.'));
+  var d=RANK.d, open=ui.rankOpen||{};
+  function list(k,title,nLabel,extra){
+    var rows=(d[k]||[]).slice().sort(function(a,b){ return by==='n'?(b.n-a.n)||(b.total-a.total):(b.total-a.total)||(b.n-a.n); });
+    if(!rows.length) return null;
+    var all=Number(rows.reduce(function(s2,x){ return s2+Number(x.total||0); },0)), many=rows.length>10&&!open[k];
+    var cols=[{label:'',num:true,cell:function(x){ return String(rows.indexOf(x)+1); }},{label:title,cell:function(x){ return h('span',null,h('span',{class:'notr'},x.name),x.shop?h('small',{class:'sub'},' '+x.shop):null); }},
+      {label:nLabel,num:true,cell:function(x){ return String(x.n); }}];
+    if(extra) cols.push({label:extra,num:true,cell:function(x){ return String(x.nights||0); }});
+    cols.push({label:'Amount',num:true,cell:function(x){ return thb(x.total)||'0 THB'; }},{label:'Share',num:true,cell:function(x){ return all?Math.round(Number(x.total||0)/all*100)+'%':''; }});
+    return h('div',null,h('h3',{class:'subhead'},title),table(cols,many?rows.slice(0,10):rows,''),
+      many?linkBtn('Show all '+rows.length,function(){ open[k]=true; ui.rankOpen=open; schedule(); }):null);
+  }
+  var parts=[list('packages','Packages','Sold'),list('products','Shop and cafe','Sold'),list('privates','Privates and treatments','Booked'),list('coaches','Privates by coach','Privates'),list('rooms','Rooms','Stays','Nights'),list('rentals','Rentals','Rentals','Days')].filter(Boolean);
+  return section('What sells most',pick,h('div',{class:'panel pad'},parts.length?parts:h('p',{class:'sub'},'Nothing sold on these dates.'),
+    h('p',{class:'sub'},'Packages by the day they were bought, shop and cafe by the sale, privates and treatments by their date (ones from a pack show 0 THB, their money is in the pack), rooms and rentals by the day they start. Amounts are the price, not money taken.')));
+}
 function vReport(){
   var r=ui.report;
   if(!r&&!ui.repBusy){ ui.repBusy=true; var f=ui.repFrom||ymd(new Date()), t=ui.repTo||f; Promise.all([sb.rpc('shop_sales',{p_from:f,p_to:t}).then(must),sb.rpc('shop_shifts_list',{p_from:f,p_to:t}).then(must),sb.rpc('money_in',{p_from:f,p_to:t}).then(must)]).then(function(d){ ui.repBusy=false; ui.report=d[0]; ui.report.shifts=d[1]||[]; ui.report.money=d[2]||{payments:[],owed:0}; schedule(); }).catch(function(e){ ui.repBusy=false; toast(errText(e)); }); }
@@ -8821,7 +8855,7 @@ function vReport(){
   var orders=r?r.orders:[], paid=orders.filter(function(o){ return o.status==='paid'||o.status==='room'; });
   var today=ymd(new Date()), mStart=today.slice(0,8)+'01', lmEnd=addDays(mStart,-1), lmStart=lmEnd.slice(0,8)+'01';
   function setRange(a,b){ ui.repFrom=a; ui.repTo=b; ui.report=null; schedule(); }
-  var ranges=h('div',{class:'row wrap'},[['Today',today,today],['Yesterday',addDays(today,-1),addDays(today,-1)],['This week',weekStart(today),today],['This month',mStart,today],['Last month',lmStart,lmEnd]].map(function(x){
+  var ranges=h('div',{class:'row wrap'},[['Today',today,today],['Yesterday',addDays(today,-1),addDays(today,-1)],['This week',weekStart(today),today],['This month',mStart,today],['Last month',lmStart,lmEnd],['Last 3 months',addDays(today,-90),today],['This year',today.slice(0,4)+'-01-01',today]].map(function(x){
     var on=(ui.repFrom||today)===x[1]&&(ui.repTo||ui.repFrom||today)===x[2]; return btn(x[0],function(){ setRange(x[1],x[2]); },on?'primary small':'small'); }));
   var P=(r&&r.money&&r.money.payments)||[];
   var shopIn=paid.filter(function(o){ return o.method!=='room'; }).reduce(function(t,o){ return t+o.total; },0), toRooms=paid.filter(function(o){ return o.method==='room'; }).reduce(function(t,o){ return t+o.total; },0);
@@ -8841,6 +8875,7 @@ function vReport(){
         h('div',null,h('b',null,thb(inPk)||'0 THB'),' packages'),h('div',null,h('b',null,thb(inPv)||'0 THB'),' privates'),h('div',null,h('b',null,thb(inRm)||'0 THB'),' room bills')),
       h('p',{class:'sub'},(toRooms?thb(toRooms)+' of shop sales went on room bills and is counted when the bill is paid. ':'')+'Customers owe '+(thb(r.money.owed)||'0 THB')+' in total.'+(rl?' Package money shows under a shop when it was taken during a shift there.':'')),
       table([{label:'How',cell:function(x){ return payName(x[0]); }},{label:'Total',num:true,cell:function(x){ return thb(x[1]); }}],Object.keys(allM).sort(function(a,b){ return allM[b]-allM[a]; }).map(function(k){ return [k,allM[k]]; }),'No money in.'))),
+    r?rankSection(r.from||ui.repFrom||ymd(new Date()),r.to||ui.repTo||ui.repFrom||ymd(new Date())):null,
     !r||byDay.length<2?null:section(long?'By month':'By day',null,table([{label:long?'Month':'Day',cell:function(x){ return long?parseYmd(x.k+'-01').toLocaleDateString(LOC(),{month:'long',year:'numeric'}):fmtDate(x.k); }},
       {label:'Shop',num:true,cell:function(x){ return thb(x.shop)||''; }},{label:'Packages',num:true,cell:function(x){ return thb(x.pk)||''; }},{label:'Privates',num:true,cell:function(x){ return thb(x.pv)||''; }},
       {label:'Rooms',num:true,cell:function(x){ return thb(x.rm)||''; }},{label:'Total',num:true,cell:function(x){ return h('b',null,thb(x.shop+x.pk+x.pv+x.rm)||'0 THB'); }}],byDay,'')),
@@ -10891,7 +10926,7 @@ function vCustomers(){
       ctabs,
       custBill(c),
       me&&me.role==='manager'?emailOneSection(c):null,
-      me&&(me.role==='manager'||me.role==='coach')?intakePanel(c.id,true):null,
+      me&&(me.role==='manager'||me.role==='coach'&&featOn('coach_about'))?intakePanel(c.id,true):null,
       c.is_fighter?h('div',{class:'panel pad row'},chip('Fighter','ok'),h('b',null,c.fighter_name||c.name),c.fight_weight?h('span',{class:'sub'},c.fight_weight):null,chip(c.fighter_free?'Free training':'Paid training',c.fighter_free?'ok':null),btn('Fights',function(){ ui.tab='fights'; schedule(); },'small')):null,
       h('div',{class:'panel pad kv'},
         h('div',null,h('small',null,'Level'),TIERS[c.tier]||'Train'),h('div',null,h('small',null,'Pricing'),GROUPS[c.price_group||'standard']),h('div',null,h('small',null,'Email'),c.email||'Not given'),
@@ -11412,6 +11447,7 @@ function vCoach(){
   var earned=doneM.reduce(function(t,p){return t+pShare(p);},0);
   var hol=sortBy(S.holidays.filter(function(x){return x.staff_id===me.id&&x.to>=day;}),'from');
   function moveBtn(p){ return p.reschedule?chip('Move asked, waiting for a manager','warn'):(p.status==='confirmed'?btn('Ask to move',function(){ askMove(p,'coach'); },'small'):null); }
+  function aboutBtn(p){ return featOn('coach_about')&&p.cid?btn(th?'เกี่ยวกับลูกค้า':'About them',function(){ delete INTAKE[p.cid]; aboutDlg(p.cid,p.customer); },'small'):null; }
   function doneBtn(p){ return p.status==='confirmed'?h('div',{class:'row'},btn('Mark done',function(){ setPrivate(p,{status:'done'},'Marked done.'); },'small'),moveBtn(p)):chip('Done','ok'); }
   var asks=mine.filter(function(p){ var r=p.reschedule; return r&&r.by==='customer'&&r.needs_coach&&!r.coach_agreed; });
   var todayRows=classes.map(function(c){return {time:ctime(c),what:c.title,who:'Group class',act:''};})
@@ -12506,7 +12542,7 @@ function vMine(){
   var doneP=all.filter(function(p){ return p.status==='done'&&p.date.slice(0,7)===prev; });
   function card(p,act,right){ return {when:when(p),title:p.customer,note:p.notes,right:right,act:act}; }
   var todayItems=classes.map(function(c){ return {t:c.time||'',when:ctime(c),title:c.title,note:C('group')}; })
-    .concat(todayP.map(function(p){ return {t:p.time||'',when:pSpan(p),title:C('privWith')(p.customer),right:p.arrived_at?chip((coLang()==='th'?'ลูกค้ามาแล้ว ':'Customer here ')+bkkTime(p.arrived_at),'ok'):null,note:p.notes,act:doneBtn(p)}; }));
+    .concat(todayP.map(function(p){ return {t:p.time||'',when:pSpan(p),title:C('privWith')(p.customer),right:p.arrived_at?chip((coLang()==='th'?'ลูกค้ามาแล้ว ':'Customer here ')+bkkTime(p.arrived_at),'ok'):null,note:p.notes,act:h('div',{class:'row'},doneBtn(p),aboutBtn(p))}; }));
   todayItems.sort(function(a,b){ return a.t<b.t?-1:a.t>b.t?1:0; });
   return [pageHead(C('work'),C('days')[wd]+' '+coDate(day),btn(C('other'),function(){ setUiLang(th?'en':'th'); })),coPushRow(),myJobs(),
     h('div',{class:'stats'},
@@ -12520,7 +12556,7 @@ function vMine(){
         btn(C('agree'),function(){ coachDo('coach_answer_move',{p_private:p.id,p_agree:true},C('sentMgr')); },'primary small'),
         btn(C('disagree'),function(){ coachDo('coach_answer_move',{p_private:p.id,p_agree:false},C('declined')); },'small'))}; }),'')):null,
     late.length?section(C('late'),null,cards(late.map(function(p){ return card(p,doneBtn(p)); }),'')):null,
-    section(C('coming'),null,cards(upcoming.map(function(p){ return card(p,moveBtn(p)); }),C('noComing'))),
+    section(C('coming'),null,cards(upcoming.map(function(p){ return card(p,h('div',{class:'row'},moveBtn(p),aboutBtn(p))); }),C('noComing'))),
     section(C('doneTitle'),null,cards(doneM.map(function(p){ return {when:coDate(p.date),title:p.customer,right:thb(p.share_thb)}; })
       .concat(doneM.length?[{when:C('total'),right:thb(sum(doneM))}]:[]),C('noneDone'))),
     CO.avail?hoursSection(CO.avail,null,loadCoach):null,
