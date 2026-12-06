@@ -492,7 +492,8 @@ function renderExtras(){
           el('span',{cls:'sub'},anyName(e,an)+', '+thb(packPrice(e.options,an))))); } }
     else if(e.kind==='day'){ if(sel.days==null) sel.days=n;
       var per=e.tiers&&e.tiers.length?e.tiers.map(function(t,i){ var lo=i?e.tiers[i-1].max+1:1; return (t.max>=999?lo+'+ days':lo+' to '+t.max+' days')+' '+thb(t.price); }).join(', ')+' a day':thb(e.price)+' a day';
-      var cb=el('input',{type:'checkbox','aria-label':'Add '+e.name}); cb.checked=!!sel.on; cb.onchange=function(){ sel.on=cb.checked; changed(); };
+      var cb=el('input',{type:'checkbox','aria-label':'Add '+e.name}); cb.checked=!!sel.on; cb.onchange=function(){ sel.on=cb.checked; sel.msg=null; changed(); };
+      if(sel.msg&&!sel.on) body.push(el('div',{cls:'sub',style:'color:var(--gold,#b8862f)'},sel.msg));
       var dn=el('input',{type:'number',min:'1',max:String(n),value:String(sel.days),'aria-label':'Days'}); dn.onchange=function(){ sel.days=Math.max(1,Math.min(n,Math.round(Number(dn.value)||n))); sel.on=true; changed(); };
       body.push(el('div',{cls:'sub'},per));
       body.push(el('div',{cls:'exrow'},el('label',null,cb,'Add'),el('label',null,'for',dn,'day'+(n===1?'':'s'))));
@@ -505,7 +506,14 @@ function renderExtras(){
     if(e.second) body.unshift(el('div',{cls:'sub'},'For the second guest.'));
     grid.appendChild(el('div',{cls:'ex c-'+cat+(on?' on':'')},el('div',{cls:'exrow',style:'justify-content:space-between'},el('h4',null,e.name),on?el('span',{cls:'exprice'},'Added: '+thb(price)):null),e.note?el('div',{cls:'exnote'},e.note):null,body)); }
 }
-function changed(){ renderExtras(); summary(); }
+/* day extras that cover the same thing (a meal plan already has breakfast): when the bigger one is for every guest, the smaller one is switched off with a note */
+function exOverlap(){ var L=(INFO.extras||[]).filter(function(e){ return e.kind==='day'&&EX[e.id]&&EX[e.id].on&&(e.covers||[]).length; });
+  L.forEach(function(a){ L.forEach(function(b){ if(a===b||!EX[a.id].on||!EX[b.id].on) return;
+    if(!(a.covers||[]).some(function(c){ return (b.covers||[]).indexOf(c)>=0; })) return;
+    if((Number(a.per_day)||1)<=(Number(b.per_day)||1)) return;
+    var all=!twoOn()||GUESTS<=1||(Number(EX[a.id].ppl)||1)>=GUESTS;
+    if(all){ EX[b.id].on=false; EX[b.id].msg=b.name+' is already in your '+a.name.toLowerCase()+'.'; } }); }); }
+function changed(){ exOverlap(); renderExtras(); summary(); }
 function summary(){
   if(!pick) return; var r=Q.rooms.filter(function(x){ return x.id===pick.id; })[0], g=group(r.group), rr=room(pick.id), ex=exTotal(), tot=r.total+ex;
   var lines=[el('div',null,el('span',null,'Room, '+Q.nights+' night'+(Q.nights===1?'':'s')),el('span',null,thb(r.full||r.total)))];
