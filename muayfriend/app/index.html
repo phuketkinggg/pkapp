@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=300"></script>
+<script src="changelog.js?v=301"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1116,6 +1116,7 @@ var FEATURES=[
   {k:'affiliates',g:'Marketing',n:'Affiliates',d:'People who send you customers get their own links to any page, package or course on your website, and earn a share of what is booked or bought through them.',tabs:['affiliates']},
   {k:'receipt_send',g:'Selling',n:'Send receipts',d:'A Receipt button on packages, privates and till sales: send the customer a receipt by email, WhatsApp, LINE or text, show a QR to scan, or copy the link. The receipt page can be saved as a PDF.'},
   {k:'delivery_apps',g:'Selling',n:'Delivery app orders',d:'Grab, LINE MAN, foodpanda or any delivery app. Each app gets a button at the till: add the items, type the app\'s order number and total, and it goes to the kitchen. Accounts books the sale and the app\'s commission. Upload the app\'s statement in Accounts to match every order, book the real commission and see any order that was missed. Set the apps in Settings, Money.',def:false,spa:false},
+  {k:'app_order_expiry',g:'Selling',n:'Clear unpaid app orders',d:'Packages a customer orders in the app to pay at the desk cancel themselves if nobody pays or uses them within 7 days (change the days in Settings, Money). Keeps what people owe clean. Nothing paid is touched, and room booking extras follow their booking.',def:true,spa:true},
   {k:'desk_code',g:'Selling',n:'Front desk code',d:'A 6 digit code a manager sets in Settings, Money. On the check in screen the front desk types it to confirm what you allow: mark cash or PromptPay as paid so the person can check in, let someone check in now and pay later, and leave desk mode. After 5 wrong codes it locks for 15 minutes, and every use is listed for the manager.'},
   {k:'pay_prompt',g:'Selling',n:'Please pay now at check in',d:'When someone checks in and owes money for a package or private, the check in screen says Please pay now with the amount and a card or QR button, and staff see them under Needs action now.'},
   {k:'card_fee_lock',g:'Selling',n:'Card fee always charged',d:'When someone pays by card, the card fee is always added on and the front desk cannot take it off or lower it. Only a manager can let a customer off the card fee. Off: anyone at the desk can untick it.'},
@@ -1204,7 +1205,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=224; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=225; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -12067,6 +12068,17 @@ function ownHand(){ var ms=S.staff.filter(function(x){ return x.active!==false&&
     onSave:function(v){ if(!confirm('Hand over the business? You can not undo this yourself.')) return 'Not handed over.'; return sb.rpc('owner_set',{p_staff:v.who}).then(must).then(function(){ ownLoad(); }); },doneMsg:'Handed over.'}); }
 /* the front desk code: set it, choose what it can confirm, see who used it */
 var DESKC=null;
+/* unpaid app orders cancel themselves after a number of days (feature app_order_expiry, app_settings app_order_days) */
+var AOD=null;
+function appOrderSection(){
+  if(AOD===null){ AOD=false; sb.from('app_settings').select('value').eq('key','app_order_days').maybeSingle().then(function(r){ var d=parseInt(r&&r.data&&r.data.value,10); AOD=isNaN(d)?7:d; schedule(); }); }
+  if(AOD===false) return section('Unpaid app orders',null,h('p',{class:'sub'},'Loading.'));
+  var inp=h('input',{type:'number',min:'0',max:'90',value:String(AOD),style:'width:90px'});
+  return section('Unpaid app orders',null,h('div',{class:'panel pad'},
+    h('p',{class:'sub'},'Packages ordered in the customer app to pay at the desk cancel themselves when nobody pays or uses them within this many days. 0 keeps them until staff cancel them.'),
+    h('div',{class:'row',style:'align-items:center'},inp,h('span',null,'days'),btn('Save',function(){ var d=Math.max(0,Math.min(90,parseInt(inp.value,10)||0));
+      sb.from('app_settings').upsert({key:'app_order_days',value:String(d),updated_at:new Date().toISOString()}).then(must).then(function(){ AOD=d; toast(d?'Unpaid app orders now cancel after '+d+' days.':'Unpaid app orders now stay until staff cancel them.'); schedule(); }).catch(function(e){ toast(errText(e)); }); },'small'))));
+}
 function deskCodeSection(){
   if(DESKC===null){ DESKC=false; Promise.all([sb.rpc('desk_code_settings'),sb.rpc('desk_code_uses')]).then(function(r){ DESKC={s:r[0].data||{},uses:r[1].data||[]}; schedule(); }); }
   if(!DESKC) return section('Front desk code',null,h('p',{class:'sub'},'Loading.'));
@@ -12097,7 +12109,7 @@ function vSettings(){
   else if(t==='look') body=[themeSection(),storeSection(),promoSection()];
   else if(t==='plan') body=[planSection()];
   else if(t==='activity') body=[featOn('undo_delete')&&me&&me.role==='manager'?trashSection():null,featOn('error_log')&&me&&me.role==='manager'?errSection():null,histOk()?auditSection():null];
-  else if(t==='money') body=[payWaysSection(),ppSettings(),pxSettings(),mgr&&featOn('delivery_apps')?deliveryAppsSection():null,mgr&&featOn('desk_code')?deskCodeSection():null];
+  else if(t==='money') body=[payWaysSection(),ppSettings(),pxSettings(),mgr&&featOn('delivery_apps')?deliveryAppsSection():null,mgr&&featOn('desk_code')?deskCodeSection():null,mgr&&featOn('app_order_expiry')?appOrderSection():null];
   else if(t==='messages') body=[notifySection(),mailDraftsSection(),featOn('ai_learn')&&mgr?section('AI learning',btn('Open',aiLearnDlg,'small'),h('div',{class:'panel pad'},h('p',{class:'sub',style:'margin:0'},'The AI learns how your team answers from the last 6 months of chats. You check what it learned and choose which answers it may send by itself.'))):null,savedSection(),welcomeSection(),pkgWelcomeSection(),reviewSection(),renewSection()];
   else if(t==='master') body=[PLAT.owner?masterSection():null];
   else if(t==='website') body=[mgr&&featOn('gym_site')?gymSiteSection():null,mgr&&featOn('centre_sites')?centresSection():null,featOn('web_booking')?spaSiteSection():null,SPA?null:webPhotosSection(),mgr&&!SPA&&featOn('site_tour')&&can('settings')?tourSection():null,mgr&&!SPA&&(featOn('room_360')||featOn('stays'))&&can('settings')?room360Section():null,SPA?null:webTextSection(),SPA?null:blogSection()];
