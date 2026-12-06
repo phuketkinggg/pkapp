@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=299"></script>
+<script src="changelog.js?v=300"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -12950,7 +12950,8 @@ function vCHome(){
   var day=CU.today, wd=cuWd(), first=String(CU.me.name||'').split(' ')[0];
   var waiting=CU.purchases.filter(function(p){ return !cuUsable(p); });
   var mineP=CU.purchases.filter(cuUsable), live=mineP.filter(function(p){ return cuState(p).ok||cuState(p).status==='week_limit'; });
-  var past=mineP.filter(function(p){ return live.indexOf(p)<0; }).slice(0,3);
+  var soonP=mineP.filter(function(p){ return live.indexOf(p)<0&&cuState(p).status==='not_yet'; });
+  var past=mineP.filter(function(p){ return live.indexOf(p)<0&&soonP.indexOf(p)<0; }).slice(0,3);
   var mine=CU.checkins.filter(function(e){ return e.day===day; });
   var todayC=CU.classes.filter(function(c){ return Number(c.day)===wd&&!classOff(c,day); });
   var nextP=CU.privates.filter(function(p){ return p.date>=day&&(p.status==='confirmed'||p.status==='requested'); })[0];
@@ -12978,6 +12979,7 @@ function vCHome(){
     section('Today at the gym',btn('Full timetable',function(){ go('c_classes'); },'small'),cards(todayC.map(function(c){
       return {when:ctime(c),title:c.title,note:[c.discipline,c.coach?'with '+c.coach:null].filter(Boolean).join(', '),right:mine.some(function(e){ return e.class_id===c.id; })?chip('Checked in','ok'):null}; }),'No group classes today.')),
     learnHome(),
+    soonP.length?section('Coming up',null,cards(soonP.map(pkgCard),'')):null,
     past.length?section('Finished packages',null,cards(past.map(pkgCard),'')):null,
     affMeCard(),
     section('My details',btn('Edit',editMe,'small'),h('div',{class:'panel pad kv narrow'},
