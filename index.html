@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=302"></script>
+<script src="changelog.js?v=303"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1107,6 +1107,7 @@ var FEATURES=[
   {k:'affiliates',g:'Marketing',n:'Affiliates',d:'People who send you customers get their own links to any page, package or course on your website, and earn a share of what is booked or bought through them.',tabs:['affiliates']},
   {k:'receipt_send',g:'Selling',n:'Send receipts',d:'A Receipt button on packages, privates and till sales: send the customer a receipt by email, WhatsApp, LINE or text, show a QR to scan, or copy the link. The receipt page can be saved as a PDF.'},
   {k:'delivery_apps',g:'Selling',n:'Delivery app orders',d:'Grab, LINE MAN, foodpanda or any delivery app. Each app gets a button at the till: add the items, type the app\'s order number and total, and it goes to the kitchen. Accounts books the sale and the app\'s commission. Upload the app\'s statement in Accounts to match every order, book the real commission and see any order that was missed. Set the apps in Settings, Money.',def:false,spa:false},
+  {k:'bill_remove',g:'Selling',n:'Remove from a bill',d:'A Remove button on each line of a customer\'s bill: shop items come off the tab (with the PIN when the kitchen already has them), managers can take off an unpaid package or a private (keep it with no charge, or cancel it) with a reason saved in the customer\'s notes, and the room bill opens to remove charges.',def:true,spa:true},
   {k:'app_order_expiry',g:'Selling',n:'Clear unpaid app orders',d:'Packages a customer orders in the app to pay at the desk cancel themselves if nobody pays or uses them within 7 days (change the days in Settings, Money). Keeps what people owe clean. Nothing paid is touched, and room booking extras follow their booking.',def:true,spa:true},
   {k:'desk_code',g:'Selling',n:'Front desk code',d:'A 6 digit code a manager sets in Settings, Money. On the check in screen the front desk types it to confirm what you allow: mark cash or PromptPay as paid so the person can check in, let someone check in now and pay later, and leave desk mode. After 5 wrong codes it locks for 15 minutes, and every use is listed for the manager.'},
   {k:'pay_prompt',g:'Selling',n:'Please pay now at check in',d:'When someone checks in and owes money for a package or private, the check in screen says Please pay now with the amount and a card or QR button, and staff see them under Needs action now.'},
@@ -1196,7 +1197,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=225; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=226; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -10591,15 +10592,38 @@ function custBill(c){
   var L=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===c.id; }), shopTot=L.reduce(function(t,o){ return t+Number(o.total||0); },0);
   var o=customerOwes(c.id), total=shopTot+o.total; if(!total) return null;
   var lines=[];
-  L.forEach(function(x){ lines.push([fmtDate(ymd(new Date(x.at))),'Shop #'+x.number+': '+x.items.map(function(i){ return i.qty+' x '+i.name; }).join(', '),Number(x.total||0)]); });
-  sortBy(S.purchases.filter(function(p){ return p.customer_id===c.id&&owedOf(p)>0; }),'purchased_on').forEach(function(p){ lines.push([fmtDate(p.purchased_on),p.package_name||'Package',owedOf(p)]); });
-  sortBy(S.privates.filter(function(x){ return x.customer_id===c.id&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }),'date','time').forEach(function(x){ lines.push([fmtDate(x.date),'Private '+(x.time||'')+(x.coach_id?' with '+nameOf('staff',x.coach_id):''),Number(x.price_thb)]); });
-  if(o.stays) lines.push(['','Room bill',o.stays]);
+  var mgr=me&&me.role==='manager', canRm=featOn('bill_remove');
+  L.forEach(function(x){ lines.push([fmtDate(ymd(new Date(x.at))),'Shop #'+x.number+': '+x.items.map(function(i){ return i.qty+' x '+i.name; }).join(', '),Number(x.total||0),canRm?function(){ tabDlg(Object.assign({tab:c.name},x)); }:null]); });
+  sortBy(S.purchases.filter(function(p){ return p.customer_id===c.id&&owedOf(p)>0; }),'purchased_on').forEach(function(p){ lines.push([fmtDate(p.purchased_on),p.package_name||'Package',owedOf(p),canRm&&mgr?function(){ billRemovePkg(p); }:null]); });
+  sortBy(S.privates.filter(function(x){ return x.customer_id===c.id&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }),'date','time').forEach(function(x){ lines.push([fmtDate(x.date),'Private '+(x.time||'')+(x.coach_id?' with '+nameOf('staff',x.coach_id):''),Number(x.price_thb),canRm&&mgr?function(){ billRemovePriv(x); }:null]); });
+  if(o.stays){ var ost=sortBy((S.stays||[]).filter(function(st){ return st.customer_id===c.id&&(st.status==='booked'||st.status==='in')&&!st.settled; }),'check_in')[0];
+    lines.push(['','Room bill',o.stays,canRm&&ost?function(){ openBill(ost); }:null]); }
   return h('div',{class:'panel pad owebox'},
     h('div',{class:'row'},h('b',null,'Owes '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
       btn('PromptPay QR',function(){ L.length?promptPayAmount(c,total,'Bill'):deskPromptPay(c); },'small'),
       btn('Card payment link',function(){ cardLinkAsk(L.length?'bill':'customer',c.id,c.name,total); },'small')),
-    h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',null,l[1]),h('td',{class:'num'},thb(l[2]))); }))));
+    h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',null,l[1]),h('td',{class:'num'},thb(l[2])),canRm?h('td',{class:'num'},l[3]?linkBtn(l[1]==='Room bill'?'Open':'Remove',l[3]):null):null); }))));
+}
+/* take a package or a private off a customer's bill (feature bill_remove, managers) */
+function billNote(cid,t){ var c=byId('customers',cid); if(!c) return Promise.resolve(); var line=fmtDate(ymd(new Date()))+', '+((me&&me.name)||'Staff')+': '+t;
+  return sb.from('customers').update({notes:(c.notes?c.notes+'\n':'')+line}).eq('id',cid).then(function(){ c.notes=(c.notes?c.notes+'\n':'')+line; },function(){}); }
+function billRemovePkg(p){
+  if(Number(p.paid_thb)>0){ toast('Part of this is paid. Use Refund on the package instead, so the money is put right.'); return; }
+  openForm({title:'Remove '+(p.package_name||'this package'),note:'It comes off the bill and stays in the history as cancelled. Nothing is charged for it.',saveLabel:'Remove',doneMsg:'Removed from the bill.',
+    fields:[{key:'why',label:'Why',required:true,hint:'For example: added by mistake, or they changed their mind.'}],
+    onSave:function(v){ return sb.from('purchases').update({cancelled:true}).eq('id',p.id).select('id').then(must)
+      .then(function(){ return sb.from('food_plans').update({removed:true}).eq('purchase_id',p.id).then(function(){},function(){}); })
+      .then(function(){ return billNote(p.customer_id,'Removed from the bill: '+(p.package_name||'package')+', '+thb(owedOf(p))+'. '+v.why); })
+      .then(reloadMoney); }});
+}
+function billRemovePriv(x){
+  openForm({title:'Remove the charge for this private',note:'Private '+fmtDate(x.date)+' '+(x.time||'')+(x.coach_id?' with '+nameOf('staff',x.coach_id):'')+', '+thb(x.price_thb)+'. Choose what happens to the booking.',saveLabel:'Remove',doneMsg:'Removed from the bill.',values:{how:'free'},
+    fields:[{key:'how',label:'The private',type:'select',options:[['free','Keep it, no charge (it was free or paid elsewhere)'],['cancel','Cancel it (it is not happening)']]},
+      {key:'why',label:'Why',required:true,hint:'For example: paid through an agent, or booked by mistake.'}],
+    onSave:function(v){ var go=v.how==='cancel'?sb.rpc('private_cancel',{p_id:x.id,p_kind:'cancelled',p_reason:String(v.why).trim(),p_charged:false}):sb.from('privates').update({paid:true,method:'free',price_thb:0}).eq('id',x.id).select('id');
+      return go.then(must)
+        .then(function(){ return billNote(x.customer_id,'Private '+fmtDate(x.date)+' '+(v.how==='cancel'?'cancelled':'set to no charge')+' from the bill ('+thb(x.price_thb)+'). '+v.why); })
+        .then(function(){ return reload('privates'); }); }});
 }
 function payBill(c,L,o){
   var shopTot=L.reduce(function(t,x){ return t+Number(x.total||0); },0), total=shopTot+o.total;
