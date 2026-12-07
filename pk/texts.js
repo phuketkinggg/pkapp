@@ -961,7 +961,7 @@ window.PK_TEXTS=[{
 "id": "well_t31",
 "page": "Wellness",
 "label": "Small heading: Wellness and recovery",
-"text": "Wellness and recovery",
+"text": "Spa, sauna and ice bath in Kathu",
 "multi": false},
 {
 "id": "well_t32",
