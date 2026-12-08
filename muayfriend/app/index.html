@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=304"></script>
+<script src="changelog.js?v=305"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1116,6 +1116,7 @@ var FEATURES=[
   {k:'affiliates',g:'Marketing',n:'Affiliates',d:'People who send you customers get their own links to any page, package or course on your website, and earn a share of what is booked or bought through them.',tabs:['affiliates']},
   {k:'receipt_send',g:'Selling',n:'Send receipts',d:'A Receipt button on packages, privates and till sales: send the customer a receipt by email, WhatsApp, LINE or text, show a QR to scan, or copy the link. The receipt page can be saved as a PDF.'},
   {k:'delivery_apps',g:'Selling',n:'Delivery app orders',d:'Grab, LINE MAN, foodpanda or any delivery app. Each app gets a button at the till: add the items, type the app\'s order number and total, and it goes to the kitchen. Accounts books the sale and the app\'s commission. Upload the app\'s statement in Accounts to match every order, book the real commission and see any order that was missed. Set the apps in Settings, Money.',def:false,spa:false},
+  {k:'priv_pick_coach',g:'Training',n:'Choose the coach for each private',d:'When staff book a private (and on the kiosk), the coach starts empty and someone has to choose one, so privates do not land on the first coach in the list by mistake. A coach the customer asked for is still filled in. Off, the first coach (or the next in line at the till) is filled in.',def:true,spa:true},
   {k:'bill_remove',g:'Selling',n:'Remove from a bill',d:'A Remove button on each line of a customer\'s bill: shop items come off the tab (with the PIN when the kitchen already has them), managers can take off an unpaid package or a private (keep it with no charge, or cancel it) with a reason saved in the customer\'s notes, and the room bill opens to remove charges.',def:true,spa:true},
   {k:'app_order_expiry',g:'Selling',n:'Clear unpaid app orders',d:'Packages a customer orders in the app to pay at the desk cancel themselves if nobody pays or uses them within 7 days (change the days in Settings, Money). Keeps what people owe clean. Nothing paid is touched, and room booking extras follow their booking.',def:true,spa:true},
   {k:'desk_code',g:'Selling',n:'Front desk code',d:'A 6 digit code a manager sets in Settings, Money. On the check in screen the front desk types it to confirm what you allow: mark cash or PromptPay as paid so the person can check in, let someone check in now and pay later, and leave desk mode. After 5 wrong codes it locks for 15 minutes, and every use is listed for the manager.'},
@@ -1206,7 +1207,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=226; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=227; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -1942,7 +1943,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
       hint:'For a one time agency booking, pick the agency and type the guest name below.',
       onChange:function(v,set,get,setOpts,show){ setOpts('purchase_id',packOpts(v,p)); set('purchase_id',firstPack(v)); var a=agencySource(v); if(a) set('source_id',a.id); reprice(set,get,show); }},
     {key:'guest_name',label:'Guest name',hint:'Optional. The person training, if you know it. Coaches see it.'},
-    {key:'coach_id',label:'Coach',type:'select',options:opts(ch),def:p.preferred_coach_id||ch[0].id,onChange:function(v,set,get,o,show){ freeNow(v,set,get); reprice(set,get,show); }},
+    {key:'coach_id',label:'Coach',type:'select',required:true,options:featOn('priv_pick_coach')?opts(ch,'Choose a coach'):opts(ch),def:p.preferred_coach_id||(featOn('priv_pick_coach')?'':ch[0].id),onChange:function(v,set,get,o,show){ freeNow(v,set,get); reprice(set,get,show); }},
     {key:'rate_note',label:'Coach rate',type:'info',hide:!rl0},
     {key:'x_coaches',label:'More coaches',type:'checks',hide:!featOn('private_team'),options:ch.map(function(c){ return [c.id,c.name]; }),def:team0.coaches,hint:'Tick any other coaches teaching this private. Each is blocked for that time and sees it in their app. The main coach is the one above.'},
     {key:'x_share',label:'Each extra coach gets (THB)',type:'number',hide:!featOn('private_team'),def:team0.share,hint:'Leave empty to pay each extra coach the same as the main coach.'},
@@ -8971,7 +8972,7 @@ function tillPrivate(){
     if(co&&co.private_rate_thb) pr=co.private_rate_thb; return pr; }
   var now=new Date(), t0=pHM(Math.ceil((now.getHours()*60+now.getMinutes())/30)*30), d0=ymd(now), c0=tillCoachOpts(d0,t0,60);
   openForm({title:'Book a private',saveLabel:'Book it',doneMsg:'Private booked.',
-    values:{who:'old',date:d0,time:t0,minutes:'60',coach_id:c0[0]&&c0[0][0],pay:'now',price_thb:price(null,c0[0]&&c0[0][0],'')},
+    values:{who:'old',date:d0,time:t0,minutes:'60',coach_id:featOn('priv_pick_coach')?'':(c0[0]&&c0[0][0]),pay:'now',price_thb:price(null,featOn('priv_pick_coach')?'':(c0[0]&&c0[0][0]),'')},
     fields:[
       {key:'who',label:'Customer',type:'select',options:[['old','Old customer, find their name'],['new','New customer']],onChange:function(v,set,get,o,show){ ['find','customer_id'].forEach(function(k){ show(k,v==='old'); }); ['name','phone','email'].forEach(function(k){ show(k,v==='new'); }); if(v==='new'){ o('purchase_id',[['','Pay for this private']]); set('price_thb',price(null,get('coach_id'),'')); } }},
       {key:'find',label:'Find them',live:true,hint:'Type their name, phone or email.',onChange:function(v,set,get,o,show){ var m=match(v); o('customer_id',m); var cid=m[0][0]; o('purchase_id',cid?packOpts(cid,{}).map(function(x){ return [x[0],x[0]?'Use their pack: '+x[1]:'Pay for this private']; }).reverse():[['','Pay for this private']]); set('price_thb',price(cid,get('coach_id'),get('purchase_id'))); show('pay',!get('purchase_id')); show('price_thb',!get('purchase_id')); }},
@@ -8980,7 +8981,7 @@ function tillPrivate(){
       {key:'date',label:'Day',type:'date',required:true,onChange:function(v,set,get,o){ o('coach_id',tillCoachOpts(v,get('time'),get('minutes'))); }},
       {key:'time',label:'Start time',type:'time',required:true,onChange:function(v,set,get,o){ o('coach_id',tillCoachOpts(get('date'),v,get('minutes'))); }},
       {key:'minutes',label:'How long',type:'select',options:[['60','1 hour'],['90','1 hour 30 minutes'],['120','2 hours']],onChange:function(v,set,get,o){ o('coach_id',tillCoachOpts(get('date'),get('time'),v)); }},
-      {key:'coach_id',label:'Coach',type:'select',options:c0,hint:'Free coaches first. Next in line is the free coach with the fewest privates this week.',onChange:function(v,set,get){ set('price_thb',price(get('who')==='old'?get('customer_id'):null,v,get('purchase_id'))); }},
+      {key:'coach_id',label:'Coach',type:'select',required:true,options:featOn('priv_pick_coach')?[['','Choose a coach']].concat(c0):c0,hint:'Free coaches first. Next in line is the free coach with the fewest privates this week.',onChange:function(v,set,get){ set('price_thb',price(get('who')==='old'?get('customer_id'):null,v,get('purchase_id'))); }},
       {key:'purchase_id',label:'Paid with',type:'select',options:[['','Pay for this private']],onChange:function(v,set,get,o,show){ show('pay',!v); show('price_thb',!v); set('price_thb',price(get('customer_id'),get('coach_id'),v)); }},
       {key:'price_thb',label:'Price (THB)',type:'number'},
       {key:'pay',label:'Payment',type:'select',options:[['now','Paying now'],['later','Not paid yet: To be paid']]}],
@@ -13989,11 +13990,11 @@ function kPrivate(c){
   var p0=paysFor(d0), c0=coachesFor(d0);
   if(!p0.opts.length){ ui.kerr='Privates can not be booked here yet. See the front desk.'; schedule(); return; }
   kIdle(150000);
-  openForm({title:'Book a private',note:'Today or another day in the next two weeks. Your coach sees it straight away.',saveLabel:'Book my private',values:{date:d0,time:timesFor(d0)[0],coach_id:c0[0]&&c0[0].id,pay:p0.opts[0][0]},fields:[
+  openForm({title:'Book a private',note:'Today or another day in the next two weeks. Your coach sees it straight away.',saveLabel:'Book my private',values:{date:d0,time:timesFor(d0)[0],coach_id:featOn('priv_pick_coach')?'':(c0[0]&&c0[0].id),pay:p0.opts[0][0]},fields:[
     {key:'date',label:'Day',type:'select',options:days,onChange:function(v,set,get,setOpts){ var t=timesFor(v); setOpts('time',t.map(function(x){ return [x,x]; })); set('time',t[0]||'');
       var cc=coachesFor(v); setOpts('coach_id',cc.map(function(x){ return [x.id,x.name]; })); set('coach_id',cc[0]?cc[0].id:''); var pp=paysFor(v); setOpts('pay',pp.opts.length?pp.opts:[['','No way to pay on that day']]); set('pay',pp.opts.length?pp.opts[0][0]:''); }},
     {key:'time',label:'Start time',type:'select',options:timesFor(d0).map(function(x){ return [x,x]; })},
-    {key:'coach_id',label:'Coach',type:'select',options:c0.map(function(x){ return [x.id,x.name]; })},
+    {key:'coach_id',label:'Coach',type:'select',required:true,options:(featOn('priv_pick_coach')?[['','Choose a coach']]:[]).concat(c0.map(function(x){ return [x.id,x.name]; }))},
     {key:'pay',label:'How I pay',type:'select',options:p0.opts}],
     onSave:function(v){ if(!v.coach_id) return 'No coach is free that day. Pick another day.'; if(!v.time) return 'Pick a time.'; if(!v.pay) return 'Your package does not cover that day. Pick another day, or see the front desk.';
       var busy=coachBusy(v.coach_id,v.date,v.time,null); if(busy) return busy+' Pick another coach or time.';
