@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=305"></script>
+<script src="changelog.js?v=306"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1198,7 +1198,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=227; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=228; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3845,6 +3845,23 @@ function rentLoad(){ if(RENT.busy) return Promise.resolve(); RENT.busy=true; REN
   return Promise.all([sb.from('rental_items').select('*').order('sort').order('name'),sb.from('rentals').select('*').gte('ends_on',since).order('starts_on'),sb.rpc('rental_paid'),
     sb.from('app_settings').select('value').eq('key','rental_contract').maybeSingle()]).then(function(r){
     RENT.items=r[0].data||[]; RENT.list=r[1].data||[]; RENT.paid=r[2].data||{}; RENT.tpl=(r[3].data&&r[3].data.value)||''; RENT.busy=false; schedule(); }).catch(function(e){ RENT.busy=false; RENT.items=RENT.items||[]; RENT.list=RENT.list||[]; toast(errText(e)); }); }
+/* a customer's rentals on their customer page, all dates (feature rentals) */
+var CRENT={};
+function custRentals(c){
+  if(!RENT.items&&!RENT.busy) rentLoad();
+  if(CRENT[c.id]===undefined){ CRENT[c.id]=null; sb.from('rentals').select('*').eq('customer_id',c.id).order('starts_on',{ascending:false}).then(function(r){ CRENT[c.id]=r.data||[]; schedule(); }); }
+  var L=(CRENT[c.id]||[]).filter(function(r){ return r.status!=='cancelled'&&!r.hold_until; });
+  if(!L.length) return null;
+  var st={booked:'Booked',out:'Out now',back:'Returned'};
+  return section('Rentals',null,table([
+    {label:'Item',cell:function(r){ var it=rentItem(r.item_id); return (it.name||'Rental')+(it.plate?' ('+it.plate+')':''); }},
+    {label:'Dates',cell:function(r){ return fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on); }},
+    {label:'Status',cell:function(r){ return chip(st[r.status]||r.status,r.status==='out'?'warn':r.status==='back'?'ok':null); }},
+    {label:'Price',num:true,cell:function(r){ return thb(r.price_thb)||'0 THB'; }},
+    {label:'To pay',num:true,cell:function(r){ var o=rentOwe(r); return o?chip(thb(o),'warn'):chip('Paid','ok'); }},
+    {label:'Deposit',cell:function(r){ return r.deposit_thb?thb(r.deposit_thb)+(r.deposit_state?' '+r.deposit_state:''):''; }},
+    {label:'',cell:function(r){ return btn('Open',function(){ delete CRENT[c.id]; rentEdit(r); },'small'); }}],L,''));
+}
 function rentWho(r){ return r.customer_id?nameOf('customers',r.customer_id):(r.guest_name||'Guest'); }
 function rentItem(id){ return (RENT.items||[]).filter(function(x){ return x.id===id; })[0]||{}; }
 function rentOwe(r){ return Math.max(0,(r.price_thb||0)-(Number(RENT.paid[r.id])||0)); }
@@ -10998,6 +11015,7 @@ function vCustomers(){
           {label:'Extras on bill',num:true,cell:function(st){ var x=extrasTotal(st); return x?thb(x):''; }},
           {label:'To pay',num:true,cell:function(st){ var o=(st.settled?0:Math.max(0,billTotal(st)))+stayExtras(st).reduce(function(t,x){ return t+x.owe; },0); return o?chip(thb(o),'warn'):chip(st.settled?'Settled':'Nothing','ok'); }},
           {label:'',cell:function(st){ return h('div',{class:'row'},btn('Bill',function(){ openBill(st); },'small'),st.status==='booked'||st.status==='in'?btn('Extend',function(){ extendStay(st); },'small'):null,btn('Edit',function(){ editStay(st); },'small')); }}],sts,'')):null; })(),
+      featOn('rentals')?custRentals(c):null,
       custChats(c),
       staySharePanel(c),
       foodPlansPanel(c),
