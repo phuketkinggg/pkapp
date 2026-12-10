@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=306"></script>
+<script src="changelog.js?v=307"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1047,6 +1047,7 @@ var FEATURES=[
   {k:'pkg_welcome',g:'Selling',n:'Package welcome email',d:'When someone buys a training package on your website and it is paid, they get a welcome email by themselves: their package and start date, your class times, how to get the app and sign in, what to bring and where you are. Change the wording in Settings, Messages, Package welcome email.'},
   {k:'course_welcome',g:'Training',n:'Course welcome email',d:'When someone gets an online course (bought on the website, with a package or a stay, or given at the desk) they get an email by themselves: how to get the app and sign in, where the course is, and what opens on which day. Each course has its own wording: open the course and tap Welcome email.'},
   {k:'fighter_apply',g:'Training',n:'Fighter applications',d:'A Fighters page on your website where people apply to fight for your gym: their record, weight, experience, social media and when they want to come. Applications show in Customers, Fighters, where you accept them (they become a customer marked as a fighter) or decline.',spa:false},
+  {k:'aff_after_stay',g:'Selling',n:'Partners earn on rooms after the stay',d:'A partner earns on a room once the guest has finished their stay, not when they arrive, so a stay cut short or cancelled at the last minute is never paid out. Packages and courses still count once they are paid.',def:false,spa:false},
   {k:'aff_welcome',g:'Selling',n:'Partner welcome pack',d:'A Welcome pack button on each partner (Referrals): one email with their link, what they earn, links to your main pages, how to sign in to the app to see their bookings and earnings, and tips for using their link. Their app account is made from their email if they have none. You read it and press Send. Change the wording in Referrals, Welcome email.'},
   {k:'custom_deals',g:'Selling',n:'Custom deals',d:'Managers can sell a package as a custom deal: their own length (for example 4 months) and their own price, with Fitness Zone included if they like, starting on the first visit, today or a chosen date. In Sell a package, tick Custom deal.',def:true,spa:true},
   {k:'view_as',g:'Team',n:'View the app as someone on the team',d:'Managers get View as at the top: pick a coach, housekeeper, kitchen or front desk login and see the app exactly as they see it, with their own jobs, privates and rooms, to check how everything works for them. Nothing can be changed while viewing.'},
@@ -1198,7 +1199,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=228; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=229; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3750,9 +3751,9 @@ function affDlg(a){
    The wording is a setting (app_settings aff_welcome) with {words} filled in; the manager reads it and presses Send. */
 var AFFW=null;
 var AFFW_DEF={subject:'Welcome to the {business} partner programme',
-  body:'Hi {first},\n\nWelcome on board, and thank you for working with us. Here is everything you need.\n\nYOUR LINK\n{link}\n\nWhen someone clicks your link and books or buys within {days} days, it counts for you. You earn {share}. A room counts once the guest arrives, a package or course once it is paid.\n\nLINKS TO SHARE\n{links}\n\nYOUR APP\nSee your link, every booking and what you have earned in our app:\n{app}\n{login}\nOn the Home page, scroll down to your partner card.\n\nHOW TO GET THE MOST FROM YOUR LINK\n1. Put your link in your Instagram, TikTok and YouTube bio.\n2. Add it to every story, post and video description about us.\n3. Send it on WhatsApp or LINE when someone asks about training or a stay.\n4. Use a page link for the right thing: the stay page for rooms, the prices page for training.\n5. Ask us for your QR code to print or show on your phone.\n\nAny questions, just reply to this email.\n\nSee you soon,\n{business}'};
+  body:'Hi {first},\n\nWelcome on board, and thank you for working with us. Here is everything you need.\n\nYOUR LINK\n{link}\n\nWhen someone clicks your link and books or buys within {days} days, it counts for you. You earn {share}. A room counts once the guest {roomwhen}, a package or course once it is paid.\n\nLINKS TO SHARE\n{links}\n\nYOUR APP\nSee your link, every booking and what you have earned in our app:\n{app}\n{login}\nOn the Home page, scroll down to your partner card.\n\nHOW TO GET THE MOST FROM YOUR LINK\n1. Put your link in your Instagram, TikTok and YouTube bio.\n2. Add it to every story, post and video description about us.\n3. Send it on WhatsApp or LINE when someone asks about training or a stay.\n4. Use a page link for the right thing: the stay page for rooms, the prices page for training.\n5. Ask us for your QR code to print or show on your phone.\n\nAny questions, just reply to this email.\n\nSee you soon,\n{business}'};
 function affWLoad(){ if(AFFW) return Promise.resolve(AFFW); return sb.from('app_settings').select('value').eq('key','aff_welcome').maybeSingle().then(function(r){ var v=null; try{ v=r.data&&r.data.value?JSON.parse(r.data.value):null; }catch(e){ v=null; } AFFW=v&&v.body?v:AFFW_DEF; return AFFW; }); }
-function affWEdit(){ affWLoad().then(function(t){ openForm({title:'Partner welcome email',note:'Sent when you press Send welcome pack on a partner. You read it before it goes. These words are filled in for each partner: {first} {name} {business} {link} {share} {days} {links} {app} {login} {email}. Delete puts the standard wording back.',
+function affWEdit(){ affWLoad().then(function(t){ openForm({title:'Partner welcome email',note:'Sent when you press Send welcome pack on a partner. You read it before it goes. These words are filled in for each partner: {first} {roomwhen} {name} {business} {link} {share} {days} {links} {app} {login} {email}. Delete puts the standard wording back.',
   values:{subject:t.subject,body:t.body},fields:[{key:'subject',label:'Subject',required:true},{key:'body',label:'Email',type:'textarea',rows:18,required:true}],saveLabel:'Save',doneMsg:'Saved.',
   onDelete:function(){ return sb.from('app_settings').delete().eq('key','aff_welcome').then(must).then(function(){ AFFW=AFFW_DEF; }); },
   onSave:function(v){ var val=JSON.stringify({subject:v.subject,body:v.body}); return sb.from('app_settings').upsert({key:'aff_welcome',value:val,updated_at:new Date().toISOString()}).select('key').then(must).then(function(){ AFFW={subject:v.subject,body:v.body}; }); }}); }); }
@@ -3769,7 +3770,7 @@ function affWelcome(a){
     var login=c&&c.user_id?'Sign in with '+em+' and your password. Forgot it? Tap Forgot password on the sign in page.':'Tap Create account and use this email: '+em+'. Use the same email, so your partner card is there when you sign in.';
     var share=a.rules?affRulesLine(a):Number(a.pct)+'% of what is booked or bought through your link';
     var links=affPages().slice(0,6).map(function(x){ return x[1]+': '+affUrl(x[0],a.code); }).join('\n');
-    var fill=function(x){ return String(x||'').replace(/\{(\w+)\}/g,function(m,k){ var v={first:String(a.name||'').split(' ')[0],name:a.name,business:BIZ_MAIN,link:affLink(a),share:share,days:String(a.days||60),links:links,app:app,login:login,email:em}[k]; return v!=null?v:m; }); };
+    var fill=function(x){ return String(x||'').replace(/\{(\w+)\}/g,function(m,k){ var v={roomwhen:featOn('aff_after_stay')?'has finished their stay':'arrives',first:String(a.name||'').split(' ')[0],name:a.name,business:BIZ_MAIN,link:affLink(a),share:share,days:String(a.days||60),links:links,app:app,login:login,email:em}[k]; return v!=null?v:m; }); };
     emailOne({id:c&&c.id||null,email:em},{to:em,subject:fill(t.subject),body:fill(t.body)}); })
   .catch(function(e){ toast(errText(e)); }); }
 /* the affiliate's own card in the member app */
@@ -3777,7 +3778,7 @@ var AFFME=null;
 function affMeCard(){
   var a=AFFME; if(!a) return null; var link=affLink(a), owed=affOwed(a);
   return section('Refer a friend, earn '+Number(a.pct)+'%',null,h('div',{class:'panel pad'},
-    h('p',{class:'sub'},'Share your link. When someone books a room or buys a training package or course through it, you earn '+Number(a.pct)+'% of the price: for a room once they arrive, for a package once it is paid.'),
+    h('p',{class:'sub'},'Share your link. When someone books a room or buys a training package or course through it, you earn '+Number(a.pct)+'% of the price: for a room '+(featOn('aff_after_stay')?'once they have finished their stay':'once they arrive')+', for a package once it is paid.'),
     h('div',{class:'kv',style:'overflow-wrap:anywhere'},h('div',null,h('small',null,'Your link'),link)),
     h('div',{class:'row wrap',style:'margin:10px 0'},btn('Copy link',function(){ copyText(link,'Link copied.'); },'primary small'),
       navigator.share?btn('Share',function(){ navigator.share({title:BIZ_MAIN,url:link}).catch(function(){}); },'small'):null),

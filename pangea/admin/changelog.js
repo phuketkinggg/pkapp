@@ -2,6 +2,7 @@
    Newest at the top. feature: the switch in Settings, Features, when it can be turned on or off.
    Write for any business: no business names, no em dashes, no "&". */
 window.CHANGELOG = [
+  {date: '2026-12-10', title: 'Partners earn on rooms after the stay', what: 'You can choose to pay partners on a room only once the guest has finished their stay, instead of when they arrive. Until then the booking shows as coming, so a stay cancelled or cut short at the last minute is never paid out. Their welcome email and partner card say so too.', feature: 'aff_after_stay'},
   {date: '2026-12-08', title: 'Rentals on the customer page', what: 'A customer\'s page now shows their rentals: what they rented, the dates, whether it is out or back, the price, what is still to pay and the deposit, with a button to open each one.', feature: 'rentals'},
   {date: '2026-12-08', title: 'Choose the coach for each private', what: 'Booking a private no longer fills in the first coach in the list. The coach starts empty and someone has to choose one, at the desk, at the till and on the kiosk, so privates do not land on the wrong coach by mistake. A coach the customer asked for is still filled in.', feature: 'priv_pick_coach'},
   {date: '2026-12-07', title: 'Website: better search titles', what: 'The spa page now says spa, herbal sauna and ice bath in its Google title, description and heading, so it can come up when people search for them. Clearer titles on the area map and online course pages, and the logo has a proper description for search engines and screen readers.'},
