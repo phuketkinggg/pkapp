@@ -47,10 +47,17 @@ let lastErr = "";
 let apnsJwt: { tok: string; at: number } | null = null;
 async function apnsToken() {
   if (apnsJwt && Date.now() - apnsJwt.at < 40 * 60e3) return apnsJwt.tok;
+  // Apple refuses a new token more often than about every 20 minutes, so every function shares one kept in the database
+  try {
+    const { data } = await admin.rpc("push_token_get", { p_name: "apns", p_max_age: 45 * 60 });
+    const d = data as { tok?: string; age?: number } | null;
+    if (d?.tok) { apnsJwt = { tok: d.tok, at: Date.now() - (d.age ?? 0) * 1000 }; return d.tok; }
+  } catch (_) { /* no shared token: make one */ }
   const key = await crypto.subtle.importKey("pkcs8", pemBytes(nenv("APNS_KEY")), { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const head = b64url(JSON.stringify({ alg: "ES256", kid: nenv("APNS_KEY_ID") })), body = b64url(JSON.stringify({ iss: nenv("APNS_TEAM_ID"), iat: Math.floor(Date.now() / 1000) }));
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(head + "." + body));
   apnsJwt = { tok: head + "." + body + "." + b64url(sig), at: Date.now() };
+  try { await admin.rpc("push_token_set", { p_name: "apns", p_tok: apnsJwt.tok }); } catch (_) { /* kept in memory only */ }
   return apnsJwt.tok;
 }
 let fcmAuth: { tok: string; exp: number; project: string } | null = null;
