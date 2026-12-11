@@ -59,7 +59,10 @@ COLORS = [  # brand colours: Massage Mate teal instead of Phuket King gold
 # their name, colours and icon. out: the folder under massagemate/
 VARIANTS = [
     {'out': 'demo', 'name': 'Massage Mate Demo Spa', 'short': 'Massage Mate', 'caps': 'MASSAGE MATE', 'colors': COLORS, 'bg': '#16352F', 'icon': None, 'cache': 'mm-demo-'},
+    # a paying shop (live): its own database (ref, key), its own website and email, no demo logins and no Massage Mate name anywhere
     {'out': 'karahill', 'name': 'Karahill Nail and Beauty', 'short': 'Karahill', 'caps': 'KARAHILL', 'bg': '#3B2E22', 'cache': 'mm-karahill-',
+     'live': True, 'ref': 'tflwzusiqnritiiphyha', 'key': 'sb_publishable_LIYWb8ZQuDwX7n-zud2oSw_V-PfOhBZ',
+     'web': 'https://karahillnail.com', 'domain': 'karahillnail.com', 'email': 'karahillspa@gmail.com', 'slug': 'karahill',
      'icon': os.path.join(ROOT, 'massagemate', 'brand', 'karahill-crown.png'), 'icon_bg': (247, 241, 232, 255),
      'colors': [('--gold:#B88A44; --gold-ink:#7A5720; --btn-bg:#101311;', '--gold:#9C7A55; --gold-ink:#6E5235; --btn-bg:#3B2E22;'),
                 ('--gold:#B88A44; --gold-ink:#CFA35C; --btn-bg:#B88A44;', '--gold:#C4A27A; --gold-ink:#D9BC96; --btn-bg:#C4A27A;')]},
@@ -71,7 +74,12 @@ def swap(text, extra=()):
     for a, b in list(SWAPS) + list(extra):
         if V['out'] != 'demo':
             b = b.replace('Massage Mate Demo Spa', V['name']).replace('MASSAGE MATE', V['caps'])
+        if V.get('live'):  # a paying shop: its own database, website and email instead of the demo's
+            b = (b.replace(MM_REF, V['ref']).replace(MM_KEY, V['key']).replace('https://massagemate.app', V['web'])
+                  .replace('hello@massagemate.app', V['email']).replace('massagemate-backup-', V['slug'] + '-backup-').replace('massagemate.app', V['domain']))
         text = text.replace(a, b)
+    if V.get('live'):
+        text = text.replace("(SPA?'Massage Mate':'Muay Friend')", "'your app support'").replace('Massage Mate', V['name'])
     return text
 
 
@@ -126,10 +134,14 @@ def build():
     os.makedirs(OUT)
     html = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
     html = swap(html, V['colors'])
-    pre = '<script>window.SHOP_TYPE="spa";window.DEMO_BRAND="' + V['short'] + '";window.DEMO_HOME="./";window.DEMO_LOGINS=' + json.dumps(LOGINS) + ';</script>\n'
+    if V.get('live'):  # a paying shop: no demo logins, its own name only
+        pre = '<script>window.SHOP_TYPE="spa";</script>\n'
+        html = html.replace('<title>' + V['name'] + '</title>', '<title>' + V['name'] + '</title><meta name="robots" content="noindex">', 1)
+    else:
+        pre = '<script>window.SHOP_TYPE="spa";window.DEMO_BRAND="' + V['short'] + '";window.DEMO_HOME="./";window.DEMO_LOGINS=' + json.dumps(LOGINS) + ';</script>\n'
+        html = html.replace('<title>' + V['name'] + '</title>', '<title>' + V['name'] + ' | Massage Mate demo</title><meta name="robots" content="noindex">', 1)
     html = html.replace('<script src="vendor/supabase-js', pre + '<script src="vendor/supabase-js', 1)
-    html = html.replace('<title>' + V['name'] + '</title>', '<title>' + V['name'] + ' | Massage Mate demo</title><meta name="robots" content="noindex">', 1)
-    left = [w for w in ('phuketking', PK_REF, 'Phuket King', 'Pangea') if w in html]
+    left = [w for w in ('phuketking', PK_REF, 'Phuket King', 'Pangea') + ((MM_REF, MM_KEY, 'massagemate', 'Massage Mate', 'MASSAGE MATE') if V.get('live') else ()) if w in html]
     if left:
         sys.exit('Phuket King text left in the Massage Mate demo: ' + ', '.join(left))
     open(os.path.join(OUT, 'index.html'), 'w', encoding='utf-8').write(html)
@@ -139,7 +151,7 @@ def build():
     open(os.path.join(OUT, 'sw.js'), 'w', encoding='utf-8').write(sw)
 
     man = json.load(open(os.path.join(ROOT, 'manifest.webmanifest'), encoding='utf-8'))
-    man.update({'name': V['name'], 'short_name': V['short'], 'description': V['name'] + ', a Massage Mate demo.',
+    man.update({'name': V['name'], 'short_name': V['short'], 'description': V['name'] if V.get('live') else V['name'] + ', a Massage Mate demo.',
                 'background_color': V['bg'], 'theme_color': V['bg']})
     json.dump(man, open(os.path.join(OUT, 'manifest.webmanifest'), 'w', encoding='utf-8'), indent=2)
 
@@ -170,6 +182,15 @@ def build():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import check_js
     if not check_js.check(os.path.join(OUT, 'index.html')): sys.exit('The build has broken JavaScript: fix the swap or the code.')
+    if V.get('live'):  # nothing of the demo or of Massage Mate may reach a paying shop's app or website
+        bad = []
+        for root, _, files in os.walk(OUT):
+            if os.sep + 'vendor' in root: continue
+            for f in files:
+                if not f.endswith(('.html', '.js', '.json', '.webmanifest')): continue
+                t = open(os.path.join(root, f), encoding='utf-8').read()
+                bad += [f + ': ' + w for w in (MM_REF, MM_KEY, 'massagemate.app', 'Massage Mate', 'MASSAGE MATE', 'MassageMateDemo') if w in t]
+        if bad: sys.exit('Demo or Massage Mate text left in ' + V['out'] + ': ' + ', '.join(bad))
     print('%s built in massagemate/%s/' % (V['name'], V['out']))
 
 

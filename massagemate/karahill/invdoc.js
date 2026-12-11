@@ -4,8 +4,8 @@
 'use strict';
 var DEF={prefix:'INV-',receipt_prefix:'RC-',pad:4,color:'#B8892E',terms:'Payment due within 7 days of the invoice date.',
   footer:'Thank you for your business.',
-  biz:{'Karahill Nail and Beauty':{name:'Karahill Nail and Beauty Muay Thai',address:'42/9 Moo 5, Patong, Phuket 83120, Thailand',phone:'+66 96 907 6150',email:'hello@massagemate.app',website:'massagemate.app',logo:'./icons/icon-512.png'},
-       'Guest Rooms':{name:'Guest Rooms',address:'Patong, Phuket, Thailand',phone:'+66 96 907 6150',email:'hello@massagemate.app',website:'massagemate.app',logo:''}}};
+  biz:{'Karahill Nail and Beauty':{name:'Karahill Nail and Beauty Muay Thai',address:'42/9 Moo 5, Patong, Phuket 83120, Thailand',phone:'+66 96 907 6150',email:'karahillspa@gmail.com',website:'karahillnail.com',logo:'./icons/icon-512.png'},
+       'Guest Rooms':{name:'Guest Rooms',address:'Patong, Phuket, Thailand',phone:'+66 96 907 6150',email:'karahillspa@gmail.com',website:'karahillnail.com',logo:''}}};
 var METHOD={transfer:'Bank transfer',cash:'Cash',card:'Card',qr:'PromptPay',stripe:'Card (online)',cheque:'Cheque',other:'Other',room:'Room bill',pack:'From a pack'};
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function money(n){ return Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}); }
