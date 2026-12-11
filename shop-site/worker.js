@@ -20,6 +20,8 @@ export default {
     let target;
     if (p === "/" || p === "/index.html") target = shop + "/site/index.html";
     else if (p.startsWith("/app/")) target = shop + p.slice(4);
+    // photos and logos saved in the app use full paths on the app server (/massagemate/brand/...): fetch them as they are
+    else if (p.startsWith("/massagemate/")) target = p;
     else target = shop + p;
 
     const res = await fetch(new Request(ORIGIN + target + url.search, {
