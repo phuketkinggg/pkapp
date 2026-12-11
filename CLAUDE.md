@@ -15,6 +15,8 @@ The apps are built for durability and utility: wherever a business could want it
 4. Database changes go in `supabase/sql/<name>.sql` and are applied to every database:
    live `jijnshwduhgegacfvpkh`, Muay Friend demo `yojllgjjekitbktzblcc`, Massage Mate demo `phjekupadmjwzrocahiv`.
    And to Pangea Global `tqqfhahchjwihwknyiwo` (Pangea's own database, same structure as live), and the free gyms (supabase/free, tools/mf_free_patch.py).
+   And to Karahill Nail and Beauty `tflwzusiqnritiiphyha` (a paying Massage Mate shop on its own database, copied from the Massage Mate demo on 11 Dec 2026;
+   its app is massagemate/karahill/, live variant in tools/build_massagemate.py, served on karahillnail.com by shop-site/).
    Patches that edit an existing function must check that they applied, and skip cleanly where a demo has an older version.
 5. New or changed text people read: the app is in English, Thai and Myanmar. Run `python3 tools/build_i18n.py --missing`,
    add Thai and Myanmar for those texts to `i18n/strings.json` (English -> [Thai, Myanmar]), then `python3 tools/build_i18n.py` and bump `I18N_V` in `index.html`.
