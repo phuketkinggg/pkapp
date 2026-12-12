@@ -59,3 +59,6 @@ grant execute on function public.support_join() to authenticated;
 grant execute on function public.support_leave() to authenticated;
 
 notify pgrst, 'reload schema';
+
+-- staff can only read the columns granted to them one by one: the app reads support too (12 Dec 2026, missing on the demos, Pangea and Karahill)
+grant select (support) on public.staff to authenticated;
