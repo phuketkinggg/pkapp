@@ -6,6 +6,7 @@
 // course_addon: the online course on offer, added to a package (Courses, Offer with packages), priced in the database
 // private: privates can book the first session in the same go ({coach, date, time, any, alt_date, alt_time}), a request until confirmed
 // status: after paying, the page asks if the payment went through (package name and start date only)
+// ticket: tickets to an outside event (event_tickets.sql); ticket_status: after paying, did it go through
 // When Stripe confirms (stripe-webhook), the database finds or adds the customer and adds the paid package.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -120,6 +121,28 @@ Deno.serve(async (req) => {
       try { url = await session(o, back, true); }
       catch (e) { if (!/promptpay|payment method/i.test(String((e as Error).message))) throw e; url = await session(o, back, false); }
       return json({ url, id: o.id, fee: o.fee ?? 0 });
+    }
+    // event tickets from the website (event_tickets.sql, feature tickets): paid by card or PromptPay through Stripe, then the desk reserves the seats
+    if (b.mode === "ticket") {
+      if (!KEY) return json({ error: "Card payment is not set up yet. WhatsApp us to book." });
+      if (!isId(b.event_id)) return json({ error: "Choose an event." });
+      const { data, error } = await admin.rpc("ticket_web_order", { p: { event_id: b.event_id, type: String(b.type ?? "").slice(0, 80), date: String(b.date ?? "").slice(0, 10),
+        qty: String(Math.min(Math.max(Math.round(Number(b.qty) || 1), 1), 50)), name: String(b.name ?? "").slice(0, 80), email: String(b.email ?? "").slice(0, 120),
+        phone: String(b.phone ?? "").slice(0, 30), note: String(b.note ?? "").slice(0, 300) } });
+      if (error) return json({ error: error.message });
+      const o = data as { id: string; amount: number; what: string; email: string; fee?: number; label?: string; kind?: string };
+      o.kind = "ticket"; o.what = "Tickets: " + o.what;
+      const back = backUrl(b.back);
+      const rule = await cardRule(); Object.assign(o, { label: cardLabel(o.amount, rule), fee: cardFee(o.amount, rule) });
+      let url: string;
+      try { url = await session(o, back, true); }
+      catch (e) { if (!/promptpay|payment method/i.test(String((e as Error).message))) throw e; url = await session(o, back, false); }
+      return json({ url, id: o.id, fee: o.fee ?? 0 });
+    }
+    if (b.mode === "ticket_status") {
+      if (!isId(b.ref)) return json({ error: "No order." });
+      const { data } = await admin.rpc("ticket_web_status", { p_id: b.ref });
+      return json(data ?? { error: "Order not found." });
     }
     if (b.mode === "rent_status") {
       if (!isId(b.ref)) return json({ error: "No booking." });

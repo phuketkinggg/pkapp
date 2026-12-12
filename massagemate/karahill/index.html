@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=307"></script>
+<script src="changelog.js?v=309"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -974,7 +974,7 @@ function moveReady(r){ return r.by==='coach'||!r.needs_coach||!!r.coach_agreed; 
 var COLS=['packages','staff','customers','purchases','classes','checkin_days','privates','sources','holidays','rooms','stays','charges','minibar'];
 var S={}; COLS.forEach(function(c){S[c]=[];});
 var db=null, allReady=false;
-var ALLTABS=[['today','Today'],['askai','Ask AI'],['shop','Shop'],['kitchen','Kitchen'],['stays','Stays'],['rentals','Rentals'],['housekeeping','Housekeeping'],['actions','Pending actions'],['work','Work log'],['receipts','Receipts'],['accounts','Accounts'],['customers','Customers'],['contacts','Contacts'],['email','Newsletters'],['social','Social media'],['affiliates','Affiliates'],['webpages','Web pages'],['sitestats','Website numbers'],['packages','Packages'],['timetable','Timetable'],['privates','Privates'],['fights','Fights'],['staff','Staff'],['hours','Staff hours'],['investor','Investor view'],['commission','Commission'],['coach','Coach view'],['custview','Customer view'],['emails','Emails'],['courses','Education'],['coaching','Coaching'],['settings','Settings']];
+var ALLTABS=[['today','Today'],['askai','Ask AI'],['shop','Shop'],['kitchen','Kitchen'],['stays','Stays'],['rentals','Rentals'],['tickets','Tickets'],['housekeeping','Housekeeping'],['actions','Pending actions'],['work','Work log'],['receipts','Receipts'],['accounts','Accounts'],['customers','Customers'],['contacts','Contacts'],['email','Newsletters'],['social','Social media'],['affiliates','Affiliates'],['webpages','Web pages'],['sitestats','Website numbers'],['packages','Packages'],['timetable','Timetable'],['privates','Privates'],['fights','Fights'],['staff','Staff'],['hours','Staff hours'],['investor','Investor view'],['commission','Commission'],['coach','Coach view'],['custview','Customer view'],['emails','Emails'],['courses','Education'],['coaching','Coaching'],['settings','Settings']];
 var TAB0={}; ALLTABS.forEach(function(t){ TAB0[t[0]]=t[1]; }); /* the standard names, before spa names and Master control names */
 var TABS=[];
 /* ---------- feature switches: each business turns parts of the app on or off (Settings, Features) ----------
@@ -1037,6 +1037,7 @@ var FEATURES=[
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
   {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
   {k:'rentals_web',g:'Selling',n:'Rentals online',d:'Customers book and pay for a rental on your website: they choose dates, see what is free and the price, and pay by card or PromptPay. The vehicle is held for 30 minutes while they pay, then it is booked, the customer is added, the rent is in the money taken and the desk gets a notice. The deposit is paid at hand over. Needs Rentals.',tabs:[],def:true},
+  {k:'tickets',g:'Selling',n:'Event tickets',d:'Sell tickets to outside events on your website, for example fight nights at a stadium, a show or a tour. Add each event with the nights it runs and its tickets, with your price and what you pay the venue. Customers choose the night, the seats and how many on the tickets page of your website and pay by card or Thai QR. You get a notice, reserve the seats with the venue, mark them reserved and email the customer. Tickets shows what to reserve, what is coming up and what you owe each venue.',tabs:['tickets'],def:false,spa:false},
   {k:'bill_weekly',g:'Rooms',n:'Settle room bills weekly',d:'While a guest is staying, Settle on their bill settles everything up to a day you pick (mini bar, cafe, privates and nights not paid yet) and the bill stays open for more. The date starts on your usual settle day (Friday, change it in the settle window). Settle all and close is still there, and at check out the bill closes as before. Off: Settle closes the bill.',tabs:[],def:true,spa:false},
   {k:'stay_tidy',g:'Rooms',n:'Tidy up rooms',d:'In Stays, Tidy up rooms suggests moving future bookings between rooms of the same type (set the type on each room), so free nights join up into longer stretches for new bookings. You tick the moves you want. Guests who have arrived, arrive today or came from another site calendar are not moved.',def:false,spa:false},
   {k:'learn_home',g:'Training',n:'Technique videos on Home',d:'Customers see free technique videos on their Home page. A tap plays the video in Learn.',spa:false},
@@ -1200,7 +1201,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=229; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=230; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3526,6 +3527,7 @@ function affPages(){
   var o=[['/','Home page'],['/prices','Prices and packages']];
   if(featOn('stays')) o.push(['/book','Book a stay']);
   if(featOn('rentals')&&featOn('rentals_web')) o.push(['/rentals','Rentals']);
+  if(featOn('tickets')) o.push(['/tickets','Event tickets']);
   if(!SPA) o.push(['/dtv','DTV visa'],['/wellness','Wellness and recovery']);
   if(featOn('courses')) o.push(['/courses','Online courses']);
   if(featOn('shop')) o.push(['/shop','Shop']);
@@ -4001,6 +4003,77 @@ function rentToday(){ if(!featOn('rentals')||!tabOn('rentals')) return null; if(
   return section('Rentals',btn('Open',function(){ go('rentals'); },'small'),cards(l.map(function(r){ var it=rentItem(r.item_id), late=r.status==='out'&&r.ends_on<today;
     return {when:r.status==='booked'?'Goes out':late?'Late back':'Back today',title:it.name+', '+rentWho(r),right:late?chip('Late','bad'):null,act:r.status==='booked'?btn('Hand over',function(){ rentOut(r); },'small primary'):btn('Back',function(){ rentBack(r); },'small primary')}; })
     .concat(svc.map(function(it){ return {when:'Service',title:it.name,note:rentDue(it).join('. '),act:btn('Log',function(){ rentSvc(it); },'small')}; })),'')); }
+/* ---------- Tickets (feature tickets): tickets to outside events sold on the website, for example a stadium's fight nights.
+   Paid online, then the desk reserves the seats with the venue and marks them reserved. Database: event_tickets.sql ---------- */
+var TIX={ev:null,list:null,busy:false,view:'orders',at:0};
+var TIX_DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+function tixLoad(){ if(TIX.busy) return Promise.resolve(); TIX.busy=true; TIX.at=Date.now();
+  return Promise.all([sb.from('ticket_events').select('*').order('sort').order('name'),sb.from('ticket_orders').select('*').neq('status','hold').gte('on_date',addDays(ymd(new Date()),-120)).order('on_date')]).then(function(r){
+    TIX.ev=r[0].data||[]; TIX.list=r[1].data||[]; TIX.busy=false; schedule(); }).catch(function(e){ TIX.busy=false; TIX.ev=TIX.ev||[]; TIX.list=TIX.list||[]; toast(errText(e)); }); }
+function tixEv(id){ return (TIX.ev||[]).filter(function(x){ return x.id===id; })[0]||{}; }
+function tixWho(o){ return o.customer_id?nameOf('customers',o.customer_id):(o.guest_name||'Guest'); }
+function tixNight(ev,d){ var n=(ev.nights||[]).filter(function(x){ return Number(x.day)===(new Date(d+'T00:00:00').getDay()+6)%7; })[0]; return n?[n.name,n.time].filter(Boolean).join(', '):''; }
+function tixMail(o){ var ev=tixEv(o.event_id), night=tixNight(ev,o.on_date);
+  var body='Hi '+String(tixWho(o)).split(' ')[0]+',\n\nYour tickets are reserved.\n\n'+ev.name+(ev.venue?', '+ev.venue:'')+'\n'+fmtDate(o.on_date)+(night?', '+night:'')+'\n'+o.type+' x '+o.qty+(o.venue_ref?'\nBooking reference: '+o.venue_ref:'')+'\n\nShow this email and your name at the ticket counter to collect your tickets. Arrive a little before the doors open.\n\nEnjoy the fights,\n'+BIZ_MAIN;
+  return 'mailto:'+encodeURIComponent(o.email||'')+'?subject='+encodeURIComponent('Your tickets: '+ev.name+', '+fmtDate(o.on_date))+'&body='+encodeURIComponent(body); }
+function tixCard(o){ var ev=tixEv(o.event_id), today=ymd(new Date()), st={paid:['To reserve','warn'],reserved:['Reserved','ok'],done:['Done','ok'],cancelled:['Cancelled','bad']}[o.status]||[o.status];
+  return {when:fmtDate(o.on_date)+(tixNight(ev,o.on_date)?', '+tixNight(ev,o.on_date):''),title:(ev.name||'Event')+', '+tixWho(o),
+    note:[o.type+' x '+o.qty,thb(o.price_thb)+' paid',o.venue_ref?'Reference '+o.venue_ref:null,o.phone,o.email,o.note].filter(Boolean).join('. '),right:chip(st[0],st[1]),
+    act:h('div',{class:'row'},o.status==='paid'?btn('Reserved',function(){ tixReserve(o); },'primary small'):null,o.status==='reserved'&&o.email?h('a',{class:'btn small',href:tixMail(o)},'Email them'):null,btn('Open',function(){ tixEdit(o); },'small'))}; }
+function vTickets(){
+  if(!TIX.ev||Date.now()-TIX.at>60000){ if(!TIX.busy) tixLoad(); if(!TIX.ev) return [pageHead('Tickets',''),h('div',{class:'panel empty'},'Loading.')]; }
+  var today=ymd(new Date()), L=TIX.list, todo=L.filter(function(o){ return o.status==='paid'; }), next=L.filter(function(o){ return o.status==='reserved'&&o.on_date>=today; }),
+    past=L.filter(function(o){ return (o.status==='reserved'||o.status==='done')&&o.on_date<today; }).reverse();
+  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['orders','Orders'],['events','Events and prices'],['venues','Owed to venues']].map(function(o){
+    return h('button',{type:'button','aria-pressed':TIX.view===o[0]?'true':'false',onclick:function(){ TIX.view=o[0]; schedule(); }},o[1]+(o[0]==='orders'&&todo.length?' ('+todo.length+')':'')); }));
+  var head=[pageHead('Tickets',todo.length+' to reserve, '+next.length+' coming up',h('div',{class:'row'},seg,btn('Add an event',function(){ tixEvEdit(); },'primary')))];
+  if(!TIX.ev.length) return head.concat([h('div',{class:'panel pad'},h('p',null,'Sell tickets to outside events on your website, for example fight nights at a stadium. Add the event with its nights and ticket prices, and what you pay the venue for each. Customers buy and pay on the tickets page of your website, you get a notice, reserve the seats with the venue and mark them reserved here.'),btn('Add an event',function(){ tixEvEdit(); },'primary'))]);
+  if(TIX.view==='events') return head.concat([section('Events',h('a',{class:'btn small',href:SITE_URL+'/tickets',target:'_blank',rel:'noopener'},'See the tickets page'),cards(TIX.ev.map(function(ev){
+    return {title:ev.name+(ev.venue?', '+ev.venue:''),note:[(ev.nights||[]).map(function(n){ return TIX_DAYS[n.day]; }).join(', ')||'Every night',(ev.types||[]).map(function(t){ return t.name+' '+thb(t.price)+(t.cost?' (you pay '+thb(t.cost)+')':''); }).join(', ')].join('. '),
+      right:ev.active===false?chip('Not on sale'):chip('On sale','ok'),act:btn('Edit',function(){ tixEvEdit(ev); },'small')}; }),''))]);
+  if(TIX.view==='venues'){ var by={}; L.filter(function(o){ return o.status==='reserved'||o.status==='done'; }).forEach(function(o){ var k=(tixEv(o.event_id).venue||tixEv(o.event_id).name||'Venue')+'|'+String(o.on_date).slice(0,7); if(!by[k]) by[k]={venue:k.split('|')[0],month:k.split('|')[1],n:0,sold:0,owe:0,open:0,ids:[]};
+      by[k].n+=o.qty; by[k].sold+=o.price_thb; by[k].owe+=o.cost_thb; if(!o.venue_paid_at){ by[k].open+=o.cost_thb; by[k].ids.push(o.id); } });
+    var rows=Object.keys(by).sort().reverse().map(function(k){ return by[k]; });
+    return head.concat([section('Owed to venues',null,table([{label:'Venue',cell:function(r){ return r.venue; }},{label:'Month',cell:function(r){ return fmtDate(r.month+'-01').replace(/^\d+ /,''); }},{label:'Tickets',num:true,cell:function(r){ return String(r.n); }},
+      {label:'Sold',num:true,cell:function(r){ return thb(r.sold); }},{label:'Their share',num:true,cell:function(r){ return thb(r.owe); }},{label:'Kept',num:true,cell:function(r){ return thb(r.sold-r.owe); }},
+      {label:'',cell:function(r){ return r.open?btn('Mark '+thb(r.open)+' paid',function(){ sb.from('ticket_orders').update({venue_paid_at:new Date().toISOString()}).in('id',r.ids).then(must).then(function(){ toast('Marked paid to '+r.venue+'.'); return tixLoad(); },function(e){ toast(errText(e)); }); },'small'):chip('Paid','ok'); }}],rows,'Nothing reserved yet.')),
+      h('p',{class:'sub'},'Their share is what you set to pay the venue for each ticket. Kept is what stays with you.')]); }
+  return head.concat([section('To reserve with the venue',null,cards(todo.map(tixCard),'Nothing to reserve.')),section('Reserved, coming up',null,cards(next.map(tixCard),'Nothing coming up.')),
+    past.length?section('Past',null,cards(past.slice(0,40).map(tixCard),'')):null]);
+}
+function tixReserve(o){ openForm({title:'Reserved with the venue',values:{venue_ref:o.venue_ref||''},fields:[{key:'venue_ref',label:'Booking reference from the venue (optional)'}],saveLabel:'Mark reserved',
+  onSave:function(v){ return sb.from('ticket_orders').update({status:'reserved',reserved_at:new Date().toISOString(),venue_ref:v.venue_ref||null}).eq('id',o.id).then(must).then(function(){ toast('Reserved. Tap Email them to send the details.'); return tixLoad(); }); }}); }
+function tixEdit(o){ var ev=tixEv(o.event_id);
+  openForm({title:(ev.name||'Tickets')+', '+tixWho(o),note:o.type+' x '+o.qty+', '+thb(o.price_thb)+' paid'+(o.paid_at?' '+fmtDate(String(o.paid_at).slice(0,10)):'')+'. Refunds are made in Stripe.',
+    values:{status:o.status,on_date:o.on_date,venue_ref:o.venue_ref||'',note:o.note||''},
+    fields:[{key:'status',label:'Status',type:'select',options:[['paid','Paid, to reserve'],['reserved','Reserved with the venue'],['done','Done'],['cancelled','Cancelled']]},{key:'on_date',label:'Night',type:'date'},{key:'venue_ref',label:'Booking reference from the venue'},{key:'note',label:'Notes',type:'textarea',rows:2}],
+    onSave:function(v){ var row={status:v.status,on_date:v.on_date,venue_ref:v.venue_ref||null,note:v.note||null}; if(v.status==='reserved'&&!o.reserved_at) row.reserved_at=new Date().toISOString();
+      return sb.from('ticket_orders').update(row).eq('id',o.id).then(must).then(tixLoad); }}); }
+function tixEvEdit(ev){ ev=ev||{active:true,min_days:1,max_qty:10,nights:[],types:[]};
+  var nl=(ev.nights||[]).map(function(n){ return [TIX_DAYS[n.day],n.name||'',n.time||''].join(' | '); }).join('\n'), tl=(ev.types||[]).map(function(t){ return [t.name,t.price,t.cost||'',t.note||''].join(' | '); }).join('\n');
+  openForm({title:ev.id?'Edit event':'Add an event',values:{name:ev.name||'',venue:ev.venue||'',about:ev.about||'',photo_url:ev.photo_url||'',nights:nl,types:tl,min_days:ev.min_days,max_qty:ev.max_qty,sort:ev.sort||0,active:ev.active!==false},
+    fields:[{key:'name',label:'Name',required:true,hint:'For example Fight night at the stadium.'},{key:'venue',label:'Venue',hint:'Where it is, shown on your website.'},{key:'about',label:'About',type:'textarea',rows:3},
+      {key:'photo_url',label:'Photo (shown on your website)',hint:'Tap Add a photo below, or paste a link.'},{key:'photo_btn',label:'',type:'info'},
+      {key:'nights',label:'Nights it runs, one a line: day | name | time',type:'textarea',rows:5,hint:'For example: Mon | Knockout night | 7 to 9 pm. Leave empty if it runs every night.'},
+      {key:'types',label:'Tickets, one a line: name | your price | what you pay the venue | note',type:'textarea',rows:6,required:true,hint:'For example: Ringside | 2500 | 2000 | Closest to the ring. Prices in THB.'},
+      {key:'min_days',label:'Book at least this many days ahead',type:'number',hint:'0 lets people book for tonight.'},{key:'max_qty',label:'Most tickets in one order',type:'number'},
+      {key:'sort',label:'Order on the page',type:'number'},{key:'active',label:'On sale',type:'checkbox',def:true}],
+    onSave:function(v){ var nights=[], types=[], bad=null;
+      String(v.nights||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); }), d=TIX_DAYS.map(function(x){ return x.toLowerCase(); }).indexOf(String(p[0]).slice(0,3).toLowerCase());
+        if(d<0) bad='Start each night with a day, for example Mon.'; else nights.push({day:d,name:p[1]||'',time:p[2]||''}); });
+      String(v.types||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); }), pr=Math.round(Number(String(p[1]||'').replace(/[^\d.]/g,''))), co=Math.round(Number(String(p[2]||'').replace(/[^\d.]/g,'')))||0;
+        if(!p[0]||!(pr>=20)) bad='Each ticket needs a name and a price, for example Ringside | 2500.'; else types.push({name:p[0],price:pr,cost:co,note:p[3]||''}); });
+      if(bad) return bad; if(!types.length) return 'Add at least one ticket.';
+      var row={name:v.name,venue:v.venue||null,about:v.about||null,photo_url:String(v.photo_url||'').trim()||null,nights:nights,types:types,min_days:Math.max(0,Math.round(Number(v.min_days)||0)),max_qty:Math.min(50,Math.max(1,Math.round(Number(v.max_qty)||10))),sort:Math.round(Number(v.sort)||0),active:!!v.active};
+      return (ev.id?sb.from('ticket_events').update(row).eq('id',ev.id):sb.from('ticket_events').insert(row)).select('id').then(must).then(tixLoad); },
+    onDelete:ev.id?function(){ return sb.from('ticket_events').update({active:false}).eq('id',ev.id).then(must).then(tixLoad); }:null});
+  var pb=document.getElementById('f-photo_btn'); if(pb) pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
+    shrinkPhoto(f,1600).then(function(blob){ var path='tickets/'+Date.now()+'.jpg'; return sb.storage.from('promos').upload(path,blob,{contentType:'image/jpeg',upsert:false}).then(function(r){ if(r.error) throw r.error; return sb.storage.from('promos').getPublicUrl(path).data.publicUrl; }); })
+      .then(function(url){ var x=document.getElementById('f-photo_url'); if(x) x.value=url; toast('Photo added. Tap Save.'); },function(e){ toast(errText(e)); }); }}); document.body.appendChild(inp); inp.click(); },'small'));
+}
+function tixToday(){ if(!featOn('tickets')||!tabOn('tickets')) return null; if(!TIX.ev||Date.now()-TIX.at>120000){ if(!TIX.busy) tixLoad(); if(!TIX.ev) return null; }
+  var l=(TIX.list||[]).filter(function(o){ return o.status==='paid'; }); if(!l.length) return null;
+  return section('Tickets to reserve',btn('Open',function(){ go('tickets'); },'small'),cards(l.map(tixCard),'')); }
 /* tidy up rooms (feature stay_tidy): move future bookings between rooms of the same type so free nights join up.
    Score of a room = sum of (free run length)^2 over the next 180 nights; a move is kept when the two rooms together score higher. */
 function stayTidyPlan(){ var today=ymd(new Date()), end=addDays(today,180), dn=function(d){ return Math.round(Date.parse(d+'T00:00:00Z')/864e5); }, T0=dn(today), T1=dn(end);
@@ -10201,7 +10274,7 @@ function vHousekeeping(){
 /* ---------- views ---------- */
 /* ---------- Today widgets: each part has a coloured title, and a manager sets the order for everyone ---------- */
 var TW=[['checkin','Check in','green'],['staff','Staff and coaches','blue'],['urgent','Needs action now','red'],['sales','Sales today','gold'],['notices','Notices and jobs','orange'],
-  ['checkedin','Checked in today','teal'],['privates','Privates today','purple'],['renewals','Renewals coming up','pink'],['housekeeping','Housekeeping','slate'],['replies','Replies to check','red'],['rentals','Rentals','teal']];
+  ['checkedin','Checked in today','teal'],['privates','Privates today','purple'],['renewals','Renewals coming up','pink'],['housekeeping','Housekeeping','slate'],['replies','Replies to check','red'],['rentals','Rentals','teal'],['tickets','Tickets to reserve','orange']];
 var TLAY=null;
 function loadTodayLayout(){ return sb.from('app_settings').select('value').eq('key','today_layout').maybeSingle().then(function(res){ try{ TLAY=res.data&&res.data.value?JSON.parse(res.data.value):null; }catch(e){ TLAY=null; } schedule(); },function(){}); }
 function twOf(id){ return TW.filter(function(w){ return w[0]===id; })[0]; }
@@ -10583,6 +10656,7 @@ function vToday(){
     notices:function(){ return [noticesBox(),dashTodo()]; },
     replies:function(){ return repliesBox(); },
     rentals:function(){ return rentToday(); },
+    tickets:function(){ return tixToday(); },
     sales:function(){ return todaySales(day); },
     checkedin:function(){ return [checkinsDay(day,entries)]; },
     privates:function(){ return [section('Privates today',btn('Book a private',function(){ editPrivate(); },'small'),table([
@@ -12169,7 +12243,7 @@ function vSettings(){
   else body=[mgr?stepsSection():null,mgr?contactSection():null,mgr?regionSection():null,mgr?migrSection():null,!mgr&&featOn('notify_choice')?notifySection():null,ownerSection(),healthSection(),cleanupSection(),bookingMailSection(),backupSection(),posterSection(),mgr?aiUsageSection():null];
   return [h('div',{class:'row'},btn('‹ Settings',function(){ setGo('home'); },'small')),pageHead(cur[1],cur[2])].concat(body);
 }
-var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
+var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },tickets:function(){ return vTickets(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
 
 /* Messages: a floating button on phones, and the first item in the menu on computers, with the unread count */
 var $fab=null;
@@ -12191,7 +12265,7 @@ function loadNavL(){ return sb.from('app_settings').select('value').eq('key','na
 /* tabs in the saved order with group titles; tabs the layout does not know (new ones) go at the end; a title with nothing under it is left out */
 /* the standard menu, when the business has not arranged its own (Settings, Menu): the main pages first, then groups that open and close.
    Short menus (a front desk or coach login) stay as one list. Pages not listed here go with the main pages. */
-var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','rentals','kitchen','housekeeping','privates','timetable','actions','work','board','clock']],
+var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','rentals','tickets','kitchen','housekeeping','privates','timetable','actions','work','board','clock']],
   ['Training',['packages','coaching','courses','fights','coach']],['Marketing',['contacts','email','social','webpages','sitestats','affiliates','emails']],
   ['Money',['receipts','accounts','commission','investor']],['Team',['staff','hours','custview']]];
 function navDefault(tabs){ var by={}, used={}, out=[]; tabs.forEach(function(t){ by[t[0]]=t; });
@@ -14109,9 +14183,9 @@ function staffTabs(row){
   var A=(row.access&&row.access.areas)||[], P=(row.access&&row.access.perms)||[];
   function has(a){ return !A.length||A.indexOf(a)>=0; } function cp(x){ return P.indexOf(x)>=0; }
   var keep;
-  if(row.role==='resort') keep=['stays','rentals','housekeeping','actions','work','customers','shop','kitchen'];
+  if(row.role==='resort') keep=['stays','rentals','tickets','housekeeping','actions','work','customers','shop','kitchen'];
   else { keep=['today','actions','work','customers'];
-    if(has('gym')||has('spa')||has('cafe')||has('resort')) keep.push('shop','rentals');
+    if(has('gym')||has('spa')||has('cafe')||has('resort')) keep.push('shop','rentals','tickets');
     if(has('cafe')||has('resort')) keep.push('kitchen');
     if(has('resort')) keep.push('stays');
     if(has('gym')) keep.push('timetable','privates','fights');
