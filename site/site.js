@@ -70,6 +70,8 @@ if(b&&n) b.addEventListener('click',function(){ var o=n.classList.toggle('open')
     var a=n.querySelector('a'), w=top.querySelector('.wrap'); if(!a||!w) return;
     if(a.getBoundingClientRect().left<logo.getBoundingClientRect().right+12||n.getBoundingClientRect().right>w.getBoundingClientRect().right+1) top.classList.add('tight'); }
   fit(); window.addEventListener('resize',fit); if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fit); window.addEventListener('load',fit); })();
+// Extras drop down in the menu: closes when you tap anywhere else
+document.addEventListener('click',function(e){ document.querySelectorAll('.navx[open]').forEach(function(d){ if(!d.contains(e.target)) d.removeAttribute('open'); }); });
 if(n) n.addEventListener('click',function(e){ if(e.target.closest('a')&&n.classList.contains('open')){ n.classList.remove('open'); b.textContent=mLabel; b.setAttribute('aria-expanded','false'); } });
 document.querySelectorAll('[data-wa]').forEach(function(a){ a.href=PK.wa(a.getAttribute('data-wa')); a.target='_blank'; a.rel='noopener'; });
 /* contact info from the app (Settings, General, Contact info): the phone, WhatsApp and email on every page follow it,
