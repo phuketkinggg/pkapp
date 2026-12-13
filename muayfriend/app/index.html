@@ -14226,7 +14226,8 @@ function deleteAccBtn(){ return h('button',{type:'button',class:'btn small',oncl
 function supportJoin(){ return sb.rpc('support_join').then(function(r){ if(r.error) throw r.error; try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} location.reload(); }); }
 function supportOffer(){ sb.rpc('app_platform').then(function(r){ if(r.error||!r.data||!r.data.owner) return;
   if(/^#support$/.test(location.hash)) return supportJoin().catch(function(e){ toast(errText(e)); });
-  $who.lastChild.insertBefore(h('button',{type:'button',class:'btn small',onclick:function(ev){ ev.target.disabled=true; supportJoin().catch(function(e){ ev.target.disabled=false; toast(errText(e)); }); }},'Open as tech support'),$who.lastChild.firstChild); }).catch(function(){}); }
+  if($who.querySelector('[data-support-open]')) return; // signing in can run twice: show the button once
+  $who.lastChild.insertBefore(h('button',{type:'button',class:'btn small','data-support-open':'1',onclick:function(ev){ ev.target.disabled=true; supportJoin().catch(function(e){ ev.target.disabled=false; toast(errText(e)); }); }},'Open as tech support'),$who.lastChild.firstChild); }).catch(function(){}); }
 function supportLeaveBtn(){ return h('button',{type:'button',class:'btn small',title:'Take tech support off this team',onclick:function(ev){ ev.target.disabled=true;
   sb.rpc('support_leave').then(function(r){ if(r.error) throw r.error; location.reload(); }).catch(function(e){ ev.target.disabled=false; toast(errText(e)); }); }},'Leave as tech support'); }
 function signOutBtn(){ return h('button',{type:'button',class:'btn small',onclick:function(){ sb.auth.signOut({scope:'local'}); }},'Sign out'); }
