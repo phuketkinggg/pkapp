@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=309"></script>
+<script src="changelog.js?v=310"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1201,7 +1201,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=230; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=231; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -2782,7 +2782,7 @@ function exParseOpts(t,old){ var out=[], err=null;
 function editExtra(e){
   var isNew=!e; e=e||{kind:'qty',cat:'gear',covers:[]};
   var tiers=e.tiers&&e.tiers.length;
-  var vals={cat:e.cat||'misc',name:e.name||'',note:e.note||'',kind:e.kind,price:e.price,opts:exOptsText(e),any:!!e.any,any_max:e.any_max||30,unit:e.unit||'',addon:e.addon?e.addon.price:null,max:e.max||null,off:!!e.off,second:!!e.second};
+  var vals={cat:e.cat||'misc',name:e.name||'',note:e.note||'',kind:e.kind,price:e.price,opts:exOptsText(e),any:!!e.any,any_max:e.any_max||30,unit:e.unit||'',addon:e.addon?e.addon.price:null,addon_off:e.addon?e.addon.off||'':'',max:e.max||null,off:!!e.off,second:!!e.second};
   var fields=[{key:'cat',label:'Category',type:'select',options:EXCATS},{key:'name',label:'Name',required:true},{key:'note',label:'Short description',hint:'One line guests see under the name.'}];
   if(isNew) fields.push({key:'kind',label:'How it is priced',type:'select',options:[['qty','A price each (guests choose how many)'],['pick','A choice of options (for example 1 session or 10 sessions)'],['day','A price per day of the stay']].concat(featOn('rentals')?[['rental','A vehicle from Rentals (guests pick one that is free for their stay, priced by Rentals)']]:[]),
     onChange:function(v,set,get,o,show){ show('price',v!=='pick'&&v!=='rental'); show('opts',v==='pick'); show('any',v==='pick'); show('any_max',v==='pick'); show('max',v==='qty'); show('unit',v==='qty'); }});
@@ -2791,7 +2791,7 @@ function editExtra(e){
   fields.push({key:'opts',label:'Choices and prices',type:'textarea',hide:e.kind!=='pick',hint:'One choice per line, written as name = price. For example, 1 session = 2000 on one line, and 10 sessions = 15000 on the next.'});
   fields.push({key:'any',label:'Guests can also choose any number',type:'checkbox',hide:e.kind!=='pick',hint:'The price is worked out from your choices above. For example with 1 = 900 and 10 = 7500, 7 costs 5,300. Needs a number at the start of each choice.'});
   fields.push({key:'any_max',label:'Most they can choose',type:'number',hide:e.kind!=='pick'});
-  if(e.addon) fields.push({key:'addon',label:'Extra per day '+e.addon.name+' (THB)',type:'number'});
+  if(e.addon) fields.push({key:'addon',label:'Extra per day '+e.addon.name+' (THB)',type:'number'},{key:'addon_off',label:'When they do not choose '+e.addon.name+', it is',hint:'Optional. For example: made with water. It goes on the booking and the kitchen food plan, so the kitchen knows.'});
   fields.push({key:'unit',label:'Price is per',hide:e.kind!=='qty',hint:'Optional, for example: each way. Leave empty for each.'});
   fields.push({key:'max',label:'Most a guest can add',type:'number',hide:e.kind!=='qty'});
   if(featOn('stay_two_guests')) fields.push({key:'second',label:'Only for a second guest',type:'checkbox',hint:'Shows only when two or more are staying, for example group training for the second guest (one guest trains free with the room).'});
@@ -2805,7 +2805,7 @@ function editExtra(e){
       if(x.kind==='pick'){ var o=exParseOpts(v.opts,x.options); if(o.err) return o.err; x.options=o.opts; x.any=!!v.any; x.any_max=v.any_max?Math.max(2,Math.round(v.any_max)):30; if(x.any&&!x.options.some(function(z){ return z.limit>0; })) return 'To allow any number, start each choice with a number, like 10 sessions = 15000.'; }
       else if(x.kind==='rental'){ delete x.price; delete x.tiers; }
       else if(!(x.tiers&&x.tiers.length)){ var pr=Math.round(Number(v.price)); if(!(pr>0)) return 'Type the price.'; x.price=pr; }
-      (x.tiers||[]).forEach(function(t,i){ t.price=Math.round(v['t'+i]); }); if(x.addon&&v.addon!=null) x.addon.price=Math.round(v.addon);
+      (x.tiers||[]).forEach(function(t,i){ t.price=Math.round(v['t'+i]); }); if(x.addon&&v.addon!=null) x.addon.price=Math.round(v.addon); if(x.addon){ var ao=String(v.addon_off||'').trim(); if(ao) x.addon.off=ao; else delete x.addon.off; }
       if(x.kind==='qty'){ x.unit=String(v.unit||'').trim()||undefined; x.max=v.max?Math.max(1,Math.round(v.max)):10; }
       if(isNew) n.extras.push(x);
       return saveRates(n); }});
@@ -3024,7 +3024,7 @@ function stayExItems(v,from,to){
     if(e.kind==='pick'){ var o=(e.options||[]).filter(function(y){ return y.id===x; })[0]; if(o) out.push({name:e.name+', '+o.name,price:o.price,covers:covers,limit:o.limit||null,starts:from,expires:addDays(to,30)}); }
     else if(e.kind==='day'){ var days=Math.max(1,Math.min(nights,Math.round(Number(x)||0))); if(!(Number(x)>0)) return;
       var per=e.tiers&&e.tiers.length?(e.tiers.filter(function(t){ return days<=t.max; })[0]||e.tiers[e.tiers.length-1]).price:Number(e.price||0), add=v['sx_'+e.id+'_add']&&e.addon?e.addon.price:0;
-      out.push({name:e.name+(add?', '+e.addon.name:'')+', '+days+' day'+(days===1?'':'s'),price:(per+add)*days,covers:covers,limit:e.per_day?e.per_day*days:null,days:days,starts:from,expires:days>=nights?to:addDays(from,days-1)}); }
+      out.push({name:e.name+(add?', '+e.addon.name:e.addon&&e.addon.off?', '+e.addon.off:'')+', '+days+' day'+(days===1?'':'s'),price:(per+add)*days,covers:covers,limit:e.per_day?e.per_day*days:null,days:days,starts:from,expires:days>=nights?to:addDays(from,days-1)}); }
     else { var q=Math.max(0,Math.min(e.max||10,Math.round(Number(x)||0))); if(q>0) out.push({name:e.name+(e.unit?' ('+e.unit+')':'')+(q>1?' x '+q:''),price:Number(e.price||0)*q,covers:covers,starts:from,expires:addDays(to,30)}); }
     if(ppl>1) out.slice(mark).forEach(function(i){ i.price*=ppl; i.name+=', for '+ppl+' guests'; if(i.limit) i.limit*=ppl; }); });
   return out.filter(function(i){ return i.price>0; });
@@ -3289,7 +3289,15 @@ function checkOutStay(st){
 var FPSTAY={}, FPSTAYK='';
 function loadFpStays(list){ if(!featOn('food_plans')) return; var ids=list.map(function(x){ return x.id; }).sort(), k=ids.join(',');
   if(!ids.length||k===FPSTAYK) return; FPSTAYK=k;
-  sb.rpc('food_plans_stays',{p_ids:ids}).then(function(r){ if(r.error) return; var m={}; (r.data||[]).forEach(function(x){ m[x.stay_id]=x.plans; }); FPSTAY=m; schedule(); }); }
+  sb.rpc('food_plans_stays',{p_ids:ids}).then(function(r){ if(r.error) return; var m={}, mi={}; (r.data||[]).forEach(function(x){ m[x.stay_id]=x.plans; mi[x.stay_id]=x.items||[]; }); FPSTAY=m; FPSTAYI=mi; schedule(); }); }
+/* the food on a stay, made clear: each food plan (meal plan, breakfast, protein shake with milk or water) as a chip, and a box on the stay */
+var FPSTAYI={};
+function fpLine(f){ return f.name+(f.per_day&&!/ a day/i.test(f.name)?', '+f.per_day+' a day':''); }
+function fpGroup(st){ var m={}, out=[]; (FPSTAYI[st.id]||[]).forEach(function(f){ var k=fpLine(f); if(m[k]){ m[k].n++; if(f.to&&(!m[k].to||f.to>m[k].to)) m[k].to=f.to; if(f.note&&m[k].note.indexOf(f.note)<0) m[k].note.push(f.note); } else { m[k]={line:k,n:1,from:f.from,to:f.to,note:f.note?[f.note]:[]}; out.push(m[k]); } }); return out; }
+function stayFoodChips(st){ return fpGroup(st).map(function(g){ return chip(g.line+(g.n>1?' x'+g.n:''),'ok'); }); }
+function stayFoodBox(st){ var l=fpGroup(st); if(!l.length) return null;
+  return h('div',{class:'panel',style:'padding:10px 14px;margin:10px 0;border-left:4px solid var(--ok,#2e7d32)'},h('b',null,'Food'),l.map(function(g){
+    return h('div',{style:'margin-top:6px'},h('div',{style:'font-weight:600'},g.line+(g.n>1?' x'+g.n:'')),h('small',{class:'sub'},fmtDate(g.from)+(g.to?' to '+fmtDate(g.to):', no end date')),g.note.length?h('div',{class:'sub notr'},g.note.join('. ')):null); })); }
 /* when the booking was made (the stay was added to the app), in Bangkok time */
 function bookedWhen(st){ if(!st||!st.created_at) return ''; var d=new Date(st.created_at); return d.toLocaleDateString(LOC(),{day:'numeric',month:'short',timeZone:TZ()})+', '+d.toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit',timeZone:TZ()}); }
 /* meals and extras on a stay: packages linked to it (booking extras, meal plans, transport, training) and meal plans running during it */
@@ -3339,7 +3347,6 @@ function stayCard(st,day){
   acts.push(btn('Edit',function(){ editStay(st); },'small'));
   if(st.status==='booked'||st.status==='in') acts.push(btn(st.welcome_sent_at?'Email again':'Welcome email',function(){ welcomeEmail(st); },'small'));
   var bits=[fmtDate(st.check_in)+' to '+fmtDate(st.check_out)+', '+nights(st)+' night'+(nights(st)===1?'':'s'),(st.room_price_thb!=null?'Room '+thb(st.room_price_thb)+(Number(st.room_paid_thb)>0?', '+thb(st.room_paid_thb)+' paid':'')+'. ':'No room price. ')+(st.settled?'Settled':'To pay '+(thb(Math.max(0,total))||'0 THB'))];
-  if(FPSTAY[st.id]) bits.unshift('Food plan: '+FPSTAY[st.id]);
   if(meal){ var mw=mealWord(meal.package_name); bits.push(mw.charAt(0).toUpperCase()+mw.slice(1)+' left: '+left(meal)+(meal.class_limit?' of '+meal.class_limit:'')); }
   var adds=stayAddOns(st).filter(function(p){ return !meal||p.id!==meal.id; });
   if(adds.length) bits.push('Extras: '+adds.map(addOnLine).join('; '));
@@ -3353,7 +3360,8 @@ function stayCard(st,day){
   bits.push(tr?'Group Muay Thai included for 1 person (morning class only on the leaving day)':'No training included');
   if(featOn('stay_refund')&&st.status!=='out') acts.push(btn(st.status==='cancelled'?'Refund':'Cancel and refund',function(){ stayRefundDlg(st); },'small'));
   if(st.status!=='out'&&st.status!=='cancelled') acts.push(btn(tr?'Remove training':'Add training',function(){ setStay(st,{training_included:!tr},tr?'Training taken off this stay.':'Group Muay Thai added to this stay.'); setTimeout(function(){ reload('purchases'); },700); },'small'));
-  var tags=[FPSTAY[st.id]&&st.status!=='out'?chip('Food plan','ok'):null,meal||adds.some(isMealOnly)?chip('Meals','ok'):null,adds.some(function(p){ return !isMealOnly(p); })?chip('Extras','ok'):null].filter(Boolean);
+  var food=st.status!=='out'?stayFoodChips(st):[];
+  var tags=food.concat([food.length?null:meal||adds.some(isMealOnly)?chip('Meals','ok'):null,adds.some(function(p){ return !isMealOnly(p); })?chip('Extras','ok'):null]).filter(Boolean);
   return {when:nameOf('rooms',st.room_id),right:tags.length?h('span',{class:'row wrap',style:'gap:4px;justify-content:flex-end'},tags,status):status,title:g.id?linkBtn(g.name||'Guest',function(){ openCustomer(g.id); }):'Guest',note:bits.join('. '),act:acts};
 }
 var MPSYNC=null;
@@ -3389,6 +3397,7 @@ function stayDialog(st){
   var day=ymd(new Date()), it=stayCard(st,day), close=function(){ $dlg.close(); };
   var box=h('div',{class:'billbox'},h('h2',{onclick:function(ev){ if(ev.target.closest('button')) close(); }},it.title),
     h('div',{class:'row'},h('b',null,it.when),it.right),
+    stayFoodBox(st),
     h('p',{class:'sub'},it.note),
     (function(){ var r=h('div',{class:'row wrap'},it.act); r.addEventListener('click',function(ev){ if(ev.target.closest('button')) close(); },true); return r; })(),
     h('div',{class:'factions'},h('span'),btn('Close',close)));
@@ -3799,7 +3808,7 @@ function vStayExtras(here,day){
     table([
       {label:'Room',cell:function(r){ return nameOf('rooms',r.st.room_id); }},
       {label:'Guest',cell:function(r){ return h('span',null,r.g.id?linkBtn(r.g.name||'Guest',function(){ openCustomer(r.g.id); }):'Guest',h('div',{class:'sub'},(r.st.status==='booked'?'Arrives ':'')+fmtDate(r.st.check_in)+' to '+fmtDate(r.st.check_out))); }},
-      {label:'Food plan',cell:function(r){ return r.fp||h('span',{class:'sub'},'None'); }},
+      {label:'Food plan',cell:function(r){ var l=fpGroup(r.st); return l.length?h('div',null,l.map(function(g){ return h('div',{style:'font-weight:600'},g.line+(g.n>1?' x'+g.n:'')); })):h('span',{class:'sub'},'None'); }},
       {label:'Meals',cell:function(r){ return r.meals.length?h('div',null,r.meals.map(function(p){ return h('div',null,addOnLine(p)); })):h('span',{class:'sub'},'None'); }},
       {label:'Extras',cell:function(r){ return r.other.length?h('div',null,r.other.map(function(p){ return h('div',null,addOnLine(p)); })):h('span',{class:'sub'},'None'); }},
       {label:'',cell:function(r){ return h('span',{class:'row'},btn('Open',function(){ stayDialog(r.st); },'small'),r.meals.length||r.other.length?btn('Change or remove',function(){ stayItemsDlg(r.st); },'small'):null,!r.st.settled&&featOn('stay_extras')&&needRates()&&(RATES.extras||[]).length?btn('Add extras',function(){ stayExDlg(r.st); },'small'):null); }}],

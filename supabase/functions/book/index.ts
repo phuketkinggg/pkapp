@@ -84,7 +84,7 @@ const isDay = (d: unknown) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.tes
 type Season = { id: string; name: string; ranges?: { from: string; to: string }[] };
 type Group = { id: string; name: string; rooms: string[]; prices: Record<string, number>; note?: string; month?: number; months?: Record<string, number> };
 type Opt = { id: string; name: string; price: number; limit?: number };
-type Extra = { id: string; name: string; kind: "pick" | "day" | "qty" | "rental"; second?: boolean; price?: number; covers?: string[]; per_day?: number; tiers?: { max: number; price: number }[]; addon?: { name: string; price: number }; options?: Opt[]; any?: boolean; any_max?: number; max?: number; unit?: string; note?: string };
+type Extra = { id: string; name: string; kind: "pick" | "day" | "qty" | "rental"; second?: boolean; price?: number; covers?: string[]; per_day?: number; tiers?: { max: number; price: number }[]; addon?: { name: string; price: number; off?: string }; options?: Opt[]; any?: boolean; any_max?: number; max?: number; unit?: string; note?: string };
 type Rates = { base: string; month_nights?: number; max_guests?: number; seasons: Season[]; groups: Group[]; extras?: Extra[]; map?: { img?: string; pins?: Record<string, { x: number; y: number }> } };
 type Item = { name: string; price: number; covers: string[]; limit?: number | null; days?: number | null; starts?: string | null; expires?: string | null; course_id?: string; rental?: string };
 // the online course on offer (Courses, Offer it), added to a stay as an extra; checked and priced by the database
@@ -297,7 +297,7 @@ function extraItems(R: Rates, picks: unknown, from: string, to: string, guests =
       const days = Math.max(1, Math.min(nights, Math.round(Number(p.days) || nights)));
       const per = e.tiers?.length ? (e.tiers.find((t) => days <= t.max) ?? e.tiers[e.tiers.length - 1]).price : Number(e.price || 0);
       const add = p.addon && e.addon ? e.addon.price : 0;
-      out.push({ name: `${e.name}${add ? ", " + e.addon!.name : ""}, ${days} day${days === 1 ? "" : "s"}`, price: (per + add) * days, covers,
+      out.push({ name: `${e.name}${add ? ", " + e.addon!.name : e.addon?.off ? ", " + e.addon.off : ""}, ${days} day${days === 1 ? "" : "s"}`, price: (per + add) * days, covers,
         limit: e.per_day ? e.per_day * days : null, days, starts: from, expires: days >= nights ? to : addDays(from, days - 1) });
     } else {
       const q = Math.max(1, Math.min(e.max || 10, Math.round(Number(p.qty) || 1)));
