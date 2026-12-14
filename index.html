@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=310"></script>
+<script src="changelog.js?v=311"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -282,6 +282,12 @@ body.till #view{max-width:none}
 .tillbtn:hover{border-color:var(--gold)}
 .tillbtn:active{transform:scale(.98)}
 .tillbtn.k{border-left:4px solid var(--gold)}
+.tno{align-self:flex-start;font-style:normal;font-weight:800;font-size:15px;line-height:1;background:var(--gold,#C9A84C);color:#141414;border-radius:7px;padding:4px 8px;min-width:26px;text-align:center}
+.tillbtn.pic{position:relative;min-height:124px;background-color:#222;background-size:cover;background-position:center;border-color:transparent;overflow:hidden}
+.tillbtn.pic::before{content:"";position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.82),rgba(0,0,0,.2) 62%,rgba(0,0,0,.05))}
+.tillbtn.pic>*{position:relative}
+.tillbtn.pic span,.tillbtn.pic b,.tillbtn.pic small{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6)}
+.tillbtn.pic .tno{text-shadow:none}
 .tillbtn span{font-weight:600;line-height:1.2}
 .tillbtn b{color:var(--gold-ink)}
 .tillbtn small{color:var(--muted);font-size:12px}
@@ -1083,6 +1089,7 @@ var FEATURES=[
   {k:'food_plans',g:'Rooms',n:'Food plans',d:'Meal plans, breakfast and other food plans on each customer, with the days they run. Cafe extras on room bookings and meal packages add them by themselves. The kitchen screen and Stays show who has a plan today, with their room.',spa:false},
   {k:'order_push',g:'Selling',n:'Kitchen notifications',d:'Every new kitchen order (from a room, the app, the till, a tab or a delivery app) sends a phone notification to the people on the list on the Kitchen screen. Managers and admins add or take people off there. By default: managers, admins, front desk, resort and kitchen. Tapping it opens the kitchen screen.',spa:false},
   {k:'shop_top',g:'Selling',n:'Most used row on the till',d:'The till shows the products sold most at that shop in the last 30 days as one row at the top, so staff find them in one tap.'},
+  {k:'till_pictures',g:'Selling',n:'Pictures and menu numbers on the till',d:'Each till button shows the product photo behind its name, and its menu number, for example 3 for the third dish on your printed menu, so staff find it at a glance. Typing the number in the till search finds it straight away. Give each product a number in Products, or number many at once with Menu numbers. Photos are the ones you add to each product.',def:false,spa:false},
   {k:'shop_modifiers',g:'Selling',n:'Modifiers',d:'Choices with their own price, asked when a product is added at the till or in the app: milk (oat +20), hot or iced, extras (add cheese +30), sweetness. Some must be chosen, some allow several. The kitchen and the receipt show them after the name.'},
   {k:'purchase_change',g:'Selling',n:'Change a package',d:'Change package on a customer\'s package: pick another one. When it costs less, the difference goes back, straight to their card through Stripe when they paid online, or by cash or transfer. When it costs more, the rest shows as to pay. A manager PIN every time.'},
   {k:'gift_vouchers',g:'Selling',n:'Gift vouchers',d:'Any package on your website can be bought as a gift. Once paid, a voucher with its own number and a use by date (6 months unless changed) is emailed to the buyer and the person it is for. The front desk uses it in Shop, Gift vouchers: the package moves to the person and starts.'},
@@ -1200,7 +1207,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=231; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=232; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -8324,6 +8331,10 @@ function modifierEdit(m){ m=m||{options:[]}; var prods=sortBy((SHOP.products||[]
         var old=(m.options||[]).filter(function(o){ return o.name.toLowerCase()===nm.toLowerCase(); })[0]; opts.push({id:old?old.id:null,name:nm,price:pr}); });
       if(bad) return 'Check this line: '+bad; if(!opts.length) return 'Add at least one choice.';
       return sb.rpc('shop_modifier_save',{p:{id:m.id||null,name:v.name,options:opts,required:!!v.required,multi:!!v.multi,products:expand(v.products)}}).then(must).then(loadShop); }}); },60); }
+/* a till button: with Pictures and menu numbers on the till (feature till_pictures) the product photo sits behind the name and the menu number on top */
+function tillBtn(p,cls,onclick,label,small,price){ var on=featOn('till_pictures'), pic=on&&p.image_url, no=on&&p.menu_no;
+  return h('button',{type:'button',class:'tillbtn'+(cls||'')+(pic?' pic':''),style:pic?'background-image:url("'+String(p.image_url).replace(/["\\]/g,'')+'")':null,onclick:onclick},
+    no?h('em',{class:'tno notr'},String(p.menu_no)):null,h('span',null,label||p.name),small?h('small',null,small):null,h('b',null,price)); }
 /* open price products ask for the price; grouped products (sizes, flavours) ask which one */
 function tillTap(p){
   if(!p.open_price){ addToCart(p); return; }
@@ -8761,9 +8772,10 @@ function pinDlg(){
 }
 function editProduct(p){
   p=p||{}; var cats=SHOP.categories||[];
-  openForm({title:p.id?'Edit product':'New product',values:{name:p.name,category_id:p.category_id||'',price:p.price,cost:p.cost,kitchen:!!p.kitchen,in_app:!!p.in_app,active:p.active!==false,sort:p.sort||0,description:p.description,sku:p.sku,open_price:!!p.open_price,grp:p.grp,
+  openForm({title:p.id?'Edit product':'New product',values:{name:p.name,category_id:p.category_id||'',price:p.price,cost:p.cost,kitchen:!!p.kitchen,in_app:!!p.in_app,active:p.active!==false,sort:p.sort||0,description:p.description,sku:p.sku,menu_no:p.menu_no||'',open_price:!!p.open_price,grp:p.grp,
     locations:p.locations&&p.locations.length?p.locations:(SHOP.locations||[]).map(function(l){ return l.id; }),track_stock:!!p.track_stock,low_stock:p.low_stock,on_web:!!p.on_web,mods:p.mods||[]},fields:[
     {key:'name',label:'Name',required:true},
+    featOn('till_pictures')?{key:'menu_no',label:'Menu number',hint:'Optional. The number on your printed menu, for example 3. It shows on the till button, and typing it in the till search finds it.'}:null,
     {key:'category_id',label:'Category',type:'select',options:[['','No category']].concat(cats.map(function(c){ return [c.id,c.name]; }))},
     {key:'price',label:'Price (THB)',type:'number',required:true},
     {key:'cost',label:'Cost to us (THB)',type:'number',hint:'Optional. Only managers see it.'},
@@ -8872,10 +8884,22 @@ function productGroupDlg(name,catId){
     h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),saveB))));
   setTimeout(function(){ (name?list.querySelector('input'):nm).focus(); },40);
 }
+/* Menu numbers (feature till_pictures): number many products in one go, to match the printed menu */
+function menuNumbersDlg(){ var cats=SHOP.categories||[], list=(SHOP.products||[]).filter(function(p){ return p.active!==false&&(!ui.prodCat||(ui.prodCat==='_none'?!p.category_id:p.category_id===ui.prodCat)); });
+  list=list.slice().sort(function(a,b){ return (a.kitchen===b.kitchen?0:a.kitchen?-1:1)||String(a.category_id).localeCompare(String(b.category_id))||(a.sort||0)-(b.sort||0)||a.name.localeCompare(b.name); });
+  var ins={}, err=h('p',{class:'ferr',role:'alert',hidden:true});
+  function cname(id){ var c=cats.filter(function(x){ return x.id===id; })[0]; return c?c.name:'No category'; }
+  var rows=list.map(function(p){ var i=h('input',{type:'text',maxlength:'8',inputmode:'numeric',value:p.menu_no||'','aria-label':'Menu number for '+p.name,style:'width:76px'}); ins[p.id]=i;
+    return h('div',{class:'row',style:'gap:10px;flex-wrap:nowrap;padding:4px 0;border-bottom:1px solid var(--line)'},i,p.image_url?h('img',{src:p.image_url,alt:'',loading:'lazy',style:'width:34px;height:34px;object-fit:cover;border-radius:6px;flex:none'}):null,h('span',null,p.name,h('small',{class:'sub'},' '+cname(p.category_id)))); });
+  var saveB=btn('Save numbers',function(){ var ch=list.filter(function(p){ return (ins[p.id].value.trim())!==(p.menu_no||''); }).map(function(p){ return {id:p.id,menu_no:ins[p.id].value.trim()}; });
+    if(!ch.length){ $dlg.close(); return; } saveB.disabled=true;
+    sb.rpc('shop_menu_numbers',{p:ch}).then(must).then(function(n){ $dlg.close(); toast((n||0)+' menu numbers saved.'); return loadShop(); }).catch(function(e){ saveB.disabled=false; err.textContent=errText(e); err.hidden=false; }); },'primary');
+  shopDlg(h('div',{class:'billbox'},h('h2',null,'Menu numbers'),h('p',{class:'sub'},'Type the number each product has on your printed menu. It shows on the till button, and typing it in the till search finds it. Leave empty for no number.'+(ui.prodCat?' Showing the category you picked on the Products page.':'')),
+    h('div',{style:'max-height:60vh;overflow:auto'},rows.length?rows:h('p',{class:'sub'},'No products here.')),err,h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),saveB)))); }
 function vProducts(){
   var cats=SHOP.categories||[], prods=SHOP.products||[];
   function cname(id){ var c=cats.filter(function(x){ return x.id===id; })[0]; return c?c.name:'No category'; }
-  return [pageHead('Products',prods.length+' products. Only managers can change products and prices.',h('div',{class:'row'},btn('Back to the till',function(){ ui.shopView=''; schedule(); },'small'),btn('Stock',function(){ ui.shopView='stock'; schedule(); },'small'),btn('Add category',function(){ editCategory(); },'small'),featOn('shop_modifiers')?btn('Modifiers'+((SHOP.modifiers||[]).length?' ('+SHOP.modifiers.length+')':''),modifiersDlg,'small'):null,btn('Add group',function(){ productGroupDlg(null,ui.prodCat&&ui.prodCat!=='_none'?ui.prodCat:''); },'small'),btn('Add product',function(){ editProduct(); },'primary'))),
+  return [pageHead('Products',prods.length+' products. Only managers can change products and prices.',h('div',{class:'row'},btn('Back to the till',function(){ ui.shopView=''; schedule(); },'small'),btn('Stock',function(){ ui.shopView='stock'; schedule(); },'small'),btn('Add category',function(){ editCategory(); },'small'),featOn('shop_modifiers')?btn('Modifiers'+((SHOP.modifiers||[]).length?' ('+SHOP.modifiers.length+')':''),modifiersDlg,'small'):null,btn('Add group',function(){ productGroupDlg(null,ui.prodCat&&ui.prodCat!=='_none'?ui.prodCat:''); },'small'),featOn('till_pictures')?btn('Menu numbers',menuNumbersDlg,'small'):null,btn('Add product',function(){ editProduct(); },'primary'))),
     section('Categories',null,cats.length?h('div',{class:'row wrap'},[btn('All ('+prods.length+')',function(){ ui.prodCat=''; schedule(); },'small'+(!ui.prodCat?' primary':''))].concat(cats.map(function(c){ var n=prods.filter(function(x){ return x.category_id===c.id; }).length;
         return btn(c.name+' ('+n+')'+(c.active?'':' (hidden)'),function(){ ui.prodCat=ui.prodCat===c.id?'':c.id; schedule(); },'small'+(ui.prodCat===c.id?' primary':'')); }))
       .concat(prods.some(function(x){ return !x.category_id||!cats.some(function(c){ return c.id===x.category_id; }); })?[btn('No category',function(){ ui.prodCat=ui.prodCat==='_none'?'':'_none'; schedule(); },'small'+(ui.prodCat==='_none'?' primary':''))]:[])):h('div',{class:'panel empty'},'No categories yet.')),
@@ -8883,7 +8907,7 @@ function vProducts(){
       return sel?h('div',{class:'panel pad row wrap'},h('b',null,sel.name+(sel.active?'':' (hidden)')),btn('Edit category',function(){ editCategory(sel); },'small'),btn('Add a group to '+sel.name,function(){ productGroupDlg(null,sel.id); },'small'),btn('Add a product to '+sel.name,function(){ editProduct({category_id:sel.id}); },'primary small')):null; })(),
     h('div',{class:'row'},h('input',{id:'prodq',type:'search',class:'search',placeholder:'Search products','aria-label':'Search products',value:ui.prodQ||'',oninput:function(ev){ ui.prodQ=ev.target.value; schedule(); }})),
     section(ui.prodCat==='_none'?'No category':ui.prodCat?cname(ui.prodCat):'All products',null,table([
-      {label:'Product',cell:function(p){ return h('span',{class:'row',style:'flex-wrap:nowrap;gap:8px'},p.image_url?h('img',{src:p.image_url,alt:'',loading:'lazy',style:'width:36px;height:36px;object-fit:cover;border-radius:6px;flex:none'}):null,linkBtn(p.name,function(){ editProduct(p); })); }},
+      {label:'Product',cell:function(p){ return h('span',{class:'row',style:'flex-wrap:nowrap;gap:8px'},p.image_url?h('img',{src:p.image_url,alt:'',loading:'lazy',style:'width:36px;height:36px;object-fit:cover;border-radius:6px;flex:none'}):null,featOn('till_pictures')&&p.menu_no?h('em',{class:'tno notr'},String(p.menu_no)):null,linkBtn(p.name,function(){ editProduct(p); })); }},
       {label:'Group',cell:function(p){ return p.grp?linkBtn(p.grp,function(){ productGroupDlg(p.grp); }):''; }},
       {label:'Category',cell:function(p){ return cname(p.category_id); }},
       {label:'Price',num:true,cell:function(p){ return p.open_price?'Typed in':thb(p.price); }},
@@ -9223,7 +9247,7 @@ function vShop(){
   var here=prodByCat(null), cats=(SHOP.categories||[]).filter(function(c){ return c.active&&here.some(function(p){ return p.category_id===c.id; }); });
   var q=(ui.shopQ||'').toLowerCase();
   var pkMode=ui.shopCat==='__pk'&&gymTill(loc);
-  var prods=pkMode?[]:prodByCat(q?null:ui.shopCat).filter(function(p){ return !q||p.name.toLowerCase().indexOf(q)>=0||(p.sku||'').toLowerCase()===q||(p.grp||'').toLowerCase().indexOf(q)>=0; });
+  var prods=pkMode?[]:prodByCat(q?null:ui.shopCat).filter(function(p){ return !q||p.name.toLowerCase().indexOf(q)>=0||(p.sku||'').toLowerCase()===q||(p.menu_no||'').toLowerCase()===q||(p.grp||'').toLowerCase().indexOf(q)>=0; });
   var pend=(APPROVALS||[]).filter(function(a){ return a.status==='pending'; });
   var waiting=(SALES&&SALES.waiting||[]).filter(function(o){ return !o.location_id||o.location_id===loc; });
   var tabs=featOn('shop_tabs')?waiting.filter(function(o){ return o.tab; }):[]; if(tabs.length) waiting=waiting.filter(function(o){ return !o.tab; });
@@ -9240,17 +9264,18 @@ function vShop(){
     btn('Staff tabs',function(){ ui.shopView='tabs'; TABS_ST=null; schedule(); },'small'),
     featOn('gift_vouchers')?btn('Gift vouchers',function(){ ui.shopView='vouchers'; VOUCH=null; schedule(); },'small'):null,
     isBoss()?btn(SHOP.has_pin?'Change my PIN':'Set my approval PIN',pinDlg,SHOP.has_pin?'small':'primary small'):null);
-  var search=h('input',{id:'shop-q',type:'search',placeholder:'Search products',value:ui.shopQ||'',oninput:function(e){ ui.shopQ=e.target.value; schedule(); }});
+  var search=h('input',{id:'shop-q',type:'search',placeholder:featOn('till_pictures')?'Search, or type a menu number':'Search products',value:ui.shopQ||'',oninput:function(e){ ui.shopQ=e.target.value; schedule(); }});
   /* most used: the products sold most at this shop in the last 30 days, one row on top */
   if(featOn('shop_top')&&(!TOPP||TOPP.loc!==loc||Date.now()-TOPP.at>600000)&&!ui.topBusy){ ui.topBusy=true; sb.rpc('shop_top',{p_location:loc,p_days:30,p_limit:16}).then(function(r){ ui.topBusy=false; TOPP={loc:loc,at:Date.now(),ids:r.error?[]:(r.data||[])}; schedule(); },function(){ ui.topBusy=false; }); }
   var here2=prodByCat(null), topList=!q&&!pkMode&&featOn('shop_top')&&TOPP&&TOPP.loc===loc?TOPP.ids.map(function(id){ return here2.filter(function(p){ return p.id===id; })[0]; }).filter(Boolean):[];
   var topRow=topList.length?[h('div',{class:'toplabel'},'Most used'),h('div',{class:'toprow'},topList.map(function(p){ var sq=stockAt(p,loc);
-    return h('button',{type:'button',class:'tillbtn'+(p.kitchen?' k':''),onclick:function(){ tillTap(p); }},h('span',null,p.name),sq!=null?h('small',null,sq+' left'):null,h('b',null,p.open_price?'Type price':thb(p.price))); }))]:null;
+    return tillBtn(p,p.kitchen?' k':'',function(){ tillTap(p); },null,sq!=null?sq+' left':null,p.open_price?'Type price':thb(p.price)); }))]:null;
   var grid=pkMode?h('div',{class:'tillgrid'},tillPackages().filter(function(p){ return !q||p.name.toLowerCase().indexOf(q)>=0; }).map(function(p){ var t=tiersFor(p,'standard');
       return h('button',{type:'button',class:'tillbtn',onclick:function(){ tillPackage(p); }},h('span',null,p.name),h('small',null,'Training package'),h('b',null,t?thb(tierUnit(t,1))+(p.qty_unit==='days'?' a day':' each'):thb(priceFor(p,'standard')))); }))
     :h('div',{class:'tillgrid'},prods.length?groupProducts(q?prods.map(function(p){ return p.grp&&p.grp.toLowerCase().indexOf(q)>=0?p:Object.assign({},p,{grp:null}); }):prods).map(function(g){
-      if(g.one){ var p=g.one, sq=stockAt(p,loc); return h('button',{type:'button',class:'tillbtn'+(p.kitchen?' k':'')+(isLow(p,loc)?' low':''),onclick:function(){ tillTap(p); }},h('span',null,p.name),sq!=null?h('small',null,sq+' left'):null,h('b',null,p.open_price?'Type price':thb(p.price))); }
-      return h('button',{type:'button',class:'tillbtn grp'+(g.items[0].kitchen?' k':''),onclick:function(){ pickOption(g.grp,g.items,tillTap); }},h('span',null,g.grp),h('small',null,g.items.length+' options'),h('b',null,priceRange(g.items))); })
+      if(g.one){ var p=g.one, sq=stockAt(p,loc); return tillBtn(p,(p.kitchen?' k':'')+(isLow(p,loc)?' low':''),function(){ tillTap(p); },null,sq!=null?sq+' left':null,p.open_price?'Type price':thb(p.price)); }
+      var gp=g.items.filter(function(x){ return x.image_url; })[0]||g.items[0], gn=g.items.filter(function(x){ return x.menu_no; })[0];
+      return tillBtn({image_url:gp.image_url,menu_no:gn?gn.menu_no:null},' grp'+(g.items[0].kitchen?' k':''),function(){ pickOption(g.grp,g.items,tillTap); },g.grp,g.items.length+' options',priceRange(g.items)); })
     :h('div',{class:'panel empty'},(SHOP.products||[]).length?'Nothing matches.':me.role==='manager'?'No products yet. Tap Products to add them, or send the Loyverse export to load them all.':'No products yet. A manager adds them.'));
   var sub=cartSub(), disc=cartDisc(), tot=sub-disc;
   var tt=featOn('shop_tabs')?ui.tabTarget:null;
