@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=311"></script>
+<script src="changelog.js?v=312"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1091,6 +1091,8 @@ var FEATURES=[
   {k:'order_push',g:'Selling',n:'Kitchen notifications',d:'Every new kitchen order (from a room, the app, the till, a tab or a delivery app) sends a phone notification to the people on the list on the Kitchen screen. Managers and admins add or take people off there. By default: managers, admins, front desk, resort and kitchen. Tapping it opens the kitchen screen.',spa:false},
   {k:'shop_top',g:'Selling',n:'Most used row on the till',d:'The till shows the products sold most at that shop in the last 30 days as one row at the top, so staff find them in one tap.'},
   {k:'till_pictures',g:'Selling',n:'Pictures and menu numbers on the till',d:'Each till button shows the product photo behind its name, and its menu number, for example 3 for the third dish on your printed menu, so staff find it at a glance. Typing the number in the till search finds it straight away. Give each product a number in Products, or number many at once with Menu numbers. Photos are the ones you add to each product.',def:false,spa:false},
+  {k:'web_menu',g:'Selling',n:'Online menu',d:'Your menu as a page customers open from a QR code on the table, with photos, descriptions, prices and choices. Every product with a menu number shows, grouped by category in number order, so the menu, the till and the app always match. Sold out today shows as sold out, and the kitchen hours show at the top. Get the link and table QR codes in Products, Online menu.',def:false,spa:false},
+  {k:'web_menu_order',g:'Selling',n:'Order from the online menu',d:'Customers order from the online menu: they choose their dishes and options, type their name and table, and send it. Food goes straight to the kitchen screen, the order waits at the till to be paid at the counter, and you get a notice. Nothing can be ordered while the kitchen or the counter is closed. Needs Online menu.',def:false,spa:false},
   {k:'shop_modifiers',g:'Selling',n:'Modifiers',d:'Choices with their own price, asked when a product is added at the till or in the app: milk (oat +20), hot or iced, extras (add cheese +30), sweetness. Some must be chosen, some allow several. The kitchen and the receipt show them after the name.'},
   {k:'purchase_change',g:'Selling',n:'Change a package',d:'Change package on a customer\'s package: pick another one. When it costs less, the difference goes back, straight to their card through Stripe when they paid online, or by cash or transfer. When it costs more, the rest shows as to pay. A manager PIN every time.'},
   {k:'gift_vouchers',g:'Selling',n:'Gift vouchers',d:'Any package on your website can be bought as a gift. Once paid, a voucher with its own number and a use by date (6 months unless changed) is emailed to the buyer and the person it is for. The front desk uses it in Shop, Gift vouchers: the package moves to the person and starts.'},
@@ -1208,7 +1210,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=232; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=233; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -8776,7 +8778,7 @@ function editProduct(p){
   openForm({title:p.id?'Edit product':'New product',values:{name:p.name,category_id:p.category_id||'',price:p.price,cost:p.cost,kitchen:!!p.kitchen,in_app:!!p.in_app,active:p.active!==false,sort:p.sort||0,description:p.description,sku:p.sku,menu_no:p.menu_no||'',open_price:!!p.open_price,grp:p.grp,
     locations:p.locations&&p.locations.length?p.locations:(SHOP.locations||[]).map(function(l){ return l.id; }),track_stock:!!p.track_stock,low_stock:p.low_stock,on_web:!!p.on_web,mods:p.mods||[]},fields:[
     {key:'name',label:'Name',required:true},
-    featOn('till_pictures')?{key:'menu_no',label:'Menu number',hint:'Optional. The number on your printed menu, for example 3. It shows on the till button, and typing it in the till search finds it.'}:null,
+    featOn('till_pictures')||featOn('web_menu')?{key:'menu_no',label:'Menu number',hint:'Optional. The number on your printed menu, for example 3. It shows on the till button, and typing it in the till search finds it.'}:null,
     {key:'category_id',label:'Category',type:'select',options:[['','No category']].concat(cats.map(function(c){ return [c.id,c.name]; }))},
     {key:'price',label:'Price (THB)',type:'number',required:true},
     {key:'cost',label:'Cost to us (THB)',type:'number',hint:'Optional. Only managers see it.'},
@@ -8885,6 +8887,29 @@ function productGroupDlg(name,catId){
     h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),saveB))));
   setTimeout(function(){ (name?list.querySelector('input'):nm).focus(); },40);
 }
+/* Online menu (feature web_menu): the link and table QR codes, and what the page says at the top */
+function onlineMenuDlg(){
+  var base=location.origin+location.pathname.replace(/[^\/]*$/,'')+'menu.html', cfg={}, tbl=h('input',{type:'text',maxlength:'40',placeholder:'For example 4',style:'width:140px','aria-label':'Table'}), out=h('div');
+  function link(){ var q=new URLSearchParams(); if(window.MF_GYM) q.set('g',window.MF_GYM); if(tbl.value.trim()) q.set('t',tbl.value.trim()); return base+(q.toString()?'?'+q:''); }
+  function qrNode(u){ try{ var q=window.qrcode(0,'M'); q.addData(u); q.make(); var d=h('div',{class:'qr',style:'max-width:220px'}); d.innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true}); return d; }catch(e){ return null; } }
+  function png(u){ try{ var q=window.qrcode(0,'M'); q.addData(u); q.make(); var n=q.getModuleCount(), sc=16, m=4, c=document.createElement('canvas'); c.width=c.height=(n+m*2)*sc; var x=c.getContext('2d');
+    x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height); x.fillStyle='#000'; for(var r=0;r<n;r++) for(var k=0;k<n;k++) if(q.isDark(r,k)) x.fillRect((k+m)*sc,(r+m)*sc,sc,sc);
+    var l=document.createElement('a'); l.href=c.toDataURL('image/png'); l.download='menu-qr'+(tbl.value.trim()?'-table-'+tbl.value.trim().replace(/[^\w-]+/g,''):'')+'.png'; document.body.appendChild(l); l.click(); l.remove(); }catch(e){ toast('Could not make the QR picture.'); } }
+  function show(){ var u=link(); out.replaceChildren(h('div',{class:'kv',style:'overflow-wrap:anywhere'},h('div',null,h('small',null,'Link'),h('b',{class:'notr'},u))),
+    h('div',{class:'row wrap',style:'margin:10px 0'},btn('Copy link',function(){ copyText(u,'Link copied.'); },'primary small'),btn('Open',function(){ window.open(u,'_blank','noopener'); },'small'),btn('Download QR code',function(){ png(u); },'small')),qrNode(u)); }
+  tbl.addEventListener('input',show);
+  var n=(SHOP.products||[]).filter(function(p){ return p.active!==false&&p.menu_no&&p.in_app!==false; }).length;
+  function draw(){ shopDlg(h('div',{class:'billbox'},h('h2',null,'Online menu'),
+    h('p',{class:'sub'},n+' products have a menu number, so they show on the online menu. '+(featOn('web_menu_order')?'Customers can order from it and pay at the counter.':'Customers can look but not order (turn on Order from the online menu in Settings, Features).')),
+    h('label',{class:'row',style:'gap:8px;align-items:center;margin:8px 0'},h('span',null,'Table (optional)'),tbl),h('p',{class:'sub'},'With a table, the QR code fills in the table for the customer. Print one for each table.'),out,
+    h('div',{class:'factions'},btn('Change the heading',function(){ openForm({title:'Online menu heading',values:{title:cfg.title||'',intro:cfg.intro||'',where:cfg.where||''},
+        fields:[{key:'title',label:'Heading',hint:'For example the name of your cafe. Empty: your business name.'},{key:'intro',label:'Short text under the heading (optional)',type:'textarea'},{key:'where',label:'What to ask when they order',hint:'Empty: Table number. For example: Table or room.'}],
+        saveLabel:'Save',doneMsg:'Saved. The menu shows it straight away.',
+        onSave:function(v){ var val=JSON.stringify({title:v.title.trim(),intro:v.intro.trim(),where:v.where.trim()}); return sb.from('app_settings').upsert({key:'web_menu',value:val,updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; cfg=JSON.parse(val); }); }}); },'small'),
+      btn('Close',function(){ $dlg.close(); })))); show(); }
+  draw();
+  sb.from('app_settings').select('value').eq('key','web_menu').maybeSingle().then(function(r){ try{ cfg=JSON.parse(r.data&&r.data.value||'{}')||{}; }catch(e){ cfg={}; } });
+}
 /* Menu numbers (feature till_pictures): number many products in one go, to match the printed menu */
 function menuNumbersDlg(){ var cats=SHOP.categories||[], list=(SHOP.products||[]).filter(function(p){ return p.active!==false&&(!ui.prodCat||(ui.prodCat==='_none'?!p.category_id:p.category_id===ui.prodCat)); });
   list=list.slice().sort(function(a,b){ return (a.kitchen===b.kitchen?0:a.kitchen?-1:1)||String(a.category_id).localeCompare(String(b.category_id))||(a.sort||0)-(b.sort||0)||a.name.localeCompare(b.name); });
@@ -8900,7 +8925,7 @@ function menuNumbersDlg(){ var cats=SHOP.categories||[], list=(SHOP.products||[]
 function vProducts(){
   var cats=SHOP.categories||[], prods=SHOP.products||[];
   function cname(id){ var c=cats.filter(function(x){ return x.id===id; })[0]; return c?c.name:'No category'; }
-  return [pageHead('Products',prods.length+' products. Only managers can change products and prices.',h('div',{class:'row'},btn('Back to the till',function(){ ui.shopView=''; schedule(); },'small'),btn('Stock',function(){ ui.shopView='stock'; schedule(); },'small'),btn('Add category',function(){ editCategory(); },'small'),featOn('shop_modifiers')?btn('Modifiers'+((SHOP.modifiers||[]).length?' ('+SHOP.modifiers.length+')':''),modifiersDlg,'small'):null,btn('Add group',function(){ productGroupDlg(null,ui.prodCat&&ui.prodCat!=='_none'?ui.prodCat:''); },'small'),featOn('till_pictures')?btn('Menu numbers',menuNumbersDlg,'small'):null,btn('Add product',function(){ editProduct(); },'primary'))),
+  return [pageHead('Products',prods.length+' products. Only managers can change products and prices.',h('div',{class:'row'},btn('Back to the till',function(){ ui.shopView=''; schedule(); },'small'),btn('Stock',function(){ ui.shopView='stock'; schedule(); },'small'),btn('Add category',function(){ editCategory(); },'small'),featOn('shop_modifiers')?btn('Modifiers'+((SHOP.modifiers||[]).length?' ('+SHOP.modifiers.length+')':''),modifiersDlg,'small'):null,btn('Add group',function(){ productGroupDlg(null,ui.prodCat&&ui.prodCat!=='_none'?ui.prodCat:''); },'small'),featOn('till_pictures')||featOn('web_menu')?btn('Menu numbers',menuNumbersDlg,'small'):null,featOn('web_menu')?btn('Online menu',onlineMenuDlg,'small'):null,btn('Add product',function(){ editProduct(); },'primary'))),
     section('Categories',null,cats.length?h('div',{class:'row wrap'},[btn('All ('+prods.length+')',function(){ ui.prodCat=''; schedule(); },'small'+(!ui.prodCat?' primary':''))].concat(cats.map(function(c){ var n=prods.filter(function(x){ return x.category_id===c.id; }).length;
         return btn(c.name+' ('+n+')'+(c.active?'':' (hidden)'),function(){ ui.prodCat=ui.prodCat===c.id?'':c.id; schedule(); },'small'+(ui.prodCat===c.id?' primary':'')); }))
       .concat(prods.some(function(x){ return !x.category_id||!cats.some(function(c){ return c.id===x.category_id; }); })?[btn('No category',function(){ ui.prodCat=ui.prodCat==='_none'?'':'_none'; schedule(); },'small'+(ui.prodCat==='_none'?' primary':''))]:[])):h('div',{class:'panel empty'},'No categories yet.')),

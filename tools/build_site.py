@@ -389,6 +389,7 @@ def main():
         "/team-sitemap.xml /sitemap.xml 301", "/author-sitemap.xml /sitemap.xml 301", "/category-sitemap.xml /sitemap.xml 301", "/post_tag-sitemap.xml /sitemap.xml 301",
         "/news-sitemap.xml /sitemap.xml 301", "/news_sitemap.xml /sitemap.xml 301", "/mphb_room_type-sitemap.xml /sitemap.xml 301",
         "/mphb_room_type_category-sitemap.xml /sitemap.xml 301", "/mphb_room_type_facility-sitemap.xml /sitemap.xml 301", "/mphb_room_type_tag-sitemap.xml /sitemap.xml 301",
+        "/menu " + APP + "menu.html 302", "/menu/ " + APP + "menu.html 302", "/cafe-menu " + APP + "menu.html 302",
         "/th/ /th 301", "/th/* /th 301", "/stay /book 301", "/stay/ /book 301", "/rooms /book 301", "/rooms/ /book 301",
     ]
     for old, new in MERGED.items():
