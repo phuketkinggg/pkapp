@@ -166,6 +166,7 @@ footer b{color:#fff;font-family:var(--serif);font-size:20px}
   <p class="lead">A few details and we work out what your body needs, then build a week of meals to match. Nothing is ordered until you send it.</p>
   <div class="calc">
     <form class="panel" id="intake" novalidate>
+      <label class="f" style="margin-top:0">How long do you want meals for?</label><div class="seg" id="pkSeg"></div>
       <label class="f">Program</label><div class="seg" id="progSeg"></div>
       <div class="grid2"><div><label class="f" for="sex">Sex</label><select class="t" id="sex"><option value="male">Male</option><option value="female">Female</option></select></div>
         <div><label class="f" for="age">Age</label><input class="t" id="age" type="number" inputmode="numeric" min="12" max="100" value="30"></div>
@@ -274,15 +275,20 @@ function start(){
     var minP=Math.min.apply(null,C.meals.map(function(m){ return m.price; }).concat([1e9]));
     $('stats').innerHTML='<div><b>'+C.meals.length+'</b>set meals</div><div><b>'+C.components.filter(function(c){ return c.category==='protein'; }).length+'</b>proteins to choose</div>'+(minP<1e9?'<div><b>'+baht(minP).replace(' THB','')+'</b>THB a meal from</div>':'');
     PROG=C.programs[0]||null; var saved=load('mp_intake'); if(saved&&saved.goal) PROG=C.programs.filter(function(p){ return p.key===saved.goal; })[0]||PROG;
-    PKG=C.packages.filter(function(p){ return p.days===7; })[0]||C.packages[0]||null;
+    var sk=load('mp_pkg'); PKG=C.packages.filter(function(p){ return p.id===sk; })[0]||C.packages.filter(function(p){ return p.days===7; })[0]||C.packages[0]||null;
     ORDER=load('mp_order')||[]; ORDER=ORDER.filter(function(m){ return m.parts.every(function(p){ return BY[p.c]; }); });
-    drawProgs(); drawForm(saved); drawMenu('all'); drawByo(); drawFaq(); drawBasket();
+    drawProgs(); drawPk(); drawForm(saved); drawMenu('all'); drawByo(); drawFaq(); drawBasket();
   }).catch(function(e){ $('progs').innerHTML='<p class="empty">The menu could not load. Check your connection and refresh.</p>'; });
 }
 function drawProgs(){ $('progs').innerHTML=C.programs.map(function(p){ return '<button type="button" class="prog" data-p="'+esc(p.key)+'" aria-pressed="'+(PROG&&p.key===PROG.key)+'"><span class="tag">'+(p.kcal_adj>0?'+':'')+Math.round(p.kcal_adj*100)+'% calories, '+p.protein_per_kg+'g protein per kg</span><h3>'+esc(p.name)+'</h3><small>'+esc(p.description||'')+'</small></button>'; }).join('');
   Array.prototype.forEach.call($('progs').querySelectorAll('[data-p]'),function(b){ b.onclick=function(){ setProg(b.getAttribute('data-p')); location.hash='plan'; }; });
   $('progSeg').innerHTML=C.programs.map(function(p){ return '<button type="button" data-p="'+esc(p.key)+'" aria-pressed="'+(PROG&&p.key===PROG.key)+'">'+esc(p.name)+'</button>'; }).join('');
   Array.prototype.forEach.call($('progSeg').querySelectorAll('[data-p]'),function(b){ b.onclick=function(){ setProg(b.getAttribute('data-p')); }; }); }
+function planDays(){ return Math.max(1,Math.min(PKG?PKG.days:7,7)); }
+function drawPk(){ var el=$('pkSeg'); if(!el) return; el.innerHTML=C.packages.map(function(k){ return '<button type="button" data-k="'+k.id+'" aria-pressed="'+(PKG&&k.id===PKG.id)+'">'+esc(k.name)+(Number(k.discount)?', '+Math.round(k.discount*100)+'% off':'')+'</button>'; }).join('');
+  Array.prototype.forEach.call(el.querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ setPkg(b.getAttribute('data-k')); }; }); }
+function setPkg(id){ var was=planDays(); PKG=C.packages.filter(function(k){ return k.id===id; })[0]||PKG; store('mp_pkg',PKG&&PKG.id); drawPk();
+  if(PLAN){ if(planDays()!==was){ DAY=0; make(); } else drawPlan(); } }
 function setProg(k){ PROG=C.programs.filter(function(p){ return p.key===k; })[0]||PROG; drawProgs(); if(PLAN) make(); }
 function chipList(id,items,sel){ $(id).innerHTML=items.map(function(it){ return '<label><input type="checkbox" value="'+esc(it[0])+'"'+(sel.indexOf(it[0])>=0?' checked':'')+'>'+esc(it[1])+'</label>'; }).join(''); }
 function drawForm(sv){ sv=sv||{};
@@ -297,7 +303,7 @@ function drawForm(sv){ sv=sv||{};
   $('intake').onsubmit=function(e){ e.preventDefault(); JIT=0; make(true); };
   $('shuffle').onclick=function(){ JIT++; make(); }; }
 function make(scroll){ var f=intake(); if(!(f.weight>=35&&f.height>=120&&f.age>=12)){ $('result').innerHTML='<p class="err">Check your age, height and weight.</p>'; return; }
-  store('mp_intake',f); var T=targets(f), r=buildPlan(f,T,7); PLAN={f:f,T:T,meals:r.meals||[],error:r.error}; DAY=0; drawPlan(); $('shuffle').hidden=!!r.error;
+  store('mp_intake',f); var T=targets(f), r=buildPlan(f,T,planDays()); PLAN={f:f,T:T,meals:r.meals||[],error:r.error}; DAY=0; drawPlan(); $('shuffle').hidden=!!r.error;
   if(scroll&&window.innerWidth<900) $('result').scrollIntoView({behavior:'smooth',block:'start'}); }
 function drawPlan(){ var P=PLAN, T=P.T, f=P.f, h='<p class="eyebrow">Your numbers, '+esc(PROG.name)+'</p><div class="targets"><div><b>'+T.kcal.toLocaleString('en-US')+'</b><small>calories a day</small></div><div><b>'+T.protein+'g</b><small>protein a day</small></div><div><b>'+T.mealKcal+'</b><small>calories a meal</small></div><div><b>'+T.mealProtein+'g</b><small>protein a meal</small></div></div>';
   if(T.below||f.age<18) h+='<div class="warn">'+(f.age<18?'Under 18s need a plan checked by our team first.':'Your target would be below the safe minimum, so we keep you at '+T.kcal+' calories and our team checks your plan before it starts.')+'</div>';
@@ -306,14 +312,14 @@ function drawPlan(){ var P=PLAN, T=P.T, f=P.f, h='<p class="eyebrow">Your number
   var dm=days[DAY]||[], dt={kcal:0,protein:0,price:0}; dm.forEach(function(m){ var t=totals(m.parts); dt.kcal+=t.kcal; dt.protein+=t.protein; dt.price+=t.price; });
   h+='<div class="day"><div class="daytabs seg">'+days.map(function(x,i){ return '<button type="button" data-d="'+i+'" aria-pressed="'+(i===DAY)+'">Day '+(i+1)+'</button>'; }).join('')+'</div>';
   h+=dm.map(function(m){ var t=totals(m.parts), im=m.image||(m.parts.map(function(p){ return BY[p.c]&&BY[p.c].image; }).filter(Boolean)[0]); return '<div class="meal">'+(im?'<img class="mt" src="'+esc(im)+'" alt="" loading="lazy">':'')+'<div class="n"><b>'+esc(m.name)+'</b><small>'+esc(partsText(m.parts))+'</small><small>'+t.kcal+' kcal, '+t.protein+'g protein, '+t.carbs+'g carbs, '+t.fat+'g fat'+(t.allergens.length?'. Contains '+esc(t.allergens.join(', ').toLowerCase()):'')+'</small></div><span class="p">'+baht(t.price)+'</span></div>'; }).join('');
-  h+='<p class="note">Day '+(DAY+1)+': '+dt.kcal+' kcal and '+dt.protein+'g protein, '+baht(dt.price)+'.</p></div>';
-  var week=P.meals.reduce(function(a,m){ return a+totals(m.parts).price; },0), perDay=week/7;
+  h+='<p class="note">Day '+(DAY+1)+': '+dt.kcal+' kcal and '+dt.protein+'g protein, '+baht(dt.price)+'.'+(PKG&&PKG.days>7?' These '+days.length+' days repeat for your '+esc(PKG.name.toLowerCase())+', and you can change any meal with us.':'')+'</p></div>';
+  var week=P.meals.reduce(function(a,m){ return a+totals(m.parts).price; },0), perDay=week/Math.max(1,days.length);
   h+='<p class="eyebrow" style="margin-top:22px">Choose how long</p><div class="pkgs">'+C.packages.map(function(k){ var sub=Math.round(perDay*k.days), tot=sub-Math.round(sub*k.discount);
     return '<button type="button" class="pkg" data-k="'+k.id+'" aria-pressed="'+(PKG&&k.id===PKG.id)+'"><b>'+esc(k.name)+'</b><span>'+baht(tot)+'</span><small>'+(k.discount?Math.round(k.discount*100)+'% off, ':'')+baht(tot/k.days)+' a day</small></button>'; }).join('')+'</div>';
   h+='<div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="orderPlan">Order this plan</button></div><p class="note" style="margin-top:10px">Delivery is added at checkout. You do not pay anything yet: we confirm your plan and start date first.</p>';
   $('result').innerHTML=h;
   Array.prototype.forEach.call($('result').querySelectorAll('[data-d]'),function(b){ b.onclick=function(){ DAY=Number(b.getAttribute('data-d')); drawPlan(); }; });
-  Array.prototype.forEach.call($('result').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ PKG=C.packages.filter(function(k){ return k.id===b.getAttribute('data-k'); })[0]; drawPlan(); }; });
+  Array.prototype.forEach.call($('result').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ setPkg(b.getAttribute('data-k')); }; });
   $('orderPlan').onclick=function(){ checkout('plan'); }; }
 function drawMenu(filter){ var progs=[['all','All']].concat(C.programs.map(function(p){ return [p.key,p.name]; }));
   $('menuSeg').innerHTML=progs.map(function(p){ return '<button type="button" data-f="'+esc(p[0])+'" aria-pressed="'+(p[0]===filter)+'">'+esc(p[1])+'</button>'; }).join('');
@@ -388,7 +394,7 @@ function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meal
   function sum(){ var days=PKG?PKG.days:1, add=Array.prototype.reduce.call(s.querySelectorAll('#ckAdd input:checked'),function(a,x){ return a+(BY[x.value]?BY[x.value].price:0); },0),
       sub=Math.round(perDay()*days)+add*days, disc=Math.round(sub*(PKG?PKG.discount:0)), z=zones.filter(function(x){ return x.name===$('ckZone').value; })[0], fee=z&&z.fee!=null?Number(z.fee)*days:null;
     $('ckPk').innerHTML=C.packages.map(function(k){ return '<button type="button" class="pkg" data-k="'+k.id+'" aria-pressed="'+(PKG&&k.id===PKG.id)+'"><b>'+esc(k.name)+'</b><small>'+(k.discount?Math.round(k.discount*100)+'% off':'Full price')+'</small></button>'; }).join('');
-    Array.prototype.forEach.call($('ckPk').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ PKG=C.packages.filter(function(k){ return k.id===b.getAttribute('data-k'); })[0]; sum(); }; });
+    Array.prototype.forEach.call($('ckPk').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ PKG=C.packages.filter(function(k){ return k.id===b.getAttribute('data-k'); })[0]; store('mp_pkg',PKG.id); drawPk(); sum(); }; });
     $('ckSum').innerHTML='<div class="sum"><span>Meals, '+days+' day'+(days>1?'s':'')+'</span><span>'+baht(sub)+'</span></div>'+(disc?'<div class="sum"><span>'+Math.round(PKG.discount*100)+'% package discount</span><span>-'+baht(disc)+'</span></div>':'')+
       '<div class="sum"><span>Delivery</span><span>'+(fee==null?'Confirmed with you':fee===0?'Free':baht(fee))+'</span></div><div class="sum big"><span>Total</span><span>'+baht(sub-disc+(fee||0))+'</span></div>'; }
   lines(); sum(); s.addEventListener('change',sum);
