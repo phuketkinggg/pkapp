@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=319"></script>
+<script src="changelog.js?v=320"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1210,7 +1210,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=238; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=239; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -9516,6 +9516,35 @@ function mealsNeed(){ if(!featOn('meal_bills')||!me||['manager','admin','front_d
 function mealsServe(m,b){ if(b) b.disabled=true; sb.rpc('meal_serve',{p_purchase:m.id}).then(must).then(function(){ toast('Meal ticked for '+m.who+'.'); return mealsLoad(); }).catch(function(e){ if(b) b.disabled=false; toast(errText(e)); }); }
 function mealsUnserve(m){ var t=(m.today||[]).filter(function(x){ return !x.billed; }).slice(-1)[0]; if(!t) return;
   sb.rpc('meal_unserve',{p_checkin:t.id}).then(must).then(function(){ toast('Taken off. The meal is back on the plan.'); return mealsLoad(); }).catch(function(e){ toast(errText(e)); }); }
+/* meal plan deliveries for the kitchen (feature meal_delivery): each confirmed or paid plan's meals for the day, and how much of each item to cook */
+var MPK=null;
+function mpKitchenDay(){ var d=new Date(); if(ui.mpkDay==='tomorrow') d.setDate(d.getDate()+1); return ymd(d); }
+function mpKitchenLoad(){ if(ui.mpkBusy) return Promise.resolve(); ui.mpkBusy=true; var day=mpKitchenDay();
+  return sb.rpc('mp_kitchen_day',{p_day:day}).then(function(r){ ui.mpkBusy=false; ui.mpkAt=Date.now(); if(r.error){ ui.mpkErr=errText(r.error); } else { ui.mpkErr=null; MPK=r.data; } if(!document.querySelector('dialog[open]')) schedule(); },
+    function(e){ ui.mpkBusy=false; ui.mpkErr=errText(e); schedule(); }); }
+function mpPortions(n){ n=Number(n)||0; return (Math.round(n*10)/10).toString(); }
+function mpKitchenBox(){ if(!featOn('meal_delivery')||!me||['manager','admin','front_desk','resort','kitchen'].indexOf(me.role)<0) return null;
+  if((!MPK||MPK.day!==mpKitchenDay()||Date.now()-(ui.mpkAt||0)>60000)&&!ui.mpkBusy) mpKitchenLoad();
+  if(!MPK) return ui.mpkErr?h('div',{class:'panel pad sub'},ui.mpkErr):null;
+  var tm=ui.mpkDay==='tomorrow', list=MPK.orders||[], prep=MPK.prep||[];
+  if(!list.length&&!tm&&!ui.mpkShow) return section('Meal plan deliveries',h('div',{class:'row'},btn('Tomorrow',function(){ ui.mpkDay='tomorrow'; MPK=null; mpKitchenLoad(); },'small')),h('div',{class:'panel empty'},'No meal plan deliveries today.'));
+  var CAT={protein:'Protein',carb:'Carbs',veg:'Veg',dressing:'Dressings',snack:'Snacks and drinks'}, groups={};
+  prep.forEach(function(p){ (groups[p.category]=groups[p.category]||[]).push(p); });
+  return [section('Meal plan deliveries, '+(tm?'tomorrow':'today')+' ('+list.length+')',h('div',{class:'row'},
+      btn('Today',function(){ ui.mpkDay='today'; MPK=null; mpKitchenLoad(); },!tm?'primary small':'small'),
+      btn('Tomorrow',function(){ ui.mpkDay='tomorrow'; ui.mpkShow=true; MPK=null; mpKitchenLoad(); },tm?'primary small':'small'),
+      btn('Refresh',mpKitchenLoad,'small')),
+    [prep.length?h('div',{class:'panel pad'},h('p',null,h('b',null,'To cook '+(tm?'tomorrow':'today'))),
+      Object.keys(CAT).filter(function(k){ return groups[k]; }).map(function(k){ return h('p',{style:'margin:6px 0'},h('span',{class:'sub'},CAT[k]+': '),
+        groups[k].map(function(p){ return mpPortions(p.portions)+' x '+p.name; }).join(', ')); })):null,
+    cards(list.map(function(o){ var al=(o.allergies||[]).filter(Boolean);
+      return {when:[o.window,o.zone].filter(Boolean).join(', ')||'Delivery',right:chip('Day '+o.day_no+' of '+o.days+(o.first?', first day':o.last?', last day':''),o.first||o.last?'warn':null),
+        title:h('span',null,h('b',{class:'notr'},o.name),' #'+o.number+(o.program?', '+o.program:'')),
+        note:[o.address?h('span',{class:'notr'},o.address):null,o.phone?' '+o.phone:null,al.length?h('div',null,chip('Allergies: '+al.join(', '),'bad')):null,o.note?h('div',{class:'notr'},o.note):null],
+        act:h('ul',{class:'plain',style:'margin:4px 0 0;width:100%'},(o.meals||[]).map(function(m){ return h('li',null,h('b',null,'Meal '+m.slot+': '+m.name),' ',
+            h('span',{class:'sub'},(m.parts||[]).map(function(p){ return p.name+(Number(p.x)!==1?' x'+mpPortions(p.x):''); }).join(', ')+(m.kcal?', '+m.kcal+' kcal, '+m.protein+'g protein':''))); }),
+          (o.addons||[]).length?h('li',null,h('b',null,'Also: '),(o.addons||[]).map(function(a){ return a.qty+' x '+a.name; }).join(', ')):null)}; }),
+      tm?'No meal plan deliveries tomorrow.':'No meal plan deliveries today.')])]; }
 function mealPlansBox(){ if(!mealsNeed()||!MEALS) return null;
   return section('Meal plans today ('+MEALS.length+')',btn('Refresh',mealsLoad,'small'),cards(MEALS.map(function(m){ var n=(m.today||[]).length;
     return {when:m.room||'Not staying',right:chip(n?n+' served today':'None yet today',n?'ok':null),title:h('span',{class:'notr'},m.who),
@@ -9568,7 +9597,7 @@ function vKitchen(){
   if(!KITCHEN){ if(!ui.kitAsked){ ui.kitAsked=true; loadKitchen(); } return [pageHead('Kitchen',''),h('div',{class:'panel empty'},ui.kitErr||'Loading.')]; }
   var next={new:['preparing','Start'],preparing:['ready','Ready'],ready:['done','Served']};
   function mins(at){ var m=Math.round((Date.now()-new Date(at))/60000); return m<1?'just now':m+' min ago'; }
-  return [pageHead('Kitchen',KITCHEN.length?KITCHEN.length+' orders':'No orders right now',btn('Refresh',loadKitchen,'small')),myJobs(),kitchenControls(),mealPlansBox(),foodToday(),
+  return [pageHead('Kitchen',KITCHEN.length?KITCHEN.length+' orders':'No orders right now',btn('Refresh',loadKitchen,'small')),myJobs(),kitchenControls(),mealPlansBox(),mpKitchenBox(),foodToday(),
     h('div',{class:'kitgrid'},KITCHEN.map(function(o){
       var n=next[o.status];
       return h('div',{class:'kcard '+o.status},
