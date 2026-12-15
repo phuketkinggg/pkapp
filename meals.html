@@ -306,7 +306,8 @@ function make(scroll){ var f=intake(); if(!(f.weight>=35&&f.height>=120&&f.age>=
   store('mp_intake',f); var T=targets(f), r=buildPlan(f,T,planDays()); PLAN={f:f,T:T,meals:r.meals||[],error:r.error}; DAY=0; drawPlan(); $('shuffle').hidden=!!r.error;
   if(scroll&&window.innerWidth<900) $('result').scrollIntoView({behavior:'smooth',block:'start'}); }
 function drawPlan(){ var P=PLAN, T=P.T, f=P.f, h='<p class="eyebrow">Your numbers, '+esc(PROG.name)+'</p><div class="targets"><div><b>'+T.kcal.toLocaleString('en-US')+'</b><small>calories a day</small></div><div><b>'+T.protein+'g</b><small>protein a day</small></div><div><b>'+T.mealKcal+'</b><small>calories a meal</small></div><div><b>'+T.mealProtein+'g</b><small>protein a meal</small></div></div>';
-  if(T.below||f.age<18) h+='<div class="warn">'+(f.age<18?'Under 18s need a plan checked by our team first.':'Your target would be below the safe minimum, so we keep you at '+T.kcal+' calories and our team checks your plan before it starts.')+'</div>';
+  if(S.review_checks&&(T.below||f.age<18)) h+='<div class="warn">'+(f.age<18?'Under 18s need a plan checked by our team first.':'Your target would be below the safe minimum, so we keep you at '+T.kcal+' calories and our team checks your plan before it starts.')+'</div>';
+  else if(T.below) h+='<p class="note">We keep you at '+T.kcal+' calories, the lowest we plan for.</p>';
   if(P.error){ $('result').innerHTML=h+'<p class="err">'+esc(P.error)+'</p>'; return; }
   var days=[]; P.meals.forEach(function(m){ (days[m.day-1]=days[m.day-1]||[]).push(m); });
   var dm=days[DAY]||[], dt={kcal:0,protein:0,price:0}; dm.forEach(function(m){ var t=totals(m.parts); dt.kcal+=t.kcal; dt.protein+=t.protein; dt.price+=t.price; });
@@ -343,12 +344,13 @@ function drawByo(){ var h='';
     '<div class="foot" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="price">'+baht(t.price)+'</span><button type="button" class="btn small" id="byoAdd"'+(BYO.protein?'':' disabled')+'>Add to my day</button></div>'+(BYO.protein?'':'<p class="note">Choose a protein to add it.</p>'):'<p class="note">Tap the things you want. The calories, protein and price add up here.</p>');
   var a=$('byoAdd'); if(a) a.onclick=function(){ var p=BY[BYO.protein], c=BY[BYO.carb]; addToDay({name:'Your bowl: '+p.name+(c?' with '+c.name.toLowerCase():''),parts:parts.slice(),kind:'custom'}); BYO={protein:null,px:1,carb:null,cx:1,veg:null,dressing:null}; drawByo(); }; }
 function drawFaq(){ var z=S.zones||[], free=z.filter(function(x){ return Number(x.fee)===0; }).map(function(x){ return x.name; });
-  var q=[['Where do you deliver?',(S.delivery_note||'')+(z.length?' Areas: '+z.map(function(x){ return x.name; }).join(', ')+'.':'')],
+  var q=[['Where do you deliver, and what does it cost?',(S.delivery_note||'')+(z.length?' Rough costs a delivery: '+z.map(function(x){ return x.name+' '+(x.fee!=null?(Number(x.fee)===0?'free':baht(x.fee)):x.guide?x.guide:'on request'); }).join(', ')+'.':'')],
+    ['Can I change my meals?',S.change_note||'You can change your meals up to a day in advance. Prices may change if you swap to different items.'],
     ['When do meals arrive?','Order by '+(S.cutoff||'18:00')+' for the next day. Meals arrive chilled '+((S.windows||[]).join(' or ')||'in the morning')+', ready to keep in the fridge.'],
     ['How do you work out my calories?','We use your age, height, weight and how active you are to estimate what you burn (the Mifflin-St Jeor formula), then adjust it for your program. We never go below '+(S.floor_female||1300)+' calories for women or '+(S.floor_male||1500)+' for men.'],
     ['What about allergies?','Tick them when you build your plan and we leave out every component that has them. Every box is labelled with what it contains. Tell us about anything else when you order.'],
-    ['I am pregnant, under 18 or have a medical condition','You can still order. Our team checks your plan before it starts, and may ask you a few questions first.'],
-    ['How do I pay?','Send your order, we confirm your plan, start date and delivery, then send you a secure payment link. Packages are paid upfront.']];
+    S.review_checks?['I am pregnant, under 18 or have a medical condition','You can still order. Our team checks your plan before it starts, and may ask you a few questions first.']:null,
+    ['How do I pay?','Order, then pay straight away by card or Thai QR (PromptPay), or ask us for a payment link. Meals are paid upfront. Delivery is calculated separately.']].filter(Boolean);
   $('faqList').innerHTML=q.map(function(x){ return '<details><summary>'+esc(x[0])+'</summary><p>'+esc(x[1])+'</p></details>'; }).join(''); }
 
 /* ---------- my day (set meals and own bowls), repeated for the package ---------- */
@@ -379,10 +381,11 @@ function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meal
       '<div><label class="f" for="ckDrQty">How many a day</label><select class="t" id="ckDrQty"><option value="1">1 a day</option><option value="2">2 a day</option></select></div></div>'+(extras.length?'<div id="ckDrX" hidden><label class="f">Add to each drink (optional)</label><div class="chips">'+extras.map(function(c){ return '<label><input type="checkbox" value="'+c.id+'">'+esc(c.name)+' +'+baht(c.price)+'</label>'; }).join('')+'</div></div>':''):'')+
     '<div class="grid2"><div><label class="f" for="ckStart">Start on</label><input class="t" id="ckStart" type="date" min="'+ymd(d0)+'" value="'+ymd(d0)+'"></div>'+
     '<div><label class="f" for="ckWin">Delivery time</label><select class="t" id="ckWin">'+(S.windows||['Morning']).map(function(w){ return '<option>'+esc(w)+'</option>'; }).join('')+'</select></div></div>'+
-    '<label class="f" for="ckZone">Area</label><select class="t" id="ckZone">'+zones.map(function(z){ return '<option value="'+esc(z.name)+'">'+esc(z.name)+(Number(z.fee)===0?', free delivery':z.fee==null?', by '+esc(z.by||'courier')+' (fee confirmed with you)':', '+baht(z.fee)+' a day')+'</option>'; }).join('')+'<option value="">Somewhere else</option></select>'+
+    '<label class="f" for="ckZone">Area</label><select class="t" id="ckZone">'+zones.map(function(z){ return '<option value="'+esc(z.name)+'">'+esc(z.name)+(z.fee!=null?(Number(z.fee)===0?', free delivery':', '+baht(z.fee)+' a day'):z.guide?', about '+esc(z.guide)+' a delivery':'')+'</option>'; }).join('')+'<option value="">Somewhere else</option></select>'+
+    (zones.some(function(z){ return z.fee==null; })?'<p class="note" style="margin-top:6px">'+esc(S.delivery_note||'Delivery is calculated separately and added once we confirm it with you.')+'</p>':'')+
     '<label class="f" for="ckAddr">Address or hotel and room</label><textarea class="t" id="ckAddr" maxlength="300" placeholder="Where we bring your meals"></textarea>'+
-    '<label class="f">Anything we must know?</label><div class="chips"><label><input type="checkbox" id="ckPreg">Pregnant or breastfeeding</label></div>'+
-    '<label class="f" for="ckMed">Medical conditions (optional)</label><input class="t" id="ckMed" maxlength="200" placeholder="For example diabetes. Leave empty if none.">'+
+    (S.review_checks?'<label class="f">Anything we must know?</label><div class="chips"><label><input type="checkbox" id="ckPreg">Pregnant or breastfeeding</label></div>'+
+    '<label class="f" for="ckMed">Medical conditions (optional)</label><input class="t" id="ckMed" maxlength="200" placeholder="For example diabetes. Leave empty if none.">':'')+
     (isPlan?'':'<label class="f">Allergies</label><div class="chips" id="ckAll">'+(S.allergens||[]).map(function(a){ return '<label><input type="checkbox" value="'+esc(a)+'"'+((f.allergies||[]).indexOf(a)>=0?' checked':'')+'>'+esc(a)+'</label>'; }).join('')+'</div>')+
     '<div class="grid2"><div><label class="f" for="ckName">Your name</label><input class="t" id="ckName" autocomplete="name" maxlength="80" value="'+esc(me.name||'')+'"></div>'+
     '<div><label class="f" for="ckPhone">WhatsApp or phone</label><input class="t" id="ckPhone" type="tel" autocomplete="tel" maxlength="30" value="'+esc(me.phone||'')+'"></div></div>'+
@@ -390,7 +393,7 @@ function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meal
     '<label class="f" for="ckNote">Anything else (optional)</label><textarea class="t" id="ckNote" maxlength="500"></textarea>'+
     '<div id="ckSum" style="margin-top:16px"></div><div class="err" id="ckErr" hidden></div>'+
     '<div style="display:flex;gap:10px;margin-top:16px"><button type="button" class="btn ghost" id="ckBack" style="flex:1">Back</button><button type="button" class="btn" id="ckGo" style="flex:2">Send my order</button></div>'+
-    '<p class="note" style="margin-top:10px">Nothing is charged now. We confirm your plan, start date and delivery, then send a payment link.</p>');
+    '<p class="note" style="margin-top:10px">'+esc(S.change_note||'You can change your meals up to a day in advance. Prices may change if you swap to different items.')+'</p>');
   function lines(){ var el=$('dayLines'); if(!el) return; el.innerHTML=ORDER.map(function(m,i){ var t=totals(m.parts); return '<div class="line"><div class="n"><b>'+esc(m.name)+'</b><small>'+t.kcal+' kcal, '+t.protein+'g protein</small></div><span>'+baht(t.price)+'</span><button type="button" data-r="'+i+'" aria-label="Remove">x</button></div>'; }).join('');
     Array.prototype.forEach.call(el.querySelectorAll('[data-r]'),function(b){ b.onclick=function(){ ORDER.splice(Number(b.getAttribute('data-r')),1); store('mp_order',ORDER); drawBasket(); if(!ORDER.length){ close(); return; } meals=ORDER.map(function(m,i){ return {day:1,slot:i+1,name:m.name,parts:m.parts}; }); lines(); sum(); }; }); }
   function perDay(){ var days={}; meals.forEach(function(m){ days[m.day]=(days[m.day]||0)+totals(m.parts).price; }); var k=Object.keys(days); return k.reduce(function(a,x){ return a+days[x]; },0)/Math.max(1,k.length); }
@@ -402,7 +405,7 @@ function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meal
     Array.prototype.forEach.call($('ckPk').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ PKG=C.packages.filter(function(k){ return k.id===b.getAttribute('data-k'); })[0]; store('mp_pkg',PKG.id); drawPk(); sum(); }; });
     if($('ckDrMore')) $('ckDrMore').hidden=!dr; if($('ckDrX')) $('ckDrX').hidden=!dr;
     $('ckSum').innerHTML='<div class="sum"><span>Meals, '+days+' day'+(days>1?'s':'')+'</span><span>'+baht(meal)+'</span></div>'+(add?'<div class="sum"><span>Snacks and drinks, '+days+' day'+(days>1?'s':'')+'</span><span>'+baht(add*days)+'</span></div>':'')+(disc?'<div class="sum"><span>'+Math.round(PKG.discount*100)+'% package discount</span><span>-'+baht(disc)+'</span></div>':'')+
-      '<div class="sum"><span>Delivery</span><span>'+(fee==null?'Confirmed with you':fee===0?'Free':baht(fee))+'</span></div><div class="sum big"><span>Total</span><span>'+baht(sub-disc+(fee||0))+'</span></div>'; }
+      '<div class="sum"><span>Delivery</span><span>'+(fee==null?'Calculated separately':fee===0?'Free':baht(fee))+'</span></div><div class="sum big"><span>Total</span><span>'+baht(sub-disc+(fee||0))+'</span></div>'; }
   lines(); sum(); s.addEventListener('change',sum);
   $('ckBack').onclick=close;
   $('ckGo').onclick=function(){ var b=this, err=$('ckErr'); err.hidden=true;
@@ -411,7 +414,7 @@ function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meal
     if(!phone&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Give us a phone number or an email so we can confirm.'; err.hidden=false; return; }
     if(!$('ckAddr').value.trim()){ err.textContent='Tell us where to deliver.'; err.hidden=false; return; }
     store('mp_me',{name:name,phone:phone,email:email});
-    var ii=Object.assign({},f,{meals_per_day:isPlan?f.meals_per_day:meals.length,pregnant:$('ckPreg').checked,medical:$('ckMed').value.trim(),below_floor:isPlan?!!PLAN.T.below:false,
+    var ii=Object.assign({},f,{meals_per_day:isPlan?f.meals_per_day:meals.length,pregnant:!!($('ckPreg')&&$('ckPreg').checked),medical:$('ckMed')?$('ckMed').value.trim():'',below_floor:isPlan?!!PLAN.T.below:false,
       targets:isPlan?PLAN.T:null}); if(!isPlan) ii.allergies=Array.prototype.map.call(s.querySelectorAll('#ckAll input:checked'),function(x){ return x.value; });
     var kinds={}; if(!isPlan) ORDER.forEach(function(m){ kinds[m.kind]=1; });
     b.disabled=true; b.textContent='Sending';
@@ -432,7 +435,7 @@ function payStep(pane,d,name){ var first=String(name||'').split(' ')[0];
     $('ckDone').onclick=close; return; }
   store('mp_pay',{id:d.id,number:d.number,total:d.total,at:Date.now()});
   pane.innerHTML='<div class="ok"><p class="eyebrow">Order #'+esc(d.number)+' sent</p><div class="big">'+baht(d.total)+'</div><h3 style="margin:8px 0">Pay now to lock in your start date</h3>'+
-    '<p class="note" style="max-width:46ch;margin:0 auto">'+(d.delivery==null?'Your meals'+(Number(d.discount)?', after your package discount':'')+'. Delivery by Grab to your area is added once we confirm the price with you.':'Meals'+(Number(d.delivery)?' and delivery':', with free delivery')+(Number(d.discount)?', after your package discount':'')+'.')+'</p>'+
+    '<p class="note" style="max-width:46ch;margin:0 auto">'+(d.delivery==null?'Your meals'+(Number(d.discount)?', after your package discount':'')+'. Delivery is calculated separately and paid once we confirm it with you.':'Meals'+(Number(d.delivery)?' and delivery':', with free delivery')+(Number(d.discount)?', after your package discount':'')+'.')+'</p>'+
     '<div style="display:grid;gap:10px;margin-top:18px"><button type="button" class="btn" id="payCard">Pay by card</button><button type="button" class="btn ghost" id="payQr">Pay by Thai QR (PromptPay)</button>'+
     '<button type="button" class="btn ghost small" id="payLater">Pay later, send me a link</button></div><p class="note" style="margin-top:8px">A small card fee is added on the card page. Thai QR has no fee.</p><div class="err" id="payErr" hidden></div></div>';
   function fail(e,b){ if(b){ b.disabled=false; b.textContent=b.dataset.t; } var x=$('payErr'); x.textContent=e.message; x.hidden=false; }

@@ -1,7 +1,7 @@
 -- Meal plan delivery, step 2a (feature meal_delivery): orders from the meal plans website.
 -- The customer builds a plan (or picks set meals, or builds their own) on meals.html and sends it with their details.
 -- It lands as an order to confirm: staff check it, agree the start date and delivery, and send the payment link.
--- Anyone under 18, pregnant, or with a medical condition goes to review, never straight to payment.
+-- A business can ask for checks (setting review_checks): then anyone under 18, pregnant, or with a medical condition goes to review first. Off by default.
 -- Prices are worked out again here from the components, never taken from the page.
 
 create table if not exists public.mp_orders (
@@ -79,11 +79,13 @@ begin
   disc := round(sub * coalesce(pk.discount, 0));
   select x into z from jsonb_array_elements(coalesce(private.mp_settings()->'zones', '[]'::jsonb)) x where x->>'name' = p->>'zone' limit 1;
   v_fee := case when z is null then null when z->>'fee' is null then null else (z->>'fee')::numeric * v_days end;
-  -- safety: never an automatic plan for these
+  -- checks before payment, only for a business that asks for them (Meal plans, Website and delivery, setting review_checks)
+  if coalesce((private.mp_settings()->>'review_checks')::boolean, false) then
   if coalesce((i->>'age')::int, 99) < 18 then reasons := reasons || 'Under 18'::text; end if;
   if coalesce((i->>'pregnant')::boolean, false) then reasons := reasons || 'Pregnant or breastfeeding'::text; end if;
   if nullif(btrim(coalesce(i->>'medical', '')), '') is not null then reasons := reasons || ('Medical: ' || left(i->>'medical', 120)); end if;
   if coalesce((i->>'below_floor')::boolean, false) then reasons := reasons || 'Calories would be below the safe minimum'::text; end if;
+  end if;
   if v_email ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
     select id into v_cust from public.customers where lower(email) = v_email and not coalesce(is_agency, false) order by created_at limit 1; end if;
   insert into public.mp_orders (status, customer_id, name, email, phone, intake, kind, program, package_id, days, meals_per_day, start_on, zone, address, window_text,

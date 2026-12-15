@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=321"></script>
+<script src="changelog.js?v=322"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1210,7 +1210,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=240; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=241; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -4070,7 +4070,7 @@ function vMealPlans(){
     return head.concat([section('Website and delivery',btn('Edit',mpDelEdit,'small'),h('div',{class:'panel pad'},h('p',null,h('b',null,MP.set.title||'Meal plans'),' ',h('a',{href:mpSiteUrl(),target:'_blank',rel:'noopener'},'Open the website')),h('p',null,MP.set.delivery_note||'No delivery note yet.'),
       h('p',{class:'sub'},'Orders close at '+(MP.set.cutoff||'18:00')+' for the next day. Delivery: '+((MP.set.windows||[]).join(', ')||'not set')+'.'))),
       mpPhotosSection(),
-      section('Zones',null,table([{label:'Zone',cell:function(r){ return r.name; }},{label:'Delivered by',cell:function(r){ return r.by||''; }},{label:'Fee',num:true,cell:function(r){ return r.fee==null?'To set':r.fee?thb(r.fee):'Free'; }}],z,'No zones yet.'))]); }
+      section('Zones',null,table([{label:'Zone',cell:function(r){ return r.name; }},{label:'Delivered by',cell:function(r){ return r.by||''; }},{label:'Fee',num:true,cell:function(r){ return r.fee==null?(r.guide?'Separately, about '+r.guide:'Separately'):r.fee?thb(r.fee):'Free'; }}],z,'No zones yet.'))]); }
   return head.concat(MP.prog.concat([{key:null,name:'Other'}]).map(function(p){ var l=MP.meals.filter(function(m){ return (m.program||null)===p.key||(p.key===null&&!MP.prog.some(function(q){ return q.key===m.program; })); });
     if(!l.length) return null;
     return section(p.name,null,cards(l.map(function(m){ var t=mpTotals(m.parts);
@@ -4168,15 +4168,17 @@ function mpPkEdit(k){ k=k||{active:true,days:7,discount:0};
       var row={name:v.name.trim(),days:d,discount:x,sort:Math.round(mpNum(v.sort)),active:!!v.active};
       return (k.id?sb.from('mp_packages').update(row).eq('id',k.id):sb.from('mp_packages').insert(row)).select('id').then(must).then(mpLoad); }}); }
 function mpDelEdit(){ var s=MP.set;
-  openForm({title:'Website and delivery',values:{title:s.title||'',headline:s.headline||'',intro:s.intro||'',hero_image:s.hero_image||'',delivery_note:s.delivery_note||'',cutoff:s.cutoff||'18:00',windows:(s.windows||[]).join('\n'),zones:(s.zones||[]).map(function(z){ return [z.name,z.fee==null?'':z.fee,z.by||''].join(' | '); }).join('\n')},
+  openForm({title:'Website and delivery',values:{title:s.title||'',headline:s.headline||'',intro:s.intro||'',hero_image:s.hero_image||'',delivery_note:s.delivery_note||'',cutoff:s.cutoff||'18:00',windows:(s.windows||[]).join('\n'),zones:(s.zones||[]).map(function(z){ return [z.name,z.fee==null?'':z.fee,z.by||'',z.guide||''].join(' | '); }).join('\n'),change_note:s.change_note||'',review_checks:!!s.review_checks},
     fields:[{key:'title',label:'Name of the meal plans website',hint:'For example the name of your cafe and Meal Plans.'},{key:'headline',label:'Big headline'},{key:'intro',label:'Text under the headline',type:'textarea',rows:3},{key:'hero_image',label:'Main photo (link)',hint:'Paste a link to a photo, for example one from your website.'},{key:'delivery_note',label:'What customers read about delivery',type:'textarea',rows:2},{key:'cutoff',label:'Orders close at (for the next day)',hint:'For example 18:00.'},
       {key:'windows',label:'Delivery times, one a line',type:'textarea',rows:3,hint:'For example 7 to 9 am.'},
-      {key:'zones',label:'Zones, one a line: name | fee | delivered by',type:'textarea',rows:8,hint:'For example: Kathu | 0 | us, or Patong | 60 | Grab. Leave the fee empty until you know it.'}],
+      {key:'zones',label:'Zones, one a line: name | fee | delivered by | rough price',type:'textarea',rows:8,hint:'For example: Kathu | | us | 0 to 30 THB, or Patong | 60 | Grab. A fee is charged with the order for every day. Leave it empty to charge delivery separately, and the rough price shows customers what to expect.'},
+      {key:'change_note',label:'What customers read about changing their meals',type:'textarea',rows:2,hint:'For example: You can change your meals up to a day in advance. Prices may change if you swap to different items.'},
+      {key:'review_checks',label:'Check some orders before they can pay',type:'checkbox',hint:'Asks if they are pregnant or have a medical condition, and holds orders from under 18s, pregnant customers and anyone with a medical condition for you to check first. Off: every order can be paid straight away.'}],
     onSave:function(v){ var zones=[], bad=null;
       String(v.zones||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); });
-        if(!p[0]) bad='Each zone needs a name.'; zones.push({name:p[0],fee:p[1]===''||p[1]==null?null:mpNum(p[1]),by:p[2]||''}); });
+        if(!p[0]) bad='Each zone needs a name.'; zones.push({name:p[0],fee:p[1]===''||p[1]==null?null:mpNum(p[1]),by:p[2]||'',guide:p[3]||''}); });
       if(bad) return bad; if(!/^\d{1,2}:\d{2}$/.test(String(v.cutoff||'').trim())) return 'Type the closing time like 18:00.';
-      var next=Object.assign({},MP.set,{title:v.title||'',headline:v.headline||'',intro:v.intro||'',hero_image:String(v.hero_image||'').trim(),delivery_note:v.delivery_note||'',cutoff:v.cutoff.trim(),windows:String(v.windows||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean),zones:zones});
+      var next=Object.assign({},MP.set,{title:v.title||'',headline:v.headline||'',intro:v.intro||'',hero_image:String(v.hero_image||'').trim(),delivery_note:v.delivery_note||'',change_note:v.change_note||'',review_checks:!!v.review_checks,cutoff:v.cutoff.trim(),windows:String(v.windows||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean),zones:zones});
       return sb.from('app_settings').upsert({key:'meal_delivery',value:JSON.stringify(next),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only people you allow to edit the meal plans menu can change this.'}; return mpLoad(); }); }}); }
 /* ---------- Tickets (feature tickets): tickets to outside events sold on the website, for example a stadium's fight nights.
    Paid online, then the desk reserves the seats with the venue and marks them reserved. Database: event_tickets.sql ---------- */

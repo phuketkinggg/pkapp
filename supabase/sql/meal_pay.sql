@@ -109,3 +109,12 @@ do $$ declare src text; begin
   src := replace(src, 'return jsonb_build_object(''number'', o.number,', 'return jsonb_build_object(''id'', o.id, ''number'', o.number,');
   execute src;
 end $$;
+
+-- checks before payment (under 18, pregnant, medical) only when the business turns on review_checks; off by default (edited in place)
+do $$ declare src text; begin
+  select pg_get_functiondef(p.oid) into src from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'mp_request';
+  if src is null or src like '%review_checks%' or src not like '%if coalesce((i->>''age'')::int, 99) < 18 then%' then return; end if;
+  src := replace(src, 'if coalesce((i->>''age'')::int, 99) < 18 then', 'if coalesce((private.mp_settings()->>''review_checks'')::boolean, false) then' || chr(10) || '  if coalesce((i->>''age'')::int, 99) < 18 then');
+  src := replace(src, 'reasons := reasons || ''Calories would be below the safe minimum''::text; end if;', 'reasons := reasons || ''Calories would be below the safe minimum''::text; end if;' || chr(10) || '  end if;');
+  execute src;
+end $$;
