@@ -29,6 +29,17 @@
       }).join('');
     }).catch(function () {});
 
+
+  // Pangea Cafe photos (the app: Meal plans, Website and delivery, Photos)
+  var cg = document.getElementById('cafeGallery');
+  if (cg) fetch('https://jijnshwduhgegacfvpkh.supabase.co/rest/v1/rpc/mp_catalog', { method: 'POST', headers: { apikey: 'sb_publishable_Y-ecbe3vlPAa6QipGHD1zQ_W-sh8V4i', 'Content-Type': 'application/json' }, body: '{}' })
+    .then(function (r) { return r.ok ? r.json() : null; }).then(function (c) {
+      var l = ((c && c.settings && c.settings.cafe_photos) || []).filter(function (u) { return /^https:\/\/jijnshwduhgegacfvpkh\.supabase\.co\/[^\s"'<>]+$/.test(String(u)); });
+      if (!l.length) return;
+      cg.innerHTML = l.slice(0, 8).map(function (u) { return '<img src="' + esc(u) + '" alt="Pangea Cafe" loading="lazy">'; }).join('');
+      cg.hidden = false;
+    }).catch(function () {});
+
   var tt = document.getElementById('timetable'), pr = document.getElementById('prices');
   var co = document.querySelector('.coaches');
   if ((!tt && !pr && !co) || !FN) return;

@@ -1,5 +1,5 @@
 /* Pangea Phuket on its own domain (pangeaphuket.com).
-   /        the home page (public/index.html): cafe, meal plans and stays
+   /        the home page (public/, built from pangea-site/phuket.html by tools/build_pangea_phuket.py): Pangea Phuket, part of Pangea Global Wellness
    /food    the meal plans website, meals.html from the app server (app.phuketking.com), so it always matches the app
    /cafe    the cafe's online menu, menu.html from the app server
    /stay    the resort booking page
@@ -34,4 +34,4 @@ export default {
     return secure(a);
   },
 };
-// build 202612150628
+// build 202612150636
