@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=312"></script>
+<script src="changelog.js?v=313"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -980,7 +980,7 @@ function moveReady(r){ return r.by==='coach'||!r.needs_coach||!!r.coach_agreed; 
 var COLS=['packages','staff','customers','purchases','classes','checkin_days','privates','sources','holidays','rooms','stays','charges','minibar'];
 var S={}; COLS.forEach(function(c){S[c]=[];});
 var db=null, allReady=false;
-var ALLTABS=[['today','Today'],['askai','Ask AI'],['shop','Shop'],['kitchen','Kitchen'],['stays','Stays'],['rentals','Rentals'],['tickets','Tickets'],['housekeeping','Housekeeping'],['actions','Pending actions'],['work','Work log'],['receipts','Receipts'],['accounts','Accounts'],['customers','Customers'],['contacts','Contacts'],['email','Newsletters'],['social','Social media'],['affiliates','Affiliates'],['webpages','Web pages'],['sitestats','Website numbers'],['packages','Packages'],['timetable','Timetable'],['privates','Privates'],['fights','Fights'],['staff','Staff'],['hours','Staff hours'],['investor','Investor view'],['commission','Commission'],['coach','Coach view'],['custview','Customer view'],['emails','Emails'],['courses','Education'],['coaching','Coaching'],['settings','Settings']];
+var ALLTABS=[['today','Today'],['askai','Ask AI'],['shop','Shop'],['kitchen','Kitchen'],['stays','Stays'],['rentals','Rentals'],['tickets','Tickets'],['mealplans','Meal plans'],['housekeeping','Housekeeping'],['actions','Pending actions'],['work','Work log'],['receipts','Receipts'],['accounts','Accounts'],['customers','Customers'],['contacts','Contacts'],['email','Newsletters'],['social','Social media'],['affiliates','Affiliates'],['webpages','Web pages'],['sitestats','Website numbers'],['packages','Packages'],['timetable','Timetable'],['privates','Privates'],['fights','Fights'],['staff','Staff'],['hours','Staff hours'],['investor','Investor view'],['commission','Commission'],['coach','Coach view'],['custview','Customer view'],['emails','Emails'],['courses','Education'],['coaching','Coaching'],['settings','Settings']];
 var TAB0={}; ALLTABS.forEach(function(t){ TAB0[t[0]]=t[1]; }); /* the standard names, before spa names and Master control names */
 var TABS=[];
 /* ---------- feature switches: each business turns parts of the app on or off (Settings, Features) ----------
@@ -1043,6 +1043,7 @@ var FEATURES=[
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
   {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
   {k:'rentals_web',g:'Selling',n:'Rentals online',d:'Customers book and pay for a rental on your website: they choose dates, see what is free and the price, and pay by card or PromptPay. The vehicle is held for 30 minutes while they pay, then it is booked, the customer is added, the rent is in the money taken and the desk gets a notice. The deposit is paid at hand over. Needs Rentals.',tabs:[],def:true},
+  {k:'meal_delivery',g:'Selling',n:'Meal plan delivery',d:'Sell meal plans delivered to people anywhere you deliver. You keep the building blocks in Meal plans: every protein, carb, veg, dressing and snack with its portion, calories, macros, price and cost, and set meals made from them. A meal\'s calories, macros and price are always worked out from its parts, so changing one price changes every meal that uses it. Programs (for example weight loss or lean gain) set the calorie change and protein, and packages set the days and the discount.',tabs:['mealplans'],def:false,spa:false},
   {k:'tickets',g:'Selling',n:'Event tickets',d:'Sell tickets to outside events on your website, for example fight nights at a stadium, a show or a tour. Add each event with the nights it runs and its tickets, with your price and what you pay the venue. Customers choose the night, the seats and how many on the tickets page of your website and pay by card or Thai QR. You get a notice, reserve the seats with the venue, mark them reserved and email the customer. Tickets shows what to reserve, what is coming up and what you owe each venue.',tabs:['tickets'],def:false,spa:false},
   {k:'bill_weekly',g:'Rooms',n:'Settle room bills weekly',d:'While a guest is staying, Settle on their bill settles everything up to a day you pick (mini bar, cafe, privates and nights not paid yet) and the bill stays open for more. The date starts on your usual settle day (Friday, change it in the settle window). Settle all and close is still there, and at check out the bill closes as before. Off: Settle closes the bill.',tabs:[],def:true,spa:false},
   {k:'stay_tidy',g:'Rooms',n:'Tidy up rooms',d:'In Stays, Tidy up rooms suggests moving future bookings between rooms of the same type (set the type on each room), so free nights join up into longer stretches for new bookings. You tick the moves you want. Guests who have arrived, arrive today or came from another site calendar are not moved.',def:false,spa:false},
@@ -1210,7 +1211,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=233; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=234; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -4021,6 +4022,119 @@ function rentToday(){ if(!featOn('rentals')||!tabOn('rentals')) return null; if(
   return section('Rentals',btn('Open',function(){ go('rentals'); },'small'),cards(l.map(function(r){ var it=rentItem(r.item_id), late=r.status==='out'&&r.ends_on<today;
     return {when:r.status==='booked'?'Goes out':late?'Late back':'Back today',title:it.name+', '+rentWho(r),right:late?chip('Late','bad'):null,act:r.status==='booked'?btn('Hand over',function(){ rentOut(r); },'small primary'):btn('Back',function(){ rentBack(r); },'small primary')}; })
     .concat(svc.map(function(it){ return {when:'Service',title:it.name,note:rentDue(it).join('. '),act:btn('Log',function(){ rentSvc(it); },'small')}; })),'')); }
+/* ---------- Meal plans (feature meal_delivery): the building blocks of the meal plan delivery service.
+   Components (protein, carb, veg, dressing, snack) with portion, calories, macros, price and cost; set meals made of components
+   with multipliers; programs; packages; delivery settings. Totals are always worked out from the components. Database: meal_delivery.sql ---------- */
+var MP={c:null,prog:[],meals:[],pk:[],set:{},busy:false,at:0,view:'meals'};
+var MP_CATS=[['protein','Proteins'],['carb','Carbs'],['veg','Veg'],['dressing','Dressings'],['snack','Snacks and juices']];
+var MP_ALLERGENS=['Dairy','Egg','Fish','Shellfish','Peanut','Tree nuts','Soy','Gluten','Sesame'];
+function mpLoad(){ if(MP.busy) return Promise.resolve(); MP.busy=true; MP.at=Date.now();
+  return Promise.all([sb.from('mp_components').select('*').order('category').order('sort').order('name'),sb.from('mp_programs').select('*').order('sort'),sb.from('mp_set_meals').select('*').order('sort').order('code'),
+    sb.from('mp_packages').select('*').order('sort').order('days'),sb.from('app_settings').select('value').eq('key','meal_delivery').maybeSingle()]).then(function(r){
+    MP.c=r[0].data||[]; MP.prog=r[1].data||[]; MP.meals=r[2].data||[]; MP.pk=r[3].data||[]; try{ MP.set=JSON.parse(r[4].data&&r[4].data.value||'{}')||{}; }catch(e){ MP.set={}; } MP.busy=false; schedule(); })
+    .catch(function(e){ MP.busy=false; MP.c=MP.c||[]; toast(errText(e)); }); }
+function mpComp(id){ return (MP.c||[]).filter(function(c){ return c.id===id; })[0]; }
+function mpRound(){ return Number(MP.set.round_to)||5; }
+/* the same sums as private.mp_totals in the database */
+function mpTotals(parts){ var t={kcal:0,protein:0,carbs:0,fat:0,grams:0,price:0,cost:0,costKnown:true,allergens:[],ok:true};
+  (parts||[]).forEach(function(p){ var c=mpComp(p.c), x=Number(p.x)||1; if(!c){ t.ok=false; return; } if(c.active===false) t.ok=false;
+    t.kcal+=c.kcal*x; t.protein+=c.protein_g*x; t.carbs+=c.carbs_g*x; t.fat+=c.fat_g*x; t.grams+=c.portion_g*x; t.price+=c.price_thb*x;
+    if(c.cost_thb==null) t.costKnown=false; else t.cost+=c.cost_thb*x; (c.allergens||[]).forEach(function(a){ if(t.allergens.indexOf(a)<0) t.allergens.push(a); }); });
+  var n=mpRound(); t.price=Math.ceil(t.price/n)*n; ['kcal','protein','carbs','fat','grams','cost'].forEach(function(k){ t[k]=Math.round(t[k]); }); t.allergens.sort(); return t; }
+function mpMacros(o){ return o.kcal+' kcal, '+o.protein+'g protein, '+o.carbs+'g carbs, '+o.fat+'g fat'; }
+function mpProgName(k){ var p=MP.prog.filter(function(x){ return x.key===k; })[0]; return p?p.name:(k||''); }
+function vMealPlans(){
+  if(!MP.c||Date.now()-MP.at>120000){ if(!MP.busy) mpLoad(); if(!MP.c) return [pageHead('Meal plans',''),h('div',{class:'panel empty'},'Loading.')]; }
+  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['meals','Set meals'],['comps','Components'],['progs','Programs and packages'],['delivery','Delivery']].map(function(o){
+    return h('button',{type:'button','aria-pressed':MP.view===o[0]?'true':'false',onclick:function(){ MP.view=o[0]; schedule(); }},o[1]); }));
+  var on=MP.c.filter(function(c){ return c.active!==false; }), noCost=on.filter(function(c){ return c.cost_thb==null; }).length;
+  var head=[pageHead('Meal plans',on.length+' components, '+MP.meals.filter(function(m){ return m.active!==false; }).length+' set meals',h('div',{class:'row'},seg,
+    MP.view==='comps'?btn('Add a component',function(){ mpCompEdit(); },'primary'):MP.view==='meals'?btn('Add a set meal',function(){ mpMealEdit(); },'primary'):null)),
+    noCost?h('p',{class:'sub'},noCost+' components have no cost yet, so their margin does not show. Add the cost when you edit them.'):null];
+  if(MP.view==='comps') return head.concat(MP_CATS.map(function(cat){ var l=MP.c.filter(function(c){ return c.category===cat[0]; });
+    return section(cat[1],null,table([{label:'Name',cell:function(c){ return h('span',null,c.name,c.active===false?' (off)':''); }},{label:'Portion',num:true,cell:function(c){ return c.portion_g+'g'; }},
+      {label:'kcal',num:true,cell:function(c){ return String(Math.round(c.kcal)); }},{label:'Protein',num:true,cell:function(c){ return c.protein_g+'g'; }},{label:'Carbs',num:true,cell:function(c){ return c.carbs_g+'g'; }},{label:'Fat',num:true,cell:function(c){ return c.fat_g+'g'; }},
+      {label:'Price',num:true,cell:function(c){ return thb(c.price_thb); }},{label:'Margin',num:true,cell:function(c){ return c.cost_thb==null?'':thb(c.price_thb-c.cost_thb); }},
+      {label:'Allergens',cell:function(c){ return (c.allergens||[]).join(', '); }},{label:'Programs',cell:function(c){ return (c.programs||[]).map(mpProgName).join(', '); }},
+      {label:'',cell:function(c){ return btn('Edit',function(){ mpCompEdit(c); },'small'); }}],l,'None yet.')); }));
+  if(MP.view==='progs') return head.concat([section('Programs',null,cards(MP.prog.map(function(p){ return {title:p.name,note:[(p.kcal_adj>0?'+':'')+Math.round(p.kcal_adj*100)+'% calories',p.protein_per_kg+'g protein per kg',p.any_component?'Any component':'Components marked for it',p.description].filter(Boolean).join('. '),
+      right:p.active===false?chip('Off'):null,act:btn('Edit',function(){ mpProgEdit(p); },'small')}; }),'')),
+    section('Packages',btn('Add a package',function(){ mpPkEdit(); },'small'),cards(MP.pk.map(function(k){ return {title:k.name,note:k.days+' days'+(k.discount?', '+Math.round(k.discount*100)+'% off':''),right:k.active===false?chip('Off'):null,act:btn('Edit',function(){ mpPkEdit(k); },'small')}; }),'No packages yet.')),
+    h('p',{class:'sub'},'A package price is the price of every meal in it, added up, less its discount.')]);
+  if(MP.view==='delivery'){ var z=MP.set.zones||[];
+    return head.concat([section('Delivery',btn('Edit',mpDelEdit,'small'),h('div',{class:'panel pad'},h('p',null,MP.set.delivery_note||'No delivery note yet.'),
+      h('p',{class:'sub'},'Orders close at '+(MP.set.cutoff||'18:00')+' for the next day. Delivery: '+((MP.set.windows||[]).join(', ')||'not set')+'.'))),
+      section('Zones',null,table([{label:'Zone',cell:function(r){ return r.name; }},{label:'Delivered by',cell:function(r){ return r.by||''; }},{label:'Fee',num:true,cell:function(r){ return r.fee==null?'To set':r.fee?thb(r.fee):'Free'; }}],z,'No zones yet.'))]); }
+  return head.concat(MP.prog.concat([{key:null,name:'Other'}]).map(function(p){ var l=MP.meals.filter(function(m){ return (m.program||null)===p.key||(p.key===null&&!MP.prog.some(function(q){ return q.key===m.program; })); });
+    if(!l.length) return null;
+    return section(p.name,null,cards(l.map(function(m){ var t=mpTotals(m.parts);
+      return {title:(m.code?m.code+'  ':'')+m.name,note:[(m.parts||[]).map(function(x){ var c=mpComp(x.c); return (c?c.name:'Missing')+(Number(x.x)!==1?' x'+x.x:''); }).join(', '),mpMacros(t),t.allergens.length?'Allergens: '+t.allergens.join(', '):null,t.costKnown?'Margin '+thb(t.price-t.cost):null].filter(Boolean).join('. '),
+        right:h('div',{class:'row'},chip(thb(t.price),'ok'),m.active===false?chip('Off'):!t.ok?chip('Has a part that is off','warn'):null),act:btn('Edit',function(){ mpMealEdit(m); },'small')}; }),'')); }));
+}
+function mpPhotoBtn(prefix){ var pb=document.getElementById('f-photo_btn'); if(!pb) return;
+  pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
+    shrinkPhoto(f,1600).then(function(blob){ var path=prefix+'/'+Date.now()+'.jpg'; return sb.storage.from('promos').upload(path,blob,{contentType:'image/jpeg',upsert:false}).then(function(r){ if(r.error) throw r.error; return sb.storage.from('promos').getPublicUrl(path).data.publicUrl; }); })
+    .then(function(url){ var x=document.getElementById('f-image_url'); if(x) x.value=url; toast('Photo added. Tap Save.'); },function(e){ toast(errText(e)); }); }}); document.body.appendChild(inp); inp.click(); },'small')); }
+function mpNum(v){ var n=Number(String(v==null?'':v).replace(/[^\d.\-]/g,'')); return isFinite(n)?n:0; }
+function mpCompEdit(c){ c=c||{category:'protein',active:true,allergens:[],programs:[],tags:[]};
+  var allergens=(MP.set.allergens&&MP.set.allergens.length?MP.set.allergens:MP_ALLERGENS);
+  openForm({title:c.id?'Edit '+c.name:'Add a component',note:'All weights are cooked weights. Calories and macros are for one portion.',
+    values:{category:c.category,name:c.name||'',portion_g:c.portion_g,kcal:c.kcal,protein_g:c.protein_g,carbs_g:c.carbs_g,fat_g:c.fat_g,price_thb:c.price_thb,cost_thb:c.cost_thb,
+      allergens:c.allergens||[],programs:c.programs||[],tags:(c.tags||[]).join(', '),description:c.description||'',notes:c.notes||'',image_url:c.image_url||'',sort:c.sort||0,active:c.active!==false},
+    fields:[{key:'category',label:'Type',type:'select',options:MP_CATS},{key:'name',label:'Name',required:true},{key:'portion_g',label:'Portion (grams, cooked)',type:'number'},
+      {key:'kcal',label:'Calories',type:'number'},{key:'protein_g',label:'Protein (g)',type:'number'},{key:'carbs_g',label:'Carbs (g)',type:'number'},{key:'fat_g',label:'Fat (g)',type:'number'},
+      {key:'price_thb',label:'Selling price for one portion (THB)',type:'number',required:true},{key:'cost_thb',label:'What one portion costs you (THB)',type:'number',hint:'Optional. Shows your margin.'},
+      {key:'allergens',label:'Allergens',type:'checks',options:allergens.map(function(a){ return [a,a]; })},
+      {key:'programs',label:'Programs it suits',type:'checks',options:MP.prog.map(function(p){ return [p.key,p.name]; }),hint:'Plans for a program only use the components ticked for it (unless the program allows any).'},
+      {key:'tags',label:'Tags',hint:'Comma between them, for example Vegan, GF, lean.'},{key:'description',label:'Description for customers (optional)',type:'textarea',rows:2},
+      {key:'notes',label:'Kitchen notes (staff only)',type:'textarea',rows:2},{key:'image_url',label:'Photo (optional)'},{key:'photo_btn',label:'',type:'info'},
+      {key:'sort',label:'Order in its list',type:'number'},{key:'active',label:'Available',type:'checkbox',def:true}],
+    onSave:function(v){ var row={category:v.category,name:v.name.trim(),portion_g:mpNum(v.portion_g),kcal:mpNum(v.kcal),protein_g:mpNum(v.protein_g),carbs_g:mpNum(v.carbs_g),fat_g:mpNum(v.fat_g),
+        price_thb:mpNum(v.price_thb),cost_thb:v.cost_thb==null||v.cost_thb===''?null:mpNum(v.cost_thb),allergens:v.allergens,programs:v.programs,
+        tags:String(v.tags||'').split(',').map(function(x){ return x.trim(); }).filter(Boolean),description:v.description||null,notes:v.notes||null,image_url:String(v.image_url||'').trim()||null,
+        sort:Math.round(mpNum(v.sort)),active:!!v.active,updated_at:new Date().toISOString()};
+      if(!(row.price_thb>0)) return 'Give it a selling price.';
+      return (c.id?sb.from('mp_components').update(row).eq('id',c.id):sb.from('mp_components').insert(row)).select('id').then(must).then(mpLoad); },
+    onDelete:c.id?function(){ return sb.from('mp_components').update({active:false}).eq('id',c.id).then(must).then(mpLoad); }:null});
+  mpPhotoBtn('meals'); }
+function mpMealEdit(m){ m=m||{active:true,parts:[]};
+  var slots=[['protein','Protein'],['carb','Carb'],['veg','Veg'],['dressing','Dressing'],['snack','Extra (optional)']], vals={code:m.code||'',name:m.name||'',program:m.program||'',description:m.description||'',image_url:m.image_url||'',sort:m.sort||0,active:m.active!==false}, used={};
+  (m.parts||[]).forEach(function(p){ var c=mpComp(p.c); if(!c) return; var k=used[c.category]?null:c.category; if(!k&&c.category!=='snack') k='snack'; if(k&&!used[k]){ used[k]=1; vals[k]=c.id; vals[k+'_x']=p.x; } });
+  var fields=[{key:'code',label:'Code (optional)',hint:'For example WL1. Shows on the kitchen sheet and box labels.'},{key:'name',label:'Name',required:true},
+    {key:'program',label:'Program',type:'select',options:[['','None']].concat(MP.prog.map(function(p){ return [p.key,p.name]; }))}];
+  slots.forEach(function(sl){ var opts=MP.c.filter(function(c){ return c.category===sl[0]||(sl[0]==='snack'&&['snack','protein'].indexOf(c.category)>=0); }).map(function(c){ return [c.id,c.name+(c.active===false?' (off)':'')]; });
+    fields.push({key:sl[0],label:sl[1],type:'select',options:[['','None']].concat(opts)},{key:sl[0]+'_x',label:sl[1]+' portions',type:'number',hint:'1 is one portion, 1.5 half as much again, 2 a double portion (priced as two).'}); if(vals[sl[0]+'_x']==null) vals[sl[0]+'_x']=1; });
+  fields.push({key:'description',label:'Description for customers (optional)',type:'textarea',rows:2},{key:'image_url',label:'Photo (optional)'},{key:'photo_btn',label:'',type:'info'},{key:'sort',label:'Order in its list',type:'number'},{key:'active',label:'On the menu',type:'checkbox',def:true});
+  var t=mpTotals(m.parts);
+  openForm({title:m.id?'Edit '+m.name:'Add a set meal',note:m.id?'Now: '+mpMacros(t)+', '+thb(t.price)+'. Calories, macros and price are worked out from the parts when you save.':'Calories, macros and price are worked out from the parts.',values:vals,fields:fields,
+    onSave:function(v){ var parts=[]; slots.forEach(function(sl){ if(v[sl[0]]) parts.push({c:v[sl[0]],x:Math.max(0.25,mpNum(v[sl[0]+'_x'])||1)}); });
+      if(!parts.length) return 'Choose at least one part.';
+      var row={code:v.code.trim()||null,name:v.name.trim(),program:v.program||null,parts:parts,description:v.description||null,image_url:String(v.image_url||'').trim()||null,sort:Math.round(mpNum(v.sort)),active:!!v.active,updated_at:new Date().toISOString()};
+      return (m.id?sb.from('mp_set_meals').update(row).eq('id',m.id):sb.from('mp_set_meals').insert(row)).select('id').then(must).then(function(){ var n=mpTotals(parts); toast(row.name+': '+mpMacros(n)+', '+thb(n.price)+'.'); return mpLoad(); }); },
+    onDelete:m.id?function(){ return sb.from('mp_set_meals').update({active:false}).eq('id',m.id).then(must).then(mpLoad); }:null});
+  mpPhotoBtn('meals'); }
+function mpProgEdit(p){ openForm({title:'Edit '+p.name,values:{name:p.name,kcal_adj:Math.round(p.kcal_adj*100),protein_per_kg:p.protein_per_kg,any_component:p.any_component,description:p.description||'',notes:p.notes||'',active:p.active!==false},
+  fields:[{key:'name',label:'Name',required:true},{key:'kcal_adj',label:'Calorie change (%)',type:'number',hint:'For example -20 for weight loss, 12 for lean gain, 0 to stay the same.'},
+    {key:'protein_per_kg',label:'Protein (g per kg of body weight)',type:'number'},{key:'any_component',label:'Can use any component (not only the ones ticked for it)',type:'checkbox'},
+    {key:'description',label:'Description for customers',type:'textarea',rows:3},{key:'notes',label:'Notes (staff only)',type:'textarea',rows:2},{key:'active',label:'On offer',type:'checkbox',def:true}],
+  onSave:function(v){ return sb.from('mp_programs').update({name:v.name.trim(),kcal_adj:mpNum(v.kcal_adj)/100,protein_per_kg:mpNum(v.protein_per_kg)||1.6,any_component:!!v.any_component,description:v.description||null,notes:v.notes||null,active:!!v.active}).eq('key',p.key).then(must).then(mpLoad); }}); }
+function mpPkEdit(k){ k=k||{active:true,days:7,discount:0};
+  openForm({title:k.id?'Edit '+k.name:'Add a package',values:{name:k.name||'',days:k.days,discount:Math.round((k.discount||0)*100),sort:k.sort||0,active:k.active!==false},
+    fields:[{key:'name',label:'Name',required:true,hint:'For example 7 days.'},{key:'days',label:'Days',type:'number',required:true},{key:'discount',label:'Discount (%)',type:'number'},{key:'sort',label:'Order',type:'number'},{key:'active',label:'On offer',type:'checkbox',def:true}],
+    onSave:function(v){ var d=Math.round(mpNum(v.days)), x=mpNum(v.discount)/100; if(!(d>=1&&d<=90)) return 'Days must be 1 to 90.'; if(x<0||x>=1) return 'The discount must be under 100%.';
+      var row={name:v.name.trim(),days:d,discount:x,sort:Math.round(mpNum(v.sort)),active:!!v.active};
+      return (k.id?sb.from('mp_packages').update(row).eq('id',k.id):sb.from('mp_packages').insert(row)).select('id').then(must).then(mpLoad); }}); }
+function mpDelEdit(){ var s=MP.set;
+  openForm({title:'Delivery',values:{delivery_note:s.delivery_note||'',cutoff:s.cutoff||'18:00',windows:(s.windows||[]).join('\n'),zones:(s.zones||[]).map(function(z){ return [z.name,z.fee==null?'':z.fee,z.by||''].join(' | '); }).join('\n')},
+    fields:[{key:'delivery_note',label:'What customers read about delivery',type:'textarea',rows:2},{key:'cutoff',label:'Orders close at (for the next day)',hint:'For example 18:00.'},
+      {key:'windows',label:'Delivery times, one a line',type:'textarea',rows:3,hint:'For example 7 to 9 am.'},
+      {key:'zones',label:'Zones, one a line: name | fee | delivered by',type:'textarea',rows:8,hint:'For example: Kathu | 0 | us, or Patong | 60 | Grab. Leave the fee empty until you know it.'}],
+    onSave:function(v){ var zones=[], bad=null;
+      String(v.zones||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); });
+        if(!p[0]) bad='Each zone needs a name.'; zones.push({name:p[0],fee:p[1]===''||p[1]==null?null:mpNum(p[1]),by:p[2]||''}); });
+      if(bad) return bad; if(!/^\d{1,2}:\d{2}$/.test(String(v.cutoff||'').trim())) return 'Type the closing time like 18:00.';
+      var next=Object.assign({},MP.set,{delivery_note:v.delivery_note||'',cutoff:v.cutoff.trim(),windows:String(v.windows||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean),zones:zones});
+      return sb.from('app_settings').upsert({key:'meal_delivery',value:JSON.stringify(next),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; return mpLoad(); }); }}); }
 /* ---------- Tickets (feature tickets): tickets to outside events sold on the website, for example a stadium's fight nights.
    Paid online, then the desk reserves the seats with the venue and marks them reserved. Database: event_tickets.sql ---------- */
 var TIX={ev:null,list:null,busy:false,view:'orders',at:0};
@@ -12302,7 +12416,7 @@ function vSettings(){
   else body=[mgr?stepsSection():null,mgr?contactSection():null,mgr?regionSection():null,mgr?migrSection():null,!mgr&&featOn('notify_choice')?notifySection():null,ownerSection(),healthSection(),cleanupSection(),bookingMailSection(),backupSection(),posterSection(),mgr?aiUsageSection():null];
   return [h('div',{class:'row'},btn('‹ Settings',function(){ setGo('home'); },'small')),pageHead(cur[1],cur[2])].concat(body);
 }
-var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },tickets:function(){ return vTickets(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
+var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },tickets:function(){ return vTickets(); },mealplans:function(){ return vMealPlans(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
 
 /* Messages: a floating button on phones, and the first item in the menu on computers, with the unread count */
 var $fab=null;
@@ -12324,7 +12438,7 @@ function loadNavL(){ return sb.from('app_settings').select('value').eq('key','na
 /* tabs in the saved order with group titles; tabs the layout does not know (new ones) go at the end; a title with nothing under it is left out */
 /* the standard menu, when the business has not arranged its own (Settings, Menu): the main pages first, then groups that open and close.
    Short menus (a front desk or coach login) stay as one list. Pages not listed here go with the main pages. */
-var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','rentals','tickets','kitchen','housekeeping','privates','timetable','actions','work','board','clock']],
+var NAVDEF=[['',['today','askai','shop','customers']],['Front desk',['stays','rentals','tickets','kitchen','mealplans','housekeeping','privates','timetable','actions','work','board','clock']],
   ['Training',['packages','coaching','courses','fights','coach']],['Marketing',['contacts','email','social','webpages','sitestats','affiliates','emails']],
   ['Money',['receipts','accounts','commission','investor']],['Team',['staff','hours','custview']]];
 function navDefault(tabs){ var by={}, used={}, out=[]; tabs.forEach(function(t){ by[t[0]]=t; });
@@ -14242,10 +14356,10 @@ function staffTabs(row){
   var A=(row.access&&row.access.areas)||[], P=(row.access&&row.access.perms)||[];
   function has(a){ return !A.length||A.indexOf(a)>=0; } function cp(x){ return P.indexOf(x)>=0; }
   var keep;
-  if(row.role==='resort') keep=['stays','rentals','tickets','housekeeping','actions','work','customers','shop','kitchen'];
+  if(row.role==='resort') keep=['stays','rentals','tickets','housekeeping','actions','work','customers','shop','kitchen','mealplans'];
   else { keep=['today','actions','work','customers'];
     if(has('gym')||has('spa')||has('cafe')||has('resort')) keep.push('shop','rentals','tickets');
-    if(has('cafe')||has('resort')) keep.push('kitchen');
+    if(has('cafe')||has('resort')) keep.push('kitchen','mealplans');
     if(has('resort')) keep.push('stays');
     if(has('gym')) keep.push('timetable','privates','fights');
     if(row.role==='coach') keep.push('coaching');
