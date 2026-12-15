@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=322"></script>
+<script src="changelog.js?v=323"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1219,7 +1219,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=241; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=242; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -3727,6 +3727,7 @@ function vAff(){
       {label:'Share',num:true,cell:function(a){ return a.rules?h('span',null,'Own list',h('div',{class:'sub'},affRulesLine(a))):Number(a.pct)+'%'; }},
       {label:'Bookings',num:true,cell:function(a){ return String(affCount(a)); }},
       {label:'Coming',num:true,cell:function(a){ return thb(a.coming)||'0 THB'; }},
+      {label:'Link visits, 30 days',num:true,cell:function(a){ return a.visits_30==null?'':String(a.visits_30); }},
       {label:'Earned',num:true,cell:function(a){ return thb(a.earned)||'0 THB'; }},
       {label:'Paid',num:true,cell:function(a){ return thb(a.paid)||'0 THB'; }},
       {label:'To pay',num:true,cell:function(a){ var o=affOwed(a); return o?chip(thb(o),'warn'):'0 THB'; }},
@@ -3813,6 +3814,7 @@ function affMeCard(){
     h('div',{class:'row wrap',style:'margin:10px 0'},btn('Copy link',function(){ copyText(link,'Link copied.'); },'primary small'),
       navigator.share?btn('Share',function(){ navigator.share({title:BIZ_MAIN,url:link}).catch(function(){}); },'small'):null),
     h('div',{class:'row wrap'},chip('Earned '+(thb(a.earned)||'0 THB'),'ok'),Number(a.coming)?chip('Coming '+thb(a.coming)):null,chip('Paid '+(thb(a.paid)||'0 THB')),owed?chip('To come to you '+thb(owed),'warn'):null),
+    a.visits_30!=null?h('p',{class:'sub',style:'margin-top:8px'},'Visits through your link: '+a.visits_30+' in the last 30 days, '+(a.visits_all||0)+' in all'+(a.last_visit?'. Last one '+fmtDate(String(a.last_visit).slice(0,10)):'')+'. To test your link, open it in a browser: the visit shows here within a minute, and nobody has to book.'):null,
     (a.stays||[]).length||(a.sales||[]).length?h('div',{class:'sub',style:'margin-top:10px'},(a.sales||[]).filter(function(x){ return x.state!=='cancelled'; }).slice(0,8).map(function(x){ return h('div',null,x.guest+', '+(x.what||'')+': '+(thb(x.commission)||'0 THB')+(x.state==='coming'?' (once paid)':'')); }),(a.stays||[]).filter(function(x){ return x.state!=='cancelled'; }).slice(0,8).map(function(x){ return h('div',null,x.guest+', '+fmtDate(x.from)+': '+(thb(x.commission)||'0 THB')+(x.state==='coming'?' (when they arrive)':'')); })):null));
 }
 /* Stays, Meals and extras: everyone staying now and arriving in the next 7 days, with their food plan, meals and extras */

@@ -192,7 +192,7 @@ PK.rest('rpc/store_links').then(function(st){
   function source(){
     var q=new URLSearchParams(location.search), u=q.get('utm_source'), r='';
     if(u) return u.slice(0,40);
-    if(q.get('fbclid')) return 'Facebook or Instagram ad'; if(q.get('gclid')) return 'Google ad'; if(q.get('ref')) return 'Referral link';
+    if(q.get('fbclid')) return 'Facebook or Instagram ad'; if(q.get('gclid')) return 'Google ad'; if(q.get('ref')) return /^[A-Za-z0-9-]{2,30}$/.test(q.get('ref'))?'Referral: '+q.get('ref').toLowerCase():'Referral link';
     try{ r=document.referrer?new URL(document.referrer).hostname.replace(/^www\./,''):''; }catch(e){}
     if(!r||/phuketking\.com$/.test(r)) return null;
     if(/google\./.test(r)) return 'Google'; if(/facebook\.|fb\./.test(r)) return 'Facebook'; if(/instagram\./.test(r)) return 'Instagram';
