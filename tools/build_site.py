@@ -391,7 +391,7 @@ def main():
         "/mphb_room_type_category-sitemap.xml /sitemap.xml 301", "/mphb_room_type_facility-sitemap.xml /sitemap.xml 301", "/mphb_room_type_tag-sitemap.xml /sitemap.xml 301",
         "/menu " + APP + "menu.html 302", "/menu/ " + APP + "menu.html 302", "/cafe-menu " + APP + "menu.html 302",
         "/meal-plans https://pangeaphuket.com/food 302", "/meals https://pangeaphuket.com/food 302",
-        "/cafe /pangea-cafe 200", "/cafe/ /pangea-cafe 200",
+        "/cafe/ /cafe 301",
         "/th/ /th 301", "/th/* /th 301", "/stay /book 301", "/stay/ /book 301", "/rooms /book 301", "/rooms/ /book 301",
     ]
     for old, new in MERGED.items():
@@ -402,6 +402,8 @@ def main():
     r += ["/%s/ /%s 301" % (s, s) for s in sorted(short) if s not in slugs]
     r = [x.replace("  ", " ") for x in r if not x.startswith("/blog /blog 200") and not x.startswith("/wellness /wellness 200")]
     open(os.path.join(OUT, "_redirects"), "w").write("\n".join(r) + "\n")
+    # /cafe is the cafe's online menu, the same page as pangeaphuket.com/cafe (menu.html reads the live menu itself)
+    shutil.copy(os.path.join(ROOT, "menu.html"), os.path.join(OUT, "cafe.html"))
     # security headers for every page (Cloudflare Pages reads this file)
     open(os.path.join(OUT, "_headers"), "w").write("""/*
   Strict-Transport-Security: max-age=31536000; includeSubDomains
