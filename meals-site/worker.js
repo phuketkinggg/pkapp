@@ -24,6 +24,7 @@ export default {
     if (url.hostname.startsWith("www.")) return Response.redirect("https://" + url.hostname.slice(4) + url.pathname + url.search, 301);
     const p = url.pathname.replace(/\/+$/, "") || "/";
     if (p === "/stay" || p === "/book" || p === "/stays") return Response.redirect(STAY + url.search, 302);
+    if (p.startsWith("/vendor/") && /^\/vendor\/[a-z0-9.\-]+\.js$/.test(p)) return secure(await fetch(ORIGIN + p), "public, max-age=86400");
     if (PROXY[p]) return secure(await fetch(ORIGIN + PROXY[p] + url.search, { headers: { accept: "text/html" } }), "public, max-age=300");
     if (p === "/robots.txt") return new Response("User-agent: *\nAllow: /\nSitemap: " + url.origin + "/sitemap.xml\n", { headers: { "content-type": "text/plain" } });
     if (p === "/sitemap.xml") return new Response('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
@@ -34,4 +35,4 @@ export default {
     return secure(a);
   },
 };
-// build 202612150636
+// build 202612151424

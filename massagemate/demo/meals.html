@@ -420,11 +420,56 @@ function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meal
       meals:meals.map(function(m){ return {day:m.day,slot:m.slot,name:m.name,parts:m.parts}; }),
       addons:Array.prototype.map.call(s.querySelectorAll('#ckAdd input:checked'),function(x){ return {c:x.value,qty:1}; }).concat(drink()?[drink()].concat(drX()):[])}})
     .then(function(d){ if(!isPlan){ ORDER=[]; store('mp_order',ORDER); drawBasket(); }
-      s.querySelector('.pane').innerHTML='<div class="ok"><p class="eyebrow">Order sent</p><div class="big">#'+esc(d.number)+'</div><h3 style="margin:8px 0">Thank you, '+esc(name.split(' ')[0])+'</h3><p class="note" style="max-width:44ch;margin:0 auto">'+
-        (d.status==='review'?'Our team checks your plan first because of what you told us, then gets in touch.':'We confirm your plan, start date and delivery, then send you a payment link.')+
-        ' Total '+baht(d.total)+(d.delivery==null?' plus delivery':'')+'.</p><button type="button" class="btn" id="ckDone" style="margin-top:18px">Done</button></div>'; $('ckDone').onclick=close; })
+      payStep(s.querySelector('.pane'),d,name); })
     .catch(function(e){ b.disabled=false; b.textContent='Send my order'; err.textContent=e.message; err.hidden=false; }); }; }
-start();
+/* ---------- paying: card through Stripe, or Thai QR to the business account (meal_pay.sql, buy edge function) ---------- */
+function buy(body){ return fetch(SB_URL+'/functions/v1/buy',{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})
+  .then(function(r){ return r.json().catch(function(){ return {error:'The payment could not start. WhatsApp us.'}; }); }).then(function(j){ if(j&&j.error) throw new Error(j.error); return j; }); }
+function backUrl(){ return location.origin+location.pathname; }
+function payStep(pane,d,name){ var first=String(name||'').split(' ')[0];
+  if(d.status==='review'||!d.id){ pane.innerHTML='<div class="ok"><p class="eyebrow">Order sent</p><div class="big">#'+esc(d.number)+'</div><h3 style="margin:8px 0">Thank you'+(first?', '+esc(first):'')+'</h3><p class="note" style="max-width:44ch;margin:0 auto">'+
+      (d.status==='review'?'Our team checks your plan first because of what you told us, then gets in touch with a payment link.':'We confirm your plan, start date and delivery, then send you a payment link.')+' Total '+baht(d.total)+(d.delivery==null?' plus delivery':'')+'.</p><button type="button" class="btn" id="ckDone" style="margin-top:18px">Done</button></div>';
+    $('ckDone').onclick=close; return; }
+  store('mp_pay',{id:d.id,number:d.number,total:d.total,at:Date.now()});
+  pane.innerHTML='<div class="ok"><p class="eyebrow">Order #'+esc(d.number)+' sent</p><div class="big">'+baht(d.total)+'</div><h3 style="margin:8px 0">Pay now to lock in your start date</h3>'+
+    '<p class="note" style="max-width:46ch;margin:0 auto">'+(d.delivery==null?'Your meals'+(Number(d.discount)?', after your package discount':'')+'. Delivery by Grab to your area is added once we confirm the price with you.':'Meals'+(Number(d.delivery)?' and delivery':', with free delivery')+(Number(d.discount)?', after your package discount':'')+'.')+'</p>'+
+    '<div style="display:grid;gap:10px;margin-top:18px"><button type="button" class="btn" id="payCard">Pay by card</button><button type="button" class="btn ghost" id="payQr">Pay by Thai QR (PromptPay)</button>'+
+    '<button type="button" class="btn ghost small" id="payLater">Pay later, send me a link</button></div><p class="note" style="margin-top:8px">A small card fee is added on the card page. Thai QR has no fee.</p><div class="err" id="payErr" hidden></div></div>';
+  function fail(e,b){ if(b){ b.disabled=false; b.textContent=b.dataset.t; } var x=$('payErr'); x.textContent=e.message; x.hidden=false; }
+  function busy(b){ b.dataset.t=b.textContent; b.disabled=true; b.textContent='One moment'; $('payErr').hidden=true; }
+  $('payCard').onclick=function(){ var b=this; busy(b); buy({mode:'mealplan',ref:d.id,pay:'card',back:backUrl()}).then(function(j){ location.href=j.url; }).catch(function(e){ fail(e,b); }); };
+  $('payQr').onclick=function(){ var b=this; busy(b); buy({mode:'mealplan',ref:d.id,pay:'pp'}).then(function(j){ showQr(pane,j,d); }).catch(function(e){ fail(e,b); }); };
+  $('payLater').onclick=function(){ store('mp_pay',null); pane.innerHTML='<div class="ok"><p class="eyebrow">Order sent</p><div class="big">#'+esc(d.number)+'</div><h3 style="margin:8px 0">Thank you'+(first?', '+esc(first):'')+'</h3><p class="note" style="max-width:44ch;margin:0 auto">We confirm your plan, start date and delivery, then send you a payment link.</p><button type="button" class="btn" id="ckDone" style="margin-top:18px">Done</button></div>'; $('ckDone').onclick=close; }; }
+function loadQrLib(){ return window.qrcode?Promise.resolve():new Promise(function(ok,no){ var sc=document.createElement('script'); sc.src='vendor/qrcode-generator-1.4.4.js'; sc.onload=ok; sc.onerror=no; document.head.appendChild(sc); }); }
+function ppCrc(str){ var c=0xFFFF; for(var i=0;i<str.length;i++){ c^=str.charCodeAt(i)<<8; for(var j=0;j<8;j++) c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF; } return ('0000'+c.toString(16).toUpperCase()).slice(-4); }
+function ppTlv(str){ var out=[], i=0; while(i<str.length){ if(i+4>str.length) return null; var id=str.substr(i,2), n=parseInt(str.substr(i+2,2),10); if(isNaN(n)||i+4+n>str.length) return null; out.push([id,str.substr(i+4,n)]); i+=4+n; } return out; }
+function ppWithAmount(str,amt){ var t=(ppTlv(String(str).trim())||[]).filter(function(x){ return x[0]!=='54'&&x[0]!=='63'; }).map(function(x){ return x[0]==='01'?['01','12']:x; });
+  if(!t.some(function(x){ return x[0]==='01'; })) t.push(['01','12']);
+  var at=-1; t.forEach(function(x,i){ if(x[0]==='53') at=i; }); t.splice(at>=0?at+1:t.length,0,['54',(Math.round(amt*100)/100).toFixed(2)]);
+  var b=t.map(function(x){ return x[0]+String(x[1].length).padStart(2,'0')+x[1]; }).join('')+'6304'; return b+ppCrc(b); }
+function showQr(pane,j,d){ loadQrLib().catch(function(){}).then(function(){ var svg='';
+  try{ var q=window.qrcode(0,'M'); q.addData(ppWithAmount(j.pp.payload,j.amount)); q.make(); svg=q.createSvgTag({cellSize:6,margin:2,scalable:true}); }catch(e){ svg=''; }
+  pane.innerHTML='<div class="ok"><p class="eyebrow">Order #'+esc(d.number)+'</p><div class="big">'+baht(j.amount)+'</div>'+
+    (svg?'<div style="max-width:260px;margin:12px auto;background:#fff;padding:8px;border-radius:12px">'+svg+'</div>':'<p class="err">The QR could not be drawn. WhatsApp us and we will send it.</p>')+
+    (j.pp.name?'<p class="note">To '+esc(String(j.pp.name).replace(/\.$/,''))+'. Check the name in your bank app before you pay.</p>':'')+
+    '<ol class="note" style="text-align:left;max-width:44ch;margin:10px auto">'+'<li>Screenshot this QR, or scan it with another phone.</li><li>Open your Thai bank app, scan it and pay. The amount is filled in.</li><li>Come back and tap I have paid.</li></ol>'+
+    '<button type="button" class="btn" id="ppDone" style="width:100%">I have paid</button><div class="err" id="payErr" hidden></div></div>';
+  $('ppDone').onclick=function(){ var b=this; b.disabled=true; buy({mode:'mealplan_claim',ref:d.id}).then(function(){ store('mp_pay',null);
+      pane.innerHTML='<div class="ok"><p class="eyebrow">Thank you</p><div class="big">#'+esc(d.number)+'</div><h3 style="margin:8px 0">We are checking your payment</h3><p class="note" style="max-width:44ch;margin:0 auto">Once it shows in our bank we confirm your plan and start date with you.</p><button type="button" class="btn" id="ckDone" style="margin-top:18px">Done</button></div>'; $('ckDone').onclick=close; })
+    .catch(function(e){ b.disabled=false; var x=$('payErr'); x.textContent=e.message; x.hidden=false; }); }; }); }
+/* back from the card page: did it go through */
+function payReturn(){ var q=new URLSearchParams(location.search), ref=q.get('ref'), paid=q.get('paid'); if(!ref||paid==null) return;
+  try{ history.replaceState(null,'',location.pathname+location.hash); }catch(e){}
+  var s=sheet('<div class="ok" id="payBack"><p class="eyebrow">Your payment</p><h3 style="margin:8px 0">Checking</h3></div>'), pane=s.querySelector('.pane'), tries=0;
+  function ask(){ buy({mode:'mealplan_status',ref:ref}).then(function(st){
+      if(st.paid){ store('mp_pay',null); pane.innerHTML='<div class="ok"><p class="eyebrow">Paid</p><div class="big">#'+esc(st.number)+'</div><h3 style="margin:8px 0">Thank you, your meal plan is paid</h3><p class="note" style="max-width:44ch;margin:0 auto">We confirm your start date and delivery with you shortly.</p><button type="button" class="btn" id="ckDone" style="margin-top:18px">Done</button></div>'; $('ckDone').onclick=close; return; }
+      if(paid==='1'&&tries++<6){ setTimeout(ask,2500); return; }
+      var m=load('mp_pay')||{}; pane.innerHTML='<div class="ok"><p class="eyebrow">Order #'+esc(st.number||'')+'</p><h3 style="margin:8px 0">'+(paid==='1'?'Your payment is still on its way':'The payment was not finished')+'</h3><p class="note" style="max-width:44ch;margin:0 auto">'+(paid==='1'?'We let you know once it arrives.':'Your order is saved. Try again, or we send you a payment link.')+'</p>'+
+        (paid!=='1'&&m.id===ref?'<button type="button" class="btn" id="payAgain" style="margin-top:18px">Try again</button> ':'')+'<button type="button" class="btn ghost" id="ckDone" style="margin-top:18px">Close</button></div>';
+      $('ckDone').onclick=close; if($('payAgain')) $('payAgain').onclick=function(){ payStep(pane,{id:ref,number:m.number,total:m.total,status:'new'},''); }; })
+    .catch(function(){ pane.innerHTML='<div class="ok"><h3>We could not check the payment</h3><p class="note">WhatsApp us with your order number.</p><button type="button" class="btn" id="ckDone">Close</button></div>'; $('ckDone').onclick=close; }); }
+  ask(); }
+start(); payReturn();
 })();
 </script>
 </body>

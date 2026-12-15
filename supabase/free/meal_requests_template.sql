@@ -88,7 +88,7 @@ begin
     values ('shop', v_cust, o.id, 'Meal plan order #' || o.number || ', ' || v_name || case when o.status = 'review' then ' (to review)' else '' end,
       coalesce(pk.name, v_days || ' days') || ', ' || v_mpd || ' meals a day. ' || to_char(o.total_thb, 'FM999,999,990') || ' THB. ' ||
       coalesce(o.review_reason || '. ', '') || 'Confirm it in Meal plans, Orders.');
-  return jsonb_build_object('number', o.number, 'status', o.status, 'meals', sub, 'discount', disc, 'delivery', v_fee, 'total', o.total_thb);
+  return jsonb_build_object('id', o.id, 'number', o.number, 'status', o.status, 'meals', sub, 'discount', disc, 'delivery', v_fee, 'total', o.total_thb);
 end $f$;$TPL$);
 insert into mf.template (ord, phase, kind, name, sql) values (1200702, 11, 'patch', 'meal_requests:1200702', $TPL$revoke all on function __P__.mp_request(jsonb) from public;$TPL$);
 insert into mf.template (ord, phase, kind, name, sql) values (1200703, 11, 'patch', 'meal_requests:1200703', $TPL$grant execute on function __P__.mp_request(jsonb) to anon, authenticated;$TPL$);

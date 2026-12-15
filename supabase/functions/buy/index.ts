@@ -7,6 +7,7 @@
 // private: privates can book the first session in the same go ({coach, date, time, any, alt_date, alt_time}), a request until confirmed
 // status: after paying, the page asks if the payment went through (package name and start date only)
 // ticket: tickets to an outside event (event_tickets.sql); ticket_status: after paying, did it go through
+// mealplan: pay for a meal plan order (meal_pay.sql) by card through Stripe, or by PromptPay QR (pay: "pp"); mealplan_claim: I have paid by QR; mealplan_status
 // When Stripe confirms (stripe-webhook), the database finds or adds the customer and adds the paid package.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -39,6 +40,7 @@ function backUrl(u: unknown): string {
     const x = new URL(String(u ?? ""));
     const c = x.searchParams.get("c"), keep = c && /^[a-z0-9-]{1,80}$/.test(c) ? "?c=" + c : "";
     if (x.origin === "https://phuketkinggg.github.io" && x.pathname.startsWith("/pkapp")) return x.origin + x.pathname + keep;
+    if (x.origin === "https://pangeaphuket.com" && /^\/(food|meals|meal-plans)\/?$/.test(x.pathname)) return x.origin + x.pathname;
     if (["https://phuketking.com", "https://www.phuketking.com", "https://new.phuketking.com", "https://test.phuketking.com", "https://app.phuketking.com", "https://phuketking-site.pages.dev"].includes(x.origin)) return x.origin + x.pathname + keep;
   } catch { /* fall through */ }
   return PAGE;
@@ -52,11 +54,11 @@ async function session(o: { id: string; amount: number; what: string; email: str
   p.set("line_items[0][quantity]", "1");
   p.set("line_items[0][price_data][currency]", "thb");
   p.set("line_items[0][price_data][unit_amount]", String(Math.round(o.amount * 100)));
-  p.set("line_items[0][price_data][product_data][name]", ("Phuket King: " + o.what).slice(0, 120));
+  p.set("line_items[0][price_data][product_data][name]", (o.kind === "mealplan" ? o.what : "Phuket King: " + o.what).slice(0, 120));
   if (o.fee) { p.set("line_items[1][quantity]", "1"); p.set("line_items[1][price_data][currency]", "thb"); p.set("line_items[1][price_data][unit_amount]", String(Math.round(o.fee * 100))); p.set("line_items[1][price_data][product_data][name]", o.label ?? "Card fee"); }
   p.set("payment_method_types[0]", "card");
   if (promptpay && !o.fee) p.set("payment_method_types[1]", "promptpay");
-  p.set("customer_email", o.email);
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.email ?? "")) p.set("customer_email", o.email);
   for (const [k, v] of Object.entries({ kind: o.kind ?? "webpkg", id: o.id, amount: String(o.amount), fee: String(o.fee ?? 0) })) { p.set(`metadata[${k}]`, v); p.set(`payment_intent_data[metadata][${k}]`, v); }
   const r = await fetch("https://api.stripe.com/v1/checkout/sessions", {
     method: "POST", headers: { Authorization: `Bearer ${KEY}`, "Content-Type": "application/x-www-form-urlencoded", "Stripe-Version": "2024-06-20" }, body: p,
@@ -138,6 +140,37 @@ Deno.serve(async (req) => {
       try { url = await session(o, back, true); }
       catch (e) { if (!/promptpay|payment method/i.test(String((e as Error).message))) throw e; url = await session(o, back, false); }
       return json({ url, id: o.id, fee: o.fee ?? 0 });
+    }
+    // a meal plan order from the meal plans website (meal_pay.sql): the amount is the order's total in the database
+    if (b.mode === "mealplan") {
+      if (!isId(b.ref)) return json({ error: "No order." });
+      const { data, error } = await admin.rpc("mp_pay_start", { p_id: b.ref });
+      if (error) return json({ error: error.message });
+      const o = data as { id: string; amount: number; what: string; email: string; fee?: number; label?: string; kind?: string; delivery_known?: boolean };
+      if (b.pay === "pp") {
+        const { data: acc } = await admin.rpc("web_pkg_promptpay");
+        if (!acc?.payload) return json({ error: "Thai QR is not set up yet. Pay by card, or WhatsApp us." });
+        return json({ id: o.id, amount: o.amount, what: o.what, pp: acc });
+      }
+      if (!KEY) return json({ error: "Card payment is not set up yet. Pay by Thai QR, or WhatsApp us." });
+      o.kind = "mealplan";
+      const back = backUrl(b.back);
+      const rule = await cardRule(); Object.assign(o, { label: cardLabel(o.amount, rule), fee: cardFee(o.amount, rule) });
+      let url: string;
+      try { url = await session(o, back, true); }
+      catch (e) { if (!/promptpay|payment method/i.test(String((e as Error).message))) throw e; url = await session(o, back, false); }
+      return json({ url, id: o.id, fee: o.fee ?? 0 });
+    }
+    if (b.mode === "mealplan_claim") {
+      if (!isId(b.ref)) return json({ error: "No order." });
+      const { data, error } = await admin.rpc("mp_pay_claim", { p_id: b.ref });
+      if (error) return json({ error: error.message });
+      return json(data);
+    }
+    if (b.mode === "mealplan_status") {
+      if (!isId(b.ref)) return json({ error: "No order." });
+      const { data } = await admin.rpc("mp_pay_status", { p_id: b.ref });
+      return json(data ?? { error: "Order not found." });
     }
     if (b.mode === "ticket_status") {
       if (!isId(b.ref)) return json({ error: "No order." });
