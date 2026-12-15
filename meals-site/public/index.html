@@ -53,6 +53,8 @@ section{padding:64px 0}
 .facts b{display:block;font-family:var(--serif);font-size:26px;color:var(--lime)}
 .facts small{color:#c4d3c2}
 @media (max-width:480px){.facts{grid-template-columns:1fr}}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:24px}
+.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;display:block}
 footer{padding:36px 0 calc(36px + env(safe-area-inset-bottom));font-size:14px;color:var(--muted)}
 footer a{font-weight:600}
 </style>
@@ -71,11 +73,15 @@ footer a{font-weight:600}
   <div class="three">
     <a class="card" href="/food"><div class="img" style="background-image:url('https://jijnshwduhgegacfvpkh.supabase.co/storage/v1/object/public/promos/site/pages/mvneh693mzx4jy.jpg')"></div>
       <div class="body"><p class="eyebrow" style="margin:0">Delivered</p><h3>Meal plans</h3><p>Weight loss, lean gain, busy or cleanse. Tell us about you, see your calories and protein, and get a week of fresh meals delivered every morning.</p><span class="go">Build my plan</span></div></a>
-    <a class="card" href="/cafe"><div class="img" style="background-image:url('https://jijnshwduhgegacfvpkh.supabase.co/storage/v1/object/public/promos/site/default/about_fuel.webp')"></div>
+    <a class="card" href="/cafe"><div class="img" id="cafeImg" style="background-image:url('https://jijnshwduhgegacfvpkh.supabase.co/storage/v1/object/public/promos/site/default/about_fuel.webp')"></div>
       <div class="body"><p class="eyebrow" style="margin:0">Eat in</p><h3>Pangea Cafe</h3><p>Breakfasts, poke bowls, wraps and jacket potatoes, smoothie bowls and coffee, a few steps from the lake. Order from your table on your phone.</p><span class="go">See the menu</span></div></a>
     <a class="card" href="/stay"><div class="img" style="background-image:url('https://jijnshwduhgegacfvpkh.supabase.co/storage/v1/object/public/promos/site/default/stay_g2.webp')"></div>
       <div class="body"><p class="eyebrow" style="margin:0">Stay</p><h3>Pangea Resort</h3><p>Lakeside air conditioned bungalows in Kathu, with the cafe, spa and Muay Thai on site. Add a meal plan to your stay.</p><span class="go">Book a stay</span></div></a>
   </div></div></section>
+
+<section id="photos" hidden><div class="wrap">
+  <p class="eyebrow">Inside Pangea</p><h2 style="font-size:clamp(28px,4vw,40px)">The cafe and the kitchen</h2>
+  <div class="gallery" id="gallery"></div></div></section>
 
 <section class="band"><div class="wrap">
   <div><p class="eyebrow" style="color:var(--lime)">Our story</p><h2 style="font-size:clamp(28px,4vw,40px)">Your body is one system. So is Pangea.</h2>
@@ -88,5 +94,17 @@ footer a{font-weight:600}
 </div></section>
 
 <footer><div class="wrap">Pangea Phuket, Kathu, Phuket, Thailand. <a href="/food">Meal plans</a>, <a href="/cafe">Cafe menu</a>, <a href="/stay">Stay</a>. Training next door at <a href="https://www.phuketking.com">Phuket King Muay Thai</a>.</div></footer>
+<script>
+(function(){
+  fetch('https://jijnshwduhgegacfvpkh.supabase.co/rest/v1/rpc/mp_catalog',{method:'POST',headers:{apikey:'sb_publishable_Y-ecbe3vlPAa6QipGHD1zQ_W-sh8V4i','Content-Type':'application/json'},body:'{}'})
+  .then(function(r){ return r.ok?r.json():null; }).then(function(c){
+    var l=((c&&c.settings&&c.settings.cafe_photos)||[]).filter(function(u){ return /^https:\/\/[^"'<>\s]+$/.test(String(u)); });
+    if(!l.length) return;
+    document.getElementById('cafeImg').style.backgroundImage='url("'+l[0]+'")';
+    document.getElementById('gallery').innerHTML=l.slice(0,12).map(function(u){ return '<img src="'+u+'" alt="Pangea Cafe" loading="lazy">'; }).join('');
+    document.getElementById('photos').hidden=false;
+  }).catch(function(){});
+})();
+</script>
 </body>
 </html>

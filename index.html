@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=315"></script>
+<script src="changelog.js?v=316"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1210,7 +1210,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=236; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=237; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -4053,7 +4053,7 @@ function vMealPlans(){
     MP.view==='comps'?btn('Add a component',function(){ mpCompEdit(); },'primary'):MP.view==='meals'?btn('Add a set meal',function(){ mpMealEdit(); },'primary'):null)),
     noCost&&ed?h('p',{class:'sub'},noCost+' components have no cost yet, so their margin does not show. Add the cost when you edit them.'):null];
   if(MP.view==='comps') return head.concat(MP_CATS.map(function(cat){ var l=MP.c.filter(function(c){ return c.category===cat[0]; });
-    return section(cat[1],null,table([{label:'Name',cell:function(c){ return h('span',null,c.name,c.active===false?' (off)':''); }},{label:'Portion',num:true,cell:function(c){ return c.portion_g+'g'; }},
+    return section(cat[1],null,table([{label:'Name',cell:function(c){ return h('span',{style:'display:inline-flex;gap:8px;align-items:center'},c.image_url?h('img',{src:c.image_url,alt:'',style:'width:36px;height:36px;object-fit:cover;border-radius:8px'}):h('span',{title:'No photo yet',style:'width:36px;height:36px;border-radius:8px;border:1px dashed var(--line,#ccc);display:inline-block'}),c.name,c.active===false?' (off)':''); }},{label:'Portion',num:true,cell:function(c){ return c.portion_g+'g'; }},
       {label:'kcal',num:true,cell:function(c){ return String(Math.round(c.kcal)); }},{label:'Protein',num:true,cell:function(c){ return c.protein_g+'g'; }},{label:'Carbs',num:true,cell:function(c){ return c.carbs_g+'g'; }},{label:'Fat',num:true,cell:function(c){ return c.fat_g+'g'; }},
       {label:'Price',num:true,cell:function(c){ return thb(c.price_thb); }},{label:'Margin',num:true,cell:function(c){ return c.cost_thb==null?'':thb(c.price_thb-c.cost_thb); }},
       {label:'Allergens',cell:function(c){ return (c.allergens||[]).join(', '); }},{label:'Programs',cell:function(c){ return (c.programs||[]).map(mpProgName).join(', '); }},
@@ -4069,13 +4069,34 @@ function vMealPlans(){
   if(MP.view==='delivery'){ var z=MP.set.zones||[];
     return head.concat([section('Website and delivery',btn('Edit',mpDelEdit,'small'),h('div',{class:'panel pad'},h('p',null,h('b',null,MP.set.title||'Meal plans'),' ',h('a',{href:mpSiteUrl(),target:'_blank',rel:'noopener'},'Open the website')),h('p',null,MP.set.delivery_note||'No delivery note yet.'),
       h('p',{class:'sub'},'Orders close at '+(MP.set.cutoff||'18:00')+' for the next day. Delivery: '+((MP.set.windows||[]).join(', ')||'not set')+'.'))),
+      mpPhotosSection(),
       section('Zones',null,table([{label:'Zone',cell:function(r){ return r.name; }},{label:'Delivered by',cell:function(r){ return r.by||''; }},{label:'Fee',num:true,cell:function(r){ return r.fee==null?'To set':r.fee?thb(r.fee):'Free'; }}],z,'No zones yet.'))]); }
   return head.concat(MP.prog.concat([{key:null,name:'Other'}]).map(function(p){ var l=MP.meals.filter(function(m){ return (m.program||null)===p.key||(p.key===null&&!MP.prog.some(function(q){ return q.key===m.program; })); });
     if(!l.length) return null;
     return section(p.name,null,cards(l.map(function(m){ var t=mpTotals(m.parts);
       return {title:(m.code?m.code+'  ':'')+m.name,note:[(m.parts||[]).map(function(x){ var c=mpComp(x.c); return (c?c.name:'Missing')+(Number(x.x)!==1?' x'+x.x:''); }).join(', '),mpMacros(t),t.allergens.length?'Allergens: '+t.allergens.join(', '):null,t.costKnown?'Margin '+thb(t.price-t.cost):null].filter(Boolean).join('. '),
-        right:h('div',{class:'row'},chip(thb(t.price),'ok'),m.active===false?chip('Off'):!t.ok?chip('Has a part that is off','warn'):null),act:btn('Edit',function(){ mpMealEdit(m); },'small')}; }),'')); }));
+        right:h('div',{class:'row'},m.image_url?h('img',{src:m.image_url,alt:'',style:'width:44px;height:44px;object-fit:cover;border-radius:8px'}):chip('No photo'),chip(thb(t.price),'ok'),m.active===false?chip('Off'):!t.ok?chip('Has a part that is off','warn'):null),act:btn('Edit',function(){ mpMealEdit(m); },'small')}; }),'')); }));
 }
+/* photos: upload to storage, then save the link (main photo and cafe photos live in app_settings meal_delivery) */
+function mpUpload(f){ return shrinkPhoto(f,1800).then(function(blob){ var path='meals/'+Date.now()+'-'+Math.random().toString(36).slice(2,7)+'.jpg';
+  return sb.storage.from('promos').upload(path,blob,{contentType:'image/jpeg',upsert:false}).then(function(r){ if(r.error) throw r.error; return sb.storage.from('promos').getPublicUrl(path).data.publicUrl; }); }); }
+function mpPick(multi,cb){ var inp=h('input',{type:'file',accept:'image/*',multiple:multi?true:null,hidden:true,onchange:function(){ var fs=Array.prototype.slice.call(inp.files||[]); inp.remove(); if(fs.length) cb(fs); }}); document.body.appendChild(inp); inp.click(); }
+function mpSaveSet(patch){ var next=Object.assign({},MP.set,patch);
+  return sb.from('app_settings').upsert({key:'meal_delivery',value:JSON.stringify(next),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only people you allow to edit the meal plans menu can change this.'}; MP.set=next; schedule(); }); }
+function mpPhotosSection(){ var cafe=MP.set.cafe_photos||[], thumb='width:120px;height:90px;object-fit:cover;border-radius:10px;display:block;background:#eee';
+  function add(){ mpPick(true,function(fs){ toast('Uploading '+fs.length+' photo'+(fs.length>1?'s':'')+'.'); Promise.all(fs.slice(0,20).map(mpUpload)).then(function(urls){ return mpSaveSet({cafe_photos:(MP.set.cafe_photos||[]).concat(urls)}); }).then(function(){ toast('Photos added. The websites show them straight away.'); },function(e){ toast(errText(e)); }); }); }
+  return section('Photos',null,h('div',{class:'panel pad'},
+    h('p',null,h('b',null,'Main photo'),' (the big photo at the top of the meal plans website)'),
+    h('div',{class:'row',style:'gap:12px;align-items:center;flex-wrap:wrap'},MP.set.hero_image?h('img',{src:MP.set.hero_image,alt:'',style:thumb}):h('span',{class:'sub'},'None yet.'),
+      btn(MP.set.hero_image?'Change':'Add the main photo',function(){ mpPick(false,function(fs){ toast('Uploading the photo.'); mpUpload(fs[0]).then(function(u){ return mpSaveSet({hero_image:u}); }).then(function(){ toast('Main photo changed.'); },function(e){ toast(errText(e)); }); }); },'small')),
+    h('p',{style:'margin-top:18px'},h('b',null,'Photos of the cafe'),' (shown on your websites, the first one on the cafe card)'),
+    h('div',{class:'row',style:'gap:10px;flex-wrap:wrap'},cafe.map(function(u,i){ return h('div',{style:'position:relative'},h('img',{src:u,alt:'',style:thumb}),
+        h('button',{type:'button','aria-label':'Remove this photo',style:'position:absolute;top:4px;right:4px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;font-weight:700',
+          onclick:function(){ var l=cafe.slice(); l.splice(i,1); mpSaveSet({cafe_photos:l}).catch(function(e){ toast(errText(e)); }); }},'x'),
+        i>0?h('button',{type:'button','aria-label':'Show first',style:'position:absolute;bottom:4px;left:4px;border-radius:8px;border:0;background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:2px 6px',
+          onclick:function(){ var l=cafe.slice(); l.unshift(l.splice(i,1)[0]); mpSaveSet({cafe_photos:l}).catch(function(e){ toast(errText(e)); }); }},'First'):null); }),
+      btn('Add photos',add,'small')),
+    h('p',{class:'sub',style:'margin-top:14px'},'Photos of each dish: edit the item in Components or Set meals and tap Add a photo. They show on the menu, in Build your own and in each plan.'))); }
 function mpSiteUrl(){ return location.origin+location.pathname.replace(/[^\/]*$/,'')+'meals.html'+(window.MF_GYM?'?g='+window.MF_GYM:''); }
 function mpOrderCard(o){ var st={new:['New','warn'],review:['To review','bad'],confirmed:['Confirmed','ok'],paid:['Paid','ok'],cancelled:['Cancelled']}[o.status]||[o.status], i=o.intake||{}, pk=(MP.pk.filter(function(k){ return k.id===o.package_id; })[0]||{}).name||(o.days+' days');
   var d1=(o.meals||[]).filter(function(m){ return Number(m.day)===1; });
@@ -4156,7 +4177,7 @@ function mpDelEdit(){ var s=MP.set;
         if(!p[0]) bad='Each zone needs a name.'; zones.push({name:p[0],fee:p[1]===''||p[1]==null?null:mpNum(p[1]),by:p[2]||''}); });
       if(bad) return bad; if(!/^\d{1,2}:\d{2}$/.test(String(v.cutoff||'').trim())) return 'Type the closing time like 18:00.';
       var next=Object.assign({},MP.set,{title:v.title||'',headline:v.headline||'',intro:v.intro||'',hero_image:String(v.hero_image||'').trim(),delivery_note:v.delivery_note||'',cutoff:v.cutoff.trim(),windows:String(v.windows||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean),zones:zones});
-      return sb.from('app_settings').upsert({key:'meal_delivery',value:JSON.stringify(next),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; return mpLoad(); }); }}); }
+      return sb.from('app_settings').upsert({key:'meal_delivery',value:JSON.stringify(next),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only people you allow to edit the meal plans menu can change this.'}; return mpLoad(); }); }}); }
 /* ---------- Tickets (feature tickets): tickets to outside events sold on the website, for example a stadium's fight nights.
    Paid online, then the desk reserves the seats with the venue and marks them reserved. Database: event_tickets.sql ---------- */
 var TIX={ev:null,list:null,busy:false,view:'orders',at:0};

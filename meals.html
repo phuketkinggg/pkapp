@@ -111,6 +111,10 @@ textarea.t{min-height:80px;resize:vertical}
 .opt[aria-pressed="true"]{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 14%,var(--bg))}
 .opt small{display:block;color:var(--muted);font-size:12px}
 .mult{display:flex;gap:6px;margin-top:8px}
+.opt .ot{display:block;width:100%;max-width:140px;aspect-ratio:4/3;object-fit:cover;border-radius:10px;margin-bottom:6px}
+.meal .mt{width:64px;height:64px;object-fit:cover;border-radius:12px;flex:0 0 auto}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:22px}
+.gallery img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:18px;display:block}
 .basket{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:10px max(14px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));pointer-events:none}
 .basket button{pointer-events:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;max-width:720px;margin:0 auto;border:0;border-radius:18px;background:var(--ink);color:var(--bg);padding:15px 18px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25);min-height:56px}
 .basket button span:first-child{text-align:left}
@@ -188,6 +192,10 @@ footer b{color:#fff;font-family:var(--serif);font-size:20px}
   <p class="lead">Pick a protein, a carb, a veg and a dressing. Go double on protein or carbs if you train hard: you pay for what goes in the box.</p>
   <div class="byo"><div class="panel" id="byoPick"></div><div class="panel" id="byoSum" style="position:sticky;top:76px"></div></div></div></section>
 
+<section id="kitchen" hidden><div class="wrap">
+  <p class="eyebrow">Our kitchen</p><h2 id="kitchenTitle">Cooked fresh, every day</h2>
+  <div class="gallery" id="gallery"></div></div></section>
+
 <section id="faq"><div class="wrap">
   <p class="eyebrow">Good to know</p><h2>Delivery and questions</h2>
   <div class="faq" id="faqList" style="margin-top:18px"></div></div></section>
@@ -261,6 +269,8 @@ function start(){
     if(S.headline) $('h1').innerHTML=esc(S.headline); if(S.intro) $('intro').textContent=S.intro;
     if(S.hero_image) $('heroPic').style.backgroundImage='url("'+String(S.hero_image).replace(/["\\]/g,'')+'")'; else $('heroPic').hidden=true;
     $('footNote').textContent=S.delivery_note||'';
+    var cp=(S.cafe_photos||[]).filter(function(u){ return /^https:\/\//.test(String(u)); });
+    if(cp.length){ $('gallery').innerHTML=cp.slice(0,12).map(function(u){ return '<img src="'+esc(u)+'" alt="" loading="lazy">'; }).join(''); $('kitchen').hidden=false; }
     var minP=Math.min.apply(null,C.meals.map(function(m){ return m.price; }).concat([1e9]));
     $('stats').innerHTML='<div><b>'+C.meals.length+'</b>set meals</div><div><b>'+C.components.filter(function(c){ return c.category==='protein'; }).length+'</b>proteins to choose</div>'+(minP<1e9?'<div><b>'+baht(minP).replace(' THB','')+'</b>THB a meal from</div>':'');
     PROG=C.programs[0]||null; var saved=load('mp_intake'); if(saved&&saved.goal) PROG=C.programs.filter(function(p){ return p.key===saved.goal; })[0]||PROG;
@@ -295,7 +305,7 @@ function drawPlan(){ var P=PLAN, T=P.T, f=P.f, h='<p class="eyebrow">Your number
   var days=[]; P.meals.forEach(function(m){ (days[m.day-1]=days[m.day-1]||[]).push(m); });
   var dm=days[DAY]||[], dt={kcal:0,protein:0,price:0}; dm.forEach(function(m){ var t=totals(m.parts); dt.kcal+=t.kcal; dt.protein+=t.protein; dt.price+=t.price; });
   h+='<div class="day"><div class="daytabs seg">'+days.map(function(x,i){ return '<button type="button" data-d="'+i+'" aria-pressed="'+(i===DAY)+'">Day '+(i+1)+'</button>'; }).join('')+'</div>';
-  h+=dm.map(function(m){ var t=totals(m.parts); return '<div class="meal"><div class="n"><b>'+esc(m.name)+'</b><small>'+esc(partsText(m.parts))+'</small><small>'+t.kcal+' kcal, '+t.protein+'g protein, '+t.carbs+'g carbs, '+t.fat+'g fat'+(t.allergens.length?'. Contains '+esc(t.allergens.join(', ').toLowerCase()):'')+'</small></div><span class="p">'+baht(t.price)+'</span></div>'; }).join('');
+  h+=dm.map(function(m){ var t=totals(m.parts), im=m.image||(m.parts.map(function(p){ return BY[p.c]&&BY[p.c].image; }).filter(Boolean)[0]); return '<div class="meal">'+(im?'<img class="mt" src="'+esc(im)+'" alt="" loading="lazy">':'')+'<div class="n"><b>'+esc(m.name)+'</b><small>'+esc(partsText(m.parts))+'</small><small>'+t.kcal+' kcal, '+t.protein+'g protein, '+t.carbs+'g carbs, '+t.fat+'g fat'+(t.allergens.length?'. Contains '+esc(t.allergens.join(', ').toLowerCase()):'')+'</small></div><span class="p">'+baht(t.price)+'</span></div>'; }).join('');
   h+='<p class="note">Day '+(DAY+1)+': '+dt.kcal+' kcal and '+dt.protein+'g protein, '+baht(dt.price)+'.</p></div>';
   var week=P.meals.reduce(function(a,m){ return a+totals(m.parts).price; },0), perDay=week/7;
   h+='<p class="eyebrow" style="margin-top:22px">Choose how long</p><div class="pkgs">'+C.packages.map(function(k){ var sub=Math.round(perDay*k.days), tot=sub-Math.round(sub*k.discount);
@@ -316,7 +326,7 @@ function drawMenu(filter){ var progs=[['all','All']].concat(C.programs.map(funct
   Array.prototype.forEach.call($('menuList').querySelectorAll('[data-add]'),function(b){ b.onclick=function(){ var m=C.meals.filter(function(x){ return x.id===b.getAttribute('data-add'); })[0]; addToDay({name:m.name,parts:m.parts,kind:'set'}); b.textContent='Added'; setTimeout(function(){ b.textContent='Add to my day'; },1400); }; }); }
 function drawByo(){ var h='';
   ['protein','carb','veg','dressing'].forEach(function(cat){ var l=C.components.filter(function(c){ return c.category===cat; }); if(!l.length) return;
-    h+='<p class="eyebrow" style="margin-top:'+(cat==='protein'?0:18)+'px">'+CATN[cat]+'</p><div class="opts">'+l.map(function(c){ return '<button type="button" class="opt" data-cat="'+cat+'" data-id="'+c.id+'" aria-pressed="'+(BYO[cat]===c.id)+'">'+esc(c.name)+'<small>'+Math.round(c.kcal)+' kcal, '+c.protein+'g protein, '+baht(c.price)+'</small></button>'; }).join('')+'</div>';
+    h+='<p class="eyebrow" style="margin-top:'+(cat==='protein'?0:18)+'px">'+CATN[cat]+'</p><div class="opts">'+l.map(function(c){ return '<button type="button" class="opt" data-cat="'+cat+'" data-id="'+c.id+'" aria-pressed="'+(BYO[cat]===c.id)+'">'+(c.image?'<img class="ot" src="'+esc(c.image)+'" alt="" loading="lazy">':'')+esc(c.name)+'<small>'+Math.round(c.kcal)+' kcal, '+c.protein+'g protein, '+baht(c.price)+'</small></button>'; }).join('')+'</div>';
     if(cat==='protein'||cat==='carb'){ var k=cat==='protein'?'px':'cx'; h+='<div class="mult seg">'+[1,1.5,2].map(function(x){ return '<button type="button" data-m="'+k+'" data-x="'+x+'" aria-pressed="'+(BYO[k]===x)+'">'+(x===1?'Normal':x===1.5?'1.5x':'Double')+'</button>'; }).join('')+'</div>'; } });
   $('byoPick').innerHTML=h;
   Array.prototype.forEach.call($('byoPick').querySelectorAll('[data-cat]'),function(b){ b.onclick=function(){ var k=b.getAttribute('data-cat'), id=b.getAttribute('data-id'); BYO[k]=BYO[k]===id?null:id; drawByo(); }; });
