@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=314"></script>
+<script src="changelog.js?v=315"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1210,7 +1210,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=235; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=236; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -1556,7 +1556,7 @@ function editStaff(s){ s=s||{}; var own=isOwner();
     {key:'email',label:'Login email',type:'email',hint:'They sign in with this address. Coaches see only their own work and their share. Leave empty if they do not need a login.'},
     {key:'role',onChange:function(v,set,get,o,show){ show('x_areas',own&&(v==='admin'||v==='front_desk')); show('x_perms',own&&v==='admin'); },label:'Role',type:'select',def:'coach',options:(own?[['manager','Manager: everything'],['admin','Admin: only the departments and rights you tick below']]:[]).concat([['coach','Coach'],['front_desk','Front desk: only the departments you tick below'],['resort','Resort: stays, room bills and meals'],['housekeeping','Housekeeping: cleaning, problems and mini bar'],['kitchen','Kitchen: the kitchen order screen only'],['maintenance','Maintenance: jobs to fix, check in and out'],['investor','Investor: sees the numbers only, for the parts you tick below']])},
     {key:'x_areas',label:'Departments',type:'checks',hide:!(own&&(s.role==='admin'||s.role==='front_desk')),options:[['gym','Gym: training, classes, privates, gym shop'],['spa','Spa'],['resort',BIZ_STAY+': rooms, stays, housekeeping'],['cafe',DEPT_CAFE]],hint:'What they look after. Tick none for all departments.'},
-    {key:'x_perms',label:'What they can do',type:'checks',hide:!(own&&s.role==='admin'),options:[['edit','Change things (without this they can only look)'],['refunds','Refunds, discounts and fixing mistakes'],['money','Accounts, receipts, invoices and money reports'],['staff','Staff, hours, pay and commission'],['settings','Settings, packages, prices and website'],['marketing','Newsletters, social media and contacts']]},
+    {key:'x_perms',label:'What they can do',type:'checks',hide:!(own&&s.role==='admin'),options:[['edit','Change things (without this they can only look)'],['refunds','Refunds, discounts and fixing mistakes'],['money','Accounts, receipts, invoices and money reports'],['staff','Staff, hours, pay and commission'],['settings','Settings, packages, prices and website'],['marketing','Newsletters, social media and contacts']].concat(featOn('meal_delivery')?[['meals','Meal plans menu: items, costs and prices']]:[])},
     {key:'branches',label:'Branches',type:'checks',hide:!brOn()||!own,options:(BR||[]).map(function(b){ return [b.id,b.name]; }),hint:'They see only the customers and staff of these branches. Tick none and they see every branch (for the owner and the big bosses).'},
     {key:'x_ai',label:'Ask AI: they can use the AI assistant',type:'checkbox',hide:!own||!featOn('ask_ai')||s.role==='manager',hint:'Owners always have it. It reads with their own rights, and they confirm every change.'},
     {key:'investor_zones',label:'Investor can see',type:'checks',options:[['gym','Gym'],['spa','Spa'],['cafe','Cafe'],['resort','Resort']],hint:'Only for investors. They see totals and numbers, never customer names.'},
@@ -4044,12 +4044,14 @@ function mpMacros(o){ return o.kcal+' kcal, '+o.protein+'g protein, '+o.carbs+'g
 function mpProgName(k){ var p=MP.prog.filter(function(x){ return x.key===k; })[0]; return p?p.name:(k||''); }
 function vMealPlans(){
   if(!MP.c||Date.now()-MP.at>120000){ if(!MP.busy) mpLoad(); if(!MP.c) return [pageHead('Meal plans',''),h('div',{class:'panel empty'},'Loading.')]; }
-  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['orders','Orders'],['meals','Set meals'],['comps','Components'],['progs','Programs and packages'],['delivery','Website and delivery']].map(function(o){
+  /* only the owner and admins given "Meal plans menu" can see costs and change the menu; others see the orders */
+  var ed=can('meals'); if(!ed) MP.view='orders';
+  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},(ed?[['orders','Orders'],['meals','Set meals'],['comps','Components'],['progs','Programs and packages'],['delivery','Website and delivery']]:[['orders','Orders']]).map(function(o){
     return h('button',{type:'button','aria-pressed':MP.view===o[0]?'true':'false',onclick:function(){ MP.view=o[0]; schedule(); }},o[1]); }));
   var on=MP.c.filter(function(c){ return c.active!==false; }), noCost=on.filter(function(c){ return c.cost_thb==null; }).length;
   var head=[pageHead('Meal plans',on.length+' components, '+MP.meals.filter(function(m){ return m.active!==false; }).length+' set meals',h('div',{class:'row'},seg,
     MP.view==='comps'?btn('Add a component',function(){ mpCompEdit(); },'primary'):MP.view==='meals'?btn('Add a set meal',function(){ mpMealEdit(); },'primary'):null)),
-    noCost?h('p',{class:'sub'},noCost+' components have no cost yet, so their margin does not show. Add the cost when you edit them.'):null];
+    noCost&&ed?h('p',{class:'sub'},noCost+' components have no cost yet, so their margin does not show. Add the cost when you edit them.'):null];
   if(MP.view==='comps') return head.concat(MP_CATS.map(function(cat){ var l=MP.c.filter(function(c){ return c.category===cat[0]; });
     return section(cat[1],null,table([{label:'Name',cell:function(c){ return h('span',null,c.name,c.active===false?' (off)':''); }},{label:'Portion',num:true,cell:function(c){ return c.portion_g+'g'; }},
       {label:'kcal',num:true,cell:function(c){ return String(Math.round(c.kcal)); }},{label:'Protein',num:true,cell:function(c){ return c.protein_g+'g'; }},{label:'Carbs',num:true,cell:function(c){ return c.carbs_g+'g'; }},{label:'Fat',num:true,cell:function(c){ return c.fat_g+'g'; }},
@@ -4100,9 +4102,10 @@ function mpCompEdit(c){ c=c||{category:'protein',active:true,allergens:[],progra
   openForm({title:c.id?'Edit '+c.name:'Add a component',note:'All weights are cooked weights. Calories and macros are for one portion.',
     values:{category:c.category,name:c.name||'',portion_g:c.portion_g,kcal:c.kcal,protein_g:c.protein_g,carbs_g:c.carbs_g,fat_g:c.fat_g,price_thb:c.price_thb,cost_thb:c.cost_thb,
       allergens:c.allergens||[],programs:c.programs||[],tags:(c.tags||[]).join(', '),description:c.description||'',notes:c.notes||'',image_url:c.image_url||'',sort:c.sort||0,active:c.active!==false},
-    fields:[{key:'category',label:'Type',type:'select',options:MP_CATS},{key:'name',label:'Name',required:true},{key:'portion_g',label:'Portion (grams, cooked)',type:'number'},
-      {key:'kcal',label:'Calories',type:'number'},{key:'protein_g',label:'Protein (g)',type:'number'},{key:'carbs_g',label:'Carbs (g)',type:'number'},{key:'fat_g',label:'Fat (g)',type:'number'},
-      {key:'price_thb',label:'Selling price for one portion (THB)',type:'number',required:true},{key:'cost_thb',label:'What one portion costs you (THB)',type:'number',hint:'Optional. Shows your margin.'},
+    fields:[{key:'name',label:'Name on the menu',required:true,hint:'For example Pulled pork.'},{key:'category',label:'Type',type:'select',options:MP_CATS},
+      {key:'cost_thb',label:'Cost to us, net (THB, one portion)',type:'number',hint:'Staff with menu access only. Shows your margin.'},{key:'price_thb',label:'Price to the customer, RRP (THB, one portion)',type:'number',required:true},
+      {key:'portion_g',label:'Grams in a portion (cooked)',type:'number'},{key:'kcal',label:'Calories in a portion',type:'number'},
+      {key:'protein_g',label:'Protein (g)',type:'number'},{key:'carbs_g',label:'Carbs (g)',type:'number'},{key:'fat_g',label:'Fat (g)',type:'number'},
       {key:'allergens',label:'Allergens',type:'checks',options:allergens.map(function(a){ return [a,a]; })},
       {key:'programs',label:'Programs it suits',type:'checks',options:MP.prog.map(function(p){ return [p.key,p.name]; }),hint:'Plans for a program only use the components ticked for it (unless the program allows any).'},
       {key:'tags',label:'Tags',hint:'Comma between them, for example Vegan, GF, lean.'},{key:'description',label:'Description for customers (optional)',type:'textarea',rows:2},
