@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Meal plans</title>
+<meta name="description" content="Healthy meals made for your goal and delivered: weight loss, lean gain, busy or cleanse. Build your plan, see your calories and protein, and order.">
+<meta name="theme-color" content="#1f3a2e">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Meal plans website (feature meal_delivery): programs, a calculator that builds a personal plan from the components,
+   set meals, build your own, and the order form. Everything comes from the app's Meal plans page (mp_catalog);
+   prices are worked out again on the server (mp_request). */
+:root{--bg:#f5f1e8;--card:#fffdf8;--ink:#1c2a22;--muted:#5d6b62;--line:#e3dccd;--green:#1f3a2e;--leaf:#4f7d4a;--lime:#c9e27a;--warm:#d9893b;--bad:#a3261e;--ok:#2f6b4f;
+  --serif:"Fraunces",Georgia,"Times New Roman",serif;--sans:"Inter",-apple-system,system-ui,"Segoe UI",Helvetica,Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121813;--card:#1a221c;--ink:#eef0e8;--muted:#a9b5ab;--line:#2c3a30;--green:#0c1510;--leaf:#8fbf7f;--lime:#c9e27a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121813;--card:#1a221c;--ink:#eef0e8;--muted:#a9b5ab;--line:#2c3a30;--green:#0c1510;--leaf:#8fbf7f;--lime:#c9e27a;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.55;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit}
+.wrap{max-width:1080px;margin:0 auto;padding-left:max(18px,env(safe-area-inset-left));padding-right:max(18px,env(safe-area-inset-right))}
+h1,h2,h3{font-family:var(--serif);font-weight:700;line-height:1.1;margin:0;text-wrap:balance;letter-spacing:-.01em}
+h2{font-size:clamp(28px,4.2vw,40px)}
+h3{font-size:21px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--leaf);margin:0 0 10px}
+.lead{color:var(--muted);font-size:17px;max-width:62ch;margin:12px 0 0}
+section{padding:64px 0;scroll-margin-top:60px}
+nav.top{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--green) 94%,transparent);backdrop-filter:blur(8px);color:#fff;padding-top:env(safe-area-inset-top)}
+nav.top .wrap{display:flex;align-items:center;gap:16px;min-height:56px}
+nav.top b{font-family:var(--serif);font-size:19px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav.top a{text-decoration:none;font-size:14px;font-weight:600;opacity:.88}
+nav.top a.cta{background:var(--lime);color:#1c2a22;padding:9px 14px;border-radius:999px;opacity:1;white-space:nowrap}
+@media (max-width:640px){nav.top a:not(.cta){display:none}}
+.hero{background:var(--green);color:#fff;padding:56px 0 72px;position:relative;overflow:hidden}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center}
+.hero h1{font-size:clamp(38px,6.4vw,66px)}
+.hero h1 em{font-style:normal;color:var(--lime)}
+.hero p{color:#d6e3d4;font-size:18px;max-width:52ch;margin:18px 0 26px}
+.hero .pic{aspect-ratio:4/5;border-radius:28px;background:#2b4a3b center/cover no-repeat;box-shadow:0 30px 60px rgba(0,0,0,.3);max-width:100%}
+.hero .stats{display:flex;gap:26px;flex-wrap:wrap;margin-top:30px}
+.hero .stats div{font-size:13px;color:#b9cdb7}.hero .stats b{display:block;font-family:var(--serif);font-size:26px;color:#fff}
+@media (max-width:820px){.hero .wrap{grid-template-columns:1fr}.hero .pic{aspect-ratio:16/10}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;padding:14px 22px;font-weight:700;font-size:15px;min-height:48px;text-decoration:none;background:var(--ink);color:var(--bg)}
+.btn.lime{background:var(--lime);color:#1c2a22}.btn.ghost{background:transparent;border:1.5px solid currentColor;color:inherit}
+.btn.small{padding:9px 14px;min-height:40px;font-size:14px}
+.btn:disabled{opacity:.5;cursor:default}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:30px}
+.step{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px}
+.step b{display:inline-flex;width:34px;height:34px;border-radius:50%;background:var(--lime);color:#1c2a22;align-items:center;justify-content:center;font-family:var(--serif);font-size:18px;margin-bottom:10px}
+.step p{margin:6px 0 0;color:var(--muted)}
+@media (max-width:760px){.steps{grid-template-columns:1fr}}
+.progs{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:28px}
+.prog{background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:20px;text-align:left;display:flex;flex-direction:column;gap:8px;min-width:0}
+.prog[aria-pressed="true"]{border-color:var(--leaf);box-shadow:0 0 0 3px color-mix(in srgb,var(--leaf) 25%,transparent)}
+.prog small{color:var(--muted);font-size:14px;line-height:1.45}
+.prog .tag{font-size:12px;font-weight:700;color:var(--leaf);letter-spacing:.06em;text-transform:uppercase}
+@media (max-width:900px){.progs{grid-template-columns:1fr 1fr}}@media (max-width:480px){.progs{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:26px}
+.calc{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:22px;margin-top:28px;align-items:start}
+@media (max-width:900px){.calc{grid-template-columns:1fr}}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label.f{display:block;font-size:13px;font-weight:600;color:var(--muted);margin:14px 0 6px}
+input.t,select.t,textarea.t{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:12px;font-size:16px;min-height:46px}
+textarea.t{min-height:80px;resize:vertical}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;font-size:14px;font-weight:600;min-height:40px}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:7px 12px;font-size:14px;background:var(--bg);cursor:pointer;min-height:38px}
+.chips input{accent-color:var(--leaf)}
+.chips label:has(input:checked){border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 14%,var(--bg))}
+.targets{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.targets div{background:var(--bg);border-radius:14px;padding:12px}
+.targets b{display:block;font-family:var(--serif);font-size:26px;line-height:1.1}
+.targets small{color:var(--muted);font-size:12px}
+@media (max-width:520px){.targets{grid-template-columns:1fr 1fr}}
+.warn{background:color-mix(in srgb,var(--warm) 16%,var(--card));border:1px solid color-mix(in srgb,var(--warm) 40%,transparent);border-radius:14px;padding:12px 14px;margin-top:14px;font-size:14px}
+.day{margin-top:18px}
+.day h4{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+.meal{display:flex;gap:12px;align-items:flex-start;border-top:1px solid var(--line);padding:12px 0}
+.meal .n{flex:1;min-width:0}
+.meal .n b{display:block}
+.meal .n small{color:var(--muted);display:block;font-size:13px;line-height:1.45}
+.meal .p{white-space:nowrap;font-weight:700}
+.daytabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.daytabs button{flex:0 0 auto}
+.pkgs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.pkg{border:1.5px solid var(--line);border-radius:16px;padding:12px;background:var(--bg);text-align:left}
+.pkg[aria-pressed="true"]{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 12%,var(--bg))}
+.pkg b{display:block}.pkg span{display:block;font-family:var(--serif);font-size:20px;margin-top:4px}.pkg small{color:var(--muted);font-size:12px}
+@media (max-width:620px){.pkgs{grid-template-columns:1fr 1fr}}
+.menu{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+@media (max-width:900px){.menu{grid-template-columns:1fr 1fr}}@media (max-width:560px){.menu{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;display:flex;flex-direction:column}
+.card .img{aspect-ratio:16/10;background:color-mix(in srgb,var(--leaf) 18%,var(--bg)) center/cover no-repeat;display:flex;align-items:flex-end;padding:12px}
+.card .img span{background:var(--card);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:700;color:var(--leaf)}
+.card .body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.card .body small{color:var(--muted);font-size:14px;line-height:1.45}
+.macros{display:flex;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.macros b{color:var(--ink)}
+.card .foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding-top:8px}
+.price{font-family:var(--serif);font-size:22px;font-weight:700}
+.byo{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:22px;margin-top:24px;align-items:start}
+@media (max-width:860px){.byo{grid-template-columns:1fr}}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{border:1.5px solid var(--line);background:var(--bg);border-radius:14px;padding:9px 12px;text-align:left;font-size:14px;min-height:44px}
+.opt[aria-pressed="true"]{border-color:var(--leaf);background:color-mix(in srgb,var(--leaf) 14%,var(--bg))}
+.opt small{display:block;color:var(--muted);font-size:12px}
+.mult{display:flex;gap:6px;margin-top:8px}
+.basket{position:fixed;left:0;right:0;bottom:0;z-index:15;padding:10px max(14px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));pointer-events:none}
+.basket button{pointer-events:auto;display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;max-width:720px;margin:0 auto;border:0;border-radius:18px;background:var(--ink);color:var(--bg);padding:15px 18px;font-weight:700;box-shadow:0 10px 30px rgba(0,0,0,.25);min-height:56px}
+.basket button span:first-child{text-align:left}
+.faq details{border-top:1px solid var(--line);padding:16px 0}
+.faq summary{font-weight:700;cursor:pointer;font-size:17px}
+.faq p{color:var(--muted);margin:8px 0 0;max-width:70ch}
+.sheet{position:fixed;inset:0;z-index:40;background:rgba(10,16,12,.55);display:flex;align-items:flex-end;justify-content:center}
+.sheet .pane{background:var(--card);width:100%;max-width:720px;max-height:94vh;overflow:auto;border-radius:24px 24px 0 0;padding:24px max(20px,env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.line{display:flex;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 0}
+.line .n{flex:1;min-width:0}.line .n small{display:block;color:var(--muted);font-size:13px}
+.line button{width:36px;height:36px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+.sum{display:flex;justify-content:space-between;padding:4px 0;color:var(--muted)}
+.sum.big{color:var(--ink);font-weight:800;font-size:19px;border-top:1px solid var(--line);margin-top:6px;padding-top:10px}
+.err{color:var(--bad);font-weight:600;margin-top:10px}
+.note{font-size:13px;color:var(--muted)}
+.ok{text-align:center;padding:10px 0}
+.ok .big{font-family:var(--serif);font-size:44px;color:var(--leaf)}
+footer{background:var(--green);color:#cfdccd;padding:40px 0 calc(110px + env(safe-area-inset-bottom));font-size:14px}
+footer b{color:#fff;font-family:var(--serif);font-size:20px}
+.empty{color:var(--muted);padding:20px 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<nav class="top"><div class="wrap"><b id="brand">Meal plans</b><a href="#programs">Programs</a><a href="#menu">Menu</a><a href="#build">Build your own</a><a href="#faq">Delivery</a><a class="cta" href="#plan">Build my plan</a></div></nav>
+<header class="hero"><div class="wrap">
+  <div><p class="eyebrow" style="color:var(--lime)">Fresh meals, delivered</p>
+    <h1 id="h1">Eat for your goal. <em>We cook it.</em></h1>
+    <p id="intro">Tell us about you and your goal. We work out your calories and protein, build your meals from real food, cook them fresh and bring them to your door.</p>
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn lime" href="#plan">Build my plan</a><a class="btn ghost" href="#menu" style="color:#fff">See the menu</a></div>
+    <div class="stats" id="stats"></div></div>
+  <div class="pic" id="heroPic" role="img" aria-label="Fresh meals"></div>
+</div></header>
+
+<section id="how"><div class="wrap">
+  <p class="eyebrow">How it works</p><h2>Three steps to a week of good food</h2>
+  <div class="steps">
+    <div class="step"><b>1</b><h3>Tell us your goal</h3><p>Lose weight, build muscle, stay on track while busy, or reset. Add what you love, what you don't and any allergies.</p></div>
+    <div class="step"><b>2</b><h3>Get your plan</h3><p>We work out your calories and protein, then build every meal from our kitchen's components to hit them.</p></div>
+    <div class="step"><b>3</b><h3>We cook and deliver</h3><p>Order by the day, week or month. Fresh meals arrive every morning, labelled with what is in them.</p></div>
+  </div></div></section>
+
+<section id="programs" style="padding-top:0"><div class="wrap">
+  <p class="eyebrow">Programs</p><h2>Pick the way you want to eat</h2>
+  <div class="progs" id="progs"><p class="empty">Loading.</p></div></div></section>
+
+<section id="plan" style="background:color-mix(in srgb,var(--leaf) 9%,var(--bg))"><div class="wrap">
+  <p class="eyebrow">Your plan</p><h2>Build your personal meal plan</h2>
+  <p class="lead">A few details and we work out what your body needs, then build a week of meals to match. Nothing is ordered until you send it.</p>
+  <div class="calc">
+    <form class="panel" id="intake" novalidate>
+      <label class="f">Program</label><div class="seg" id="progSeg"></div>
+      <div class="grid2"><div><label class="f" for="sex">Sex</label><select class="t" id="sex"><option value="male">Male</option><option value="female">Female</option></select></div>
+        <div><label class="f" for="age">Age</label><input class="t" id="age" type="number" inputmode="numeric" min="12" max="100" value="30"></div>
+        <div><label class="f" for="height">Height (cm)</label><input class="t" id="height" type="number" inputmode="numeric" min="120" max="230" value="175"></div>
+        <div><label class="f" for="weight">Weight (kg)</label><input class="t" id="weight" type="number" inputmode="decimal" min="35" max="250" value="75"></div></div>
+      <label class="f" for="activity">How active are you?</label><select class="t" id="activity"></select>
+      <label class="f">Meals a day</label><div class="seg" id="mpdSeg"></div>
+      <label class="f">Allergies</label><div class="chips" id="allergies"></div>
+      <label class="f">Foods you love (we use them more)</label><div class="chips" id="likes"></div>
+      <label class="f">Foods you don't want</label><div class="chips" id="dislikes"></div>
+      <div style="margin-top:20px;display:flex;gap:10px;flex-wrap:wrap"><button type="submit" class="btn">Build my plan</button><button type="button" class="btn ghost small" id="shuffle" hidden>Show me other meals</button></div>
+    </form>
+    <div class="panel" id="result"><p class="eyebrow">Your numbers</p><p class="note">Fill in your details and tap Build my plan.</p></div>
+  </div></div></section>
+
+<section id="menu"><div class="wrap">
+  <p class="eyebrow">Set meals</p><h2>Or choose from the menu</h2>
+  <p class="lead">Every set meal shows exactly what is in it. Add the ones you want to your day, and we cook that day for as many days as you choose.</p>
+  <div class="seg" id="menuSeg" style="margin-top:22px"></div>
+  <div class="menu" id="menuList"></div></div></section>
+
+<section id="build" style="background:color-mix(in srgb,var(--warm) 8%,var(--bg))"><div class="wrap">
+  <p class="eyebrow">Build your own</p><h2>Make your own bowl</h2>
+  <p class="lead">Pick a protein, a carb, a veg and a dressing. Go double on protein or carbs if you train hard: you pay for what goes in the box.</p>
+  <div class="byo"><div class="panel" id="byoPick"></div><div class="panel" id="byoSum" style="position:sticky;top:76px"></div></div></div></section>
+
+<section id="faq"><div class="wrap">
+  <p class="eyebrow">Good to know</p><h2>Delivery and questions</h2>
+  <div class="faq" id="faqList" style="margin-top:18px"></div></div></section>
+
+<footer><div class="wrap"><b id="foot">Meal plans</b><p id="footNote" style="max-width:60ch"></p></div></footer>
+<div class="basket" id="basket" hidden><button type="button" id="basketBtn"></button></div>
+
+<script>
+(function(){
+'use strict';
+var SB_URL='https://bnglnfdgptvnmugntiom.supabase.co', SB_KEY='sb_publishable_I2cEA2hEPelGTNMwf2zWwA_98_mxHT1';
+var Q=new URLSearchParams(location.search), G=/^[a-z][a-z0-9_]{1,40}$/.test(window.MF_HOST_GYM||'')?window.MF_HOST_GYM:((Q.get('g')||'').match(/^[a-z][a-z0-9_]{1,40}$/)?Q.get('g'):'');
+var hd={apikey:SB_KEY,'Content-Type':'application/json'}; if(G){ hd['Content-Profile']='g_'+G; hd['Accept-Profile']='g_'+G; }
+var C=null, S={}, BY={}, PROG=null, MPD=3, PLAN=null, JIT=0, DAY=0, PKG=null, ORDER=[], ADDONS={}, BYO={protein:null,px:1,carb:null,cx:1,veg:null,dressing:null};
+var CATN={protein:'Protein',carb:'Carb',veg:'Veg',dressing:'Dressing',snack:'Snacks and juices'};
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function baht(n){ return Math.round(Number(n)||0).toLocaleString('en-US')+' THB'; }
+function rpc(fn,body){ return fetch(SB_URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:hd,body:JSON.stringify(body||{})}).then(function(r){
+  return r.json().catch(function(){ return null; }).then(function(d){ if(!r.ok) throw new Error((d&&(d.message||d.hint))||'Something went wrong. Try again.'); return d; }); }); }
+function store(k,v){ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
+function load(k){ try{ return JSON.parse(localStorage.getItem(k)||'null'); }catch(e){ return null; } }
+function round5(n){ var r=Number(S.round_to)||5; return Math.ceil(n/r)*r; }
+function totals(parts){ var t={kcal:0,protein:0,carbs:0,fat:0,price:0,allergens:[]}; parts.forEach(function(p){ var c=BY[p.c]; if(!c) return; var x=Number(p.x)||1;
+  t.kcal+=c.kcal*x; t.protein+=c.protein*x; t.carbs+=c.carbs*x; t.fat+=c.fat*x; t.price+=c.price*x; (c.allergens||[]).forEach(function(a){ if(t.allergens.indexOf(a)<0) t.allergens.push(a); }); });
+  ['kcal','protein','carbs','fat'].forEach(function(k){ t[k]=Math.round(t[k]); }); t.price=round5(t.price); return t; }
+function partsText(parts){ return parts.map(function(p){ var c=BY[p.c]; return c?c.name+(Number(p.x)!==1?' x'+p.x:''):''; }).filter(Boolean).join(', '); }
+function macros(t){ return '<b>'+t.kcal+'</b> kcal <b>'+t.protein+'g</b> protein <b>'+t.carbs+'g</b> carbs <b>'+t.fat+'g</b> fat'; }
+
+/* ---------- the numbers: Mifflin-St Jeor, activity, program, floors ---------- */
+function intake(){ var act=(S.activity||[])[Number($('activity').value)||0]||{factor:1.55,name:''};
+  return {sex:$('sex').value,age:Number($('age').value)||0,height:Number($('height').value)||0,weight:Number($('weight').value)||0,activity:act.name,factor:act.factor,
+    goal:PROG?PROG.key:'',meals_per_day:MPD,allergies:checked('allergies'),likes:checked('likes'),dislikes:checked('dislikes')}; }
+function checked(id){ return Array.prototype.map.call($(id).querySelectorAll('input:checked'),function(x){ return x.value; }); }
+function targets(f){ var bmr=10*f.weight+6.25*f.height-5*f.age+(f.sex==='male'?5:-161), burn=bmr*f.factor, raw=burn*(1+Number(PROG.kcal_adj||0)),
+    floor=f.sex==='male'?Number(S.floor_male||1500):Number(S.floor_female||1300), kcal=Math.round(Math.max(raw,floor)/10)*10, prot=Math.round(f.weight*Number(PROG.protein_per_kg||1.6));
+  return {bmr:Math.round(bmr),burn:Math.round(burn),kcal:kcal,protein:prot,mealKcal:Math.round(kcal/f.meals_per_day/10)*10,mealProtein:Math.round(prot/f.meals_per_day),below:raw<floor}; }
+
+/* ---------- the algorithm: filter, try portions, score, variety ---------- */
+function allowed(c,f){ if(!(PROG.any||(c.programs||[]).indexOf(PROG.key)>=0)) return false;
+  if((c.allergens||[]).some(function(a){ return f.allergies.indexOf(a)>=0; })) return false; return f.dislikes.indexOf(c.id)<0; }
+function buildPlan(f,T,days){ var pool={}; ['protein','carb','veg','dressing'].forEach(function(k){ pool[k]=C.components.filter(function(c){ return c.category===k&&allowed(c,f); }); });
+  if(!pool.protein.length||!pool.carb.length) return {error:'Nothing on the menu fits those choices. Try fewer dislikes or another program.'};
+  if(!pool.veg.length) pool.veg=[null]; if(!pool.dressing.length) pool.dressing=[null];
+  var mult=(S.multipliers||[0.5,1,1.5,2]).map(Number), tol=Number(S.tolerance||0.1), V=S.variety||{}, rep=Number(V.repeat_meal_days||3), out=[], hist=[], weekP={}, seed=JIT;
+  function rnd(k){ var x=Math.sin(seed*9301+k*49297)*233280; return (x-Math.floor(x))*0.06; }
+  for(var d=0;d<days;d++){ var usedP={}, usedVD={};
+    for(var s=0;s<f.meals_per_day;s++){ var best=null, bs=1e9, k=0;
+      pool.protein.forEach(function(p){ if(usedP[p.id]&&pool.protein.length>f.meals_per_day-1) return;
+        mult.forEach(function(px){ pool.carb.forEach(function(cb){ mult.forEach(function(cx){ pool.veg.forEach(function(v){ pool.dressing.forEach(function(dr){ k++;
+          var kc=p.kcal*px+cb.kcal*cx+(v?v.kcal:0)+(dr?dr.kcal:0), pr=p.protein*px+cb.protein*cx+(v?v.protein:0)+(dr?dr.protein:0);
+          var key=p.id+px+cb.id+cx+(v?v.id:'')+(dr?dr.id:''); if(hist.slice(-rep*f.meals_per_day).indexOf(key)>=0) return;
+          var off=Math.abs(kc-T.mealKcal)/T.mealKcal, sc=off+(off>tol?off:0)+1.2*Math.max(0,(T.mealProtein-pr)/T.mealProtein)+0.15*Math.max(0,(pr-T.mealProtein*1.8)/T.mealProtein);
+          sc+=0.04*(weekP[p.id]||0)+0.03*((v&&usedVD[v.id])?1:0)+0.03*((dr&&usedVD[dr.id])?1:0)+(px!==1?0.01:0)+(cx!==1?0.01:0);
+          [p,cb,v,dr].forEach(function(c){ if(c&&f.likes.indexOf(c.id)>=0) sc-=0.05; }); sc+=rnd(k);
+          if(sc<bs){ bs=sc; best={p:p,px:px,cb:cb,cx:cx,v:v,dr:dr,key:key}; } }); }); }); }); }); });
+      if(!best) return {error:'We could not build enough different meals with those choices. Try fewer dislikes.'};
+      usedP[best.p.id]=1; weekP[best.p.id]=(weekP[best.p.id]||0)+1; if(best.v) usedVD[best.v.id]=1; if(best.dr) usedVD[best.dr.id]=1; hist.push(best.key);
+      var parts=[{c:best.p.id,x:best.px},{c:best.cb.id,x:best.cx}]; if(best.v) parts.push({c:best.v.id,x:1}); if(best.dr) parts.push({c:best.dr.id,x:1});
+      out.push({day:d+1,slot:s+1,name:best.p.name+' with '+best.cb.name.toLowerCase(),parts:parts}); } }
+  return {meals:out}; }
+
+/* ---------- drawing ---------- */
+function start(){
+  rpc('mp_catalog').then(function(d){ C=d||{};
+    if(C.off){ document.querySelector('main, section') ; $('progs').innerHTML='<p class="empty">Meal plans are not open for orders right now.</p>'; return; }
+    S=C.settings||{}; C.components.forEach(function(c){ BY[c.id]=c; });
+    var title=S.title||'Meal plans'; document.title=title; $('brand').textContent=title; $('foot').textContent=title;
+    if(S.headline) $('h1').innerHTML=esc(S.headline); if(S.intro) $('intro').textContent=S.intro;
+    if(S.hero_image) $('heroPic').style.backgroundImage='url("'+String(S.hero_image).replace(/["\\]/g,'')+'")'; else $('heroPic').hidden=true;
+    $('footNote').textContent=S.delivery_note||'';
+    var minP=Math.min.apply(null,C.meals.map(function(m){ return m.price; }).concat([1e9]));
+    $('stats').innerHTML='<div><b>'+C.meals.length+'</b>set meals</div><div><b>'+C.components.filter(function(c){ return c.category==='protein'; }).length+'</b>proteins to choose</div>'+(minP<1e9?'<div><b>'+baht(minP).replace(' THB','')+'</b>THB a meal from</div>':'');
+    PROG=C.programs[0]||null; var saved=load('mp_intake'); if(saved&&saved.goal) PROG=C.programs.filter(function(p){ return p.key===saved.goal; })[0]||PROG;
+    PKG=C.packages.filter(function(p){ return p.days===7; })[0]||C.packages[0]||null;
+    ORDER=load('mp_order')||[]; ORDER=ORDER.filter(function(m){ return m.parts.every(function(p){ return BY[p.c]; }); });
+    drawProgs(); drawForm(saved); drawMenu('all'); drawByo(); drawFaq(); drawBasket();
+  }).catch(function(e){ $('progs').innerHTML='<p class="empty">The menu could not load. Check your connection and refresh.</p>'; });
+}
+function drawProgs(){ $('progs').innerHTML=C.programs.map(function(p){ return '<button type="button" class="prog" data-p="'+esc(p.key)+'" aria-pressed="'+(PROG&&p.key===PROG.key)+'"><span class="tag">'+(p.kcal_adj>0?'+':'')+Math.round(p.kcal_adj*100)+'% calories, '+p.protein_per_kg+'g protein per kg</span><h3>'+esc(p.name)+'</h3><small>'+esc(p.description||'')+'</small></button>'; }).join('');
+  Array.prototype.forEach.call($('progs').querySelectorAll('[data-p]'),function(b){ b.onclick=function(){ setProg(b.getAttribute('data-p')); location.hash='plan'; }; });
+  $('progSeg').innerHTML=C.programs.map(function(p){ return '<button type="button" data-p="'+esc(p.key)+'" aria-pressed="'+(PROG&&p.key===PROG.key)+'">'+esc(p.name)+'</button>'; }).join('');
+  Array.prototype.forEach.call($('progSeg').querySelectorAll('[data-p]'),function(b){ b.onclick=function(){ setProg(b.getAttribute('data-p')); }; }); }
+function setProg(k){ PROG=C.programs.filter(function(p){ return p.key===k; })[0]||PROG; drawProgs(); if(PLAN) make(); }
+function chipList(id,items,sel){ $(id).innerHTML=items.map(function(it){ return '<label><input type="checkbox" value="'+esc(it[0])+'"'+(sel.indexOf(it[0])>=0?' checked':'')+'>'+esc(it[1])+'</label>'; }).join(''); }
+function drawForm(sv){ sv=sv||{};
+  $('activity').innerHTML=(S.activity||[]).map(function(a,i){ return '<option value="'+i+'">'+esc(a.name)+'</option>'; }).join(''); $('activity').value=String(Math.min((S.activity||[]).length-1,2));
+  ['sex','age','height','weight'].forEach(function(k){ if(sv[k]) $(k).value=sv[k]; }); if(sv.activity){ var ai=(S.activity||[]).map(function(a){ return a.name; }).indexOf(sv.activity); if(ai>=0) $('activity').value=String(ai); }
+  MPD=sv.meals_per_day||3;
+  $('mpdSeg').innerHTML=[1,2,3,4].map(function(n){ return '<button type="button" data-n="'+n+'" aria-pressed="'+(n===MPD)+'">'+n+'</button>'; }).join('');
+  Array.prototype.forEach.call($('mpdSeg').querySelectorAll('[data-n]'),function(b){ b.onclick=function(){ MPD=Number(b.getAttribute('data-n')); Array.prototype.forEach.call($('mpdSeg').children,function(x){ x.setAttribute('aria-pressed',x===b); }); }; });
+  chipList('allergies',(S.allergens||[]).map(function(a){ return [a,a]; }),sv.allergies||[]);
+  var foods=C.components.filter(function(c){ return c.category==='protein'||c.category==='carb'; }).map(function(c){ return [c.id,c.name]; });
+  chipList('likes',foods,sv.likes||[]); chipList('dislikes',foods,sv.dislikes||[]);
+  $('intake').onsubmit=function(e){ e.preventDefault(); JIT=0; make(true); };
+  $('shuffle').onclick=function(){ JIT++; make(); }; }
+function make(scroll){ var f=intake(); if(!(f.weight>=35&&f.height>=120&&f.age>=12)){ $('result').innerHTML='<p class="err">Check your age, height and weight.</p>'; return; }
+  store('mp_intake',f); var T=targets(f), r=buildPlan(f,T,7); PLAN={f:f,T:T,meals:r.meals||[],error:r.error}; DAY=0; drawPlan(); $('shuffle').hidden=!!r.error;
+  if(scroll&&window.innerWidth<900) $('result').scrollIntoView({behavior:'smooth',block:'start'}); }
+function drawPlan(){ var P=PLAN, T=P.T, f=P.f, h='<p class="eyebrow">Your numbers, '+esc(PROG.name)+'</p><div class="targets"><div><b>'+T.kcal.toLocaleString('en-US')+'</b><small>calories a day</small></div><div><b>'+T.protein+'g</b><small>protein a day</small></div><div><b>'+T.mealKcal+'</b><small>calories a meal</small></div><div><b>'+T.mealProtein+'g</b><small>protein a meal</small></div></div>';
+  if(T.below||f.age<18) h+='<div class="warn">'+(f.age<18?'Under 18s need a plan checked by our team first.':'Your target would be below the safe minimum, so we keep you at '+T.kcal+' calories and our team checks your plan before it starts.')+'</div>';
+  if(P.error){ $('result').innerHTML=h+'<p class="err">'+esc(P.error)+'</p>'; return; }
+  var days=[]; P.meals.forEach(function(m){ (days[m.day-1]=days[m.day-1]||[]).push(m); });
+  var dm=days[DAY]||[], dt={kcal:0,protein:0,price:0}; dm.forEach(function(m){ var t=totals(m.parts); dt.kcal+=t.kcal; dt.protein+=t.protein; dt.price+=t.price; });
+  h+='<div class="day"><div class="daytabs seg">'+days.map(function(x,i){ return '<button type="button" data-d="'+i+'" aria-pressed="'+(i===DAY)+'">Day '+(i+1)+'</button>'; }).join('')+'</div>';
+  h+=dm.map(function(m){ var t=totals(m.parts); return '<div class="meal"><div class="n"><b>'+esc(m.name)+'</b><small>'+esc(partsText(m.parts))+'</small><small>'+t.kcal+' kcal, '+t.protein+'g protein, '+t.carbs+'g carbs, '+t.fat+'g fat'+(t.allergens.length?'. Contains '+esc(t.allergens.join(', ').toLowerCase()):'')+'</small></div><span class="p">'+baht(t.price)+'</span></div>'; }).join('');
+  h+='<p class="note">Day '+(DAY+1)+': '+dt.kcal+' kcal and '+dt.protein+'g protein, '+baht(dt.price)+'.</p></div>';
+  var week=P.meals.reduce(function(a,m){ return a+totals(m.parts).price; },0), perDay=week/7;
+  h+='<p class="eyebrow" style="margin-top:22px">Choose how long</p><div class="pkgs">'+C.packages.map(function(k){ var sub=Math.round(perDay*k.days), tot=sub-Math.round(sub*k.discount);
+    return '<button type="button" class="pkg" data-k="'+k.id+'" aria-pressed="'+(PKG&&k.id===PKG.id)+'"><b>'+esc(k.name)+'</b><span>'+baht(tot)+'</span><small>'+(k.discount?Math.round(k.discount*100)+'% off, ':'')+baht(tot/k.days)+' a day</small></button>'; }).join('')+'</div>';
+  h+='<div style="margin-top:18px;display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn" id="orderPlan">Order this plan</button></div><p class="note" style="margin-top:10px">Delivery is added at checkout. You do not pay anything yet: we confirm your plan and start date first.</p>';
+  $('result').innerHTML=h;
+  Array.prototype.forEach.call($('result').querySelectorAll('[data-d]'),function(b){ b.onclick=function(){ DAY=Number(b.getAttribute('data-d')); drawPlan(); }; });
+  Array.prototype.forEach.call($('result').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ PKG=C.packages.filter(function(k){ return k.id===b.getAttribute('data-k'); })[0]; drawPlan(); }; });
+  $('orderPlan').onclick=function(){ checkout('plan'); }; }
+function drawMenu(filter){ var progs=[['all','All']].concat(C.programs.map(function(p){ return [p.key,p.name]; }));
+  $('menuSeg').innerHTML=progs.map(function(p){ return '<button type="button" data-f="'+esc(p[0])+'" aria-pressed="'+(p[0]===filter)+'">'+esc(p[1])+'</button>'; }).join('');
+  Array.prototype.forEach.call($('menuSeg').querySelectorAll('[data-f]'),function(b){ b.onclick=function(){ drawMenu(b.getAttribute('data-f')); }; });
+  var l=C.meals.filter(function(m){ return filter==='all'||m.program===filter; });
+  $('menuList').innerHTML=l.length?l.map(function(m){ var pn=(C.programs.filter(function(p){ return p.key===m.program; })[0]||{}).name;
+    return '<article class="card"><div class="img" style="'+(m.image?'background-image:url(&quot;'+esc(m.image)+'&quot;)':'')+'">'+(pn?'<span>'+esc(pn)+'</span>':'')+'</div><div class="body"><h3>'+esc(m.name)+'</h3><small>'+esc(m.description||partsText(m.parts))+'</small>'+
+      '<div class="macros">'+macros(m)+'</div>'+(m.allergens&&m.allergens.length?'<small>Contains '+esc(m.allergens.join(', ').toLowerCase())+'</small>':'')+
+      '<div class="foot"><span class="price">'+baht(m.price)+'</span><button type="button" class="btn small" data-add="'+m.id+'">Add to my day</button></div></div></article>'; }).join(''):'<p class="empty">No set meals here yet.</p>';
+  Array.prototype.forEach.call($('menuList').querySelectorAll('[data-add]'),function(b){ b.onclick=function(){ var m=C.meals.filter(function(x){ return x.id===b.getAttribute('data-add'); })[0]; addToDay({name:m.name,parts:m.parts,kind:'set'}); b.textContent='Added'; setTimeout(function(){ b.textContent='Add to my day'; },1400); }; }); }
+function drawByo(){ var h='';
+  ['protein','carb','veg','dressing'].forEach(function(cat){ var l=C.components.filter(function(c){ return c.category===cat; }); if(!l.length) return;
+    h+='<p class="eyebrow" style="margin-top:'+(cat==='protein'?0:18)+'px">'+CATN[cat]+'</p><div class="opts">'+l.map(function(c){ return '<button type="button" class="opt" data-cat="'+cat+'" data-id="'+c.id+'" aria-pressed="'+(BYO[cat]===c.id)+'">'+esc(c.name)+'<small>'+Math.round(c.kcal)+' kcal, '+c.protein+'g protein, '+baht(c.price)+'</small></button>'; }).join('')+'</div>';
+    if(cat==='protein'||cat==='carb'){ var k=cat==='protein'?'px':'cx'; h+='<div class="mult seg">'+[1,1.5,2].map(function(x){ return '<button type="button" data-m="'+k+'" data-x="'+x+'" aria-pressed="'+(BYO[k]===x)+'">'+(x===1?'Normal':x===1.5?'1.5x':'Double')+'</button>'; }).join('')+'</div>'; } });
+  $('byoPick').innerHTML=h;
+  Array.prototype.forEach.call($('byoPick').querySelectorAll('[data-cat]'),function(b){ b.onclick=function(){ var k=b.getAttribute('data-cat'), id=b.getAttribute('data-id'); BYO[k]=BYO[k]===id?null:id; drawByo(); }; });
+  Array.prototype.forEach.call($('byoPick').querySelectorAll('[data-m]'),function(b){ b.onclick=function(){ BYO[b.getAttribute('data-m')]=Number(b.getAttribute('data-x')); drawByo(); }; });
+  var parts=[]; if(BYO.protein) parts.push({c:BYO.protein,x:BYO.px}); if(BYO.carb) parts.push({c:BYO.carb,x:BYO.cx}); if(BYO.veg) parts.push({c:BYO.veg,x:1}); if(BYO.dressing) parts.push({c:BYO.dressing,x:1});
+  var t=totals(parts);
+  $('byoSum').innerHTML='<p class="eyebrow">Your bowl</p>'+(parts.length?'<h3>'+esc(partsText(parts))+'</h3><div class="macros" style="margin:10px 0">'+macros(t)+'</div>'+(t.allergens.length?'<p class="note">Contains '+esc(t.allergens.join(', ').toLowerCase())+'</p>':'')+
+    '<div class="foot" style="display:flex;justify-content:space-between;align-items:center;margin-top:12px"><span class="price">'+baht(t.price)+'</span><button type="button" class="btn small" id="byoAdd"'+(BYO.protein?'':' disabled')+'>Add to my day</button></div>'+(BYO.protein?'':'<p class="note">Choose a protein to add it.</p>'):'<p class="note">Tap the things you want. The calories, protein and price add up here.</p>');
+  var a=$('byoAdd'); if(a) a.onclick=function(){ var p=BY[BYO.protein], c=BY[BYO.carb]; addToDay({name:'Your bowl: '+p.name+(c?' with '+c.name.toLowerCase():''),parts:parts.slice(),kind:'custom'}); BYO={protein:null,px:1,carb:null,cx:1,veg:null,dressing:null}; drawByo(); }; }
+function drawFaq(){ var z=S.zones||[], free=z.filter(function(x){ return Number(x.fee)===0; }).map(function(x){ return x.name; });
+  var q=[['Where do you deliver?',(S.delivery_note||'')+(z.length?' Areas: '+z.map(function(x){ return x.name; }).join(', ')+'.':'')],
+    ['When do meals arrive?','Order by '+(S.cutoff||'18:00')+' for the next day. Meals arrive chilled '+((S.windows||[]).join(' or ')||'in the morning')+', ready to keep in the fridge.'],
+    ['How do you work out my calories?','We use your age, height, weight and how active you are to estimate what you burn (the Mifflin-St Jeor formula), then adjust it for your program. We never go below '+(S.floor_female||1300)+' calories for women or '+(S.floor_male||1500)+' for men.'],
+    ['What about allergies?','Tick them when you build your plan and we leave out every component that has them. Every box is labelled with what it contains. Tell us about anything else when you order.'],
+    ['I am pregnant, under 18 or have a medical condition','You can still order. Our team checks your plan before it starts, and may ask you a few questions first.'],
+    ['How do I pay?','Send your order, we confirm your plan, start date and delivery, then send you a secure payment link. Packages are paid upfront.']];
+  $('faqList').innerHTML=q.map(function(x){ return '<details><summary>'+esc(x[0])+'</summary><p>'+esc(x[1])+'</p></details>'; }).join(''); }
+
+/* ---------- my day (set meals and own bowls), repeated for the package ---------- */
+function addToDay(m){ if(ORDER.length>=6){ alertMsg('Your day already has 6 meals.'); return; } ORDER.push(m); store('mp_order',ORDER); drawBasket(); }
+function alertMsg(t){ var b=$('basketBtn'); var old=b.innerHTML; b.innerHTML='<span>'+esc(t)+'</span>'; setTimeout(function(){ drawBasket(); },1800); }
+function dayPrice(){ return ORDER.reduce(function(a,m){ return a+totals(m.parts).price; },0); }
+function drawBasket(){ $('basket').hidden=!ORDER.length; if(!ORDER.length) return;
+  $('basketBtn').innerHTML='<span>'+ORDER.length+' meal'+(ORDER.length>1?'s':'')+' in your day</span><span>'+baht(dayPrice())+' a day</span>'; $('basketBtn').onclick=function(){ checkout('day'); }; }
+
+/* ---------- checkout: what, how long, where, safety questions, contact ---------- */
+function sheet(html){ close(); var s=document.createElement('div'); s.className='sheet'; s.id='sheet'; s.innerHTML='<div class="pane" role="dialog" aria-modal="true">'+html+'</div>';
+  s.addEventListener('click',function(e){ if(e.target===s) close(); }); document.body.appendChild(s); document.body.style.overflow='hidden'; return s; }
+function close(){ var s=$('sheet'); if(s) s.remove(); document.body.style.overflow=''; }
+document.addEventListener('keydown',function(e){ if(e.key==='Escape') close(); });
+function firstDay(){ var now=new Date(), cut=String(S.cutoff||'18:00').split(':'), d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+1);
+  if(now.getHours()*60+now.getMinutes()>=Number(cut[0])*60+Number(cut[1]||0)) d.setDate(d.getDate()+1); return d.toISOString().slice(0,10).replace(/T.*/,''); }
+function ymd(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function checkout(mode){ var isPlan=mode==='plan'&&PLAN&&PLAN.meals.length, meals=isPlan?PLAN.meals:ORDER.map(function(m,i){ return {day:1,slot:i+1,name:m.name,parts:m.parts}; });
+  if(!meals.length) return; var f=isPlan?PLAN.f:(load('mp_intake')||{});
+  var snacks=C.components.filter(function(c){ return c.category==='snack'; }), me=load('mp_me')||{}, zones=S.zones||[];
+  var d0=new Date(); var cut=String(S.cutoff||'18:00').split(':'); d0.setDate(d0.getDate()+((d0.getHours()*60+d0.getMinutes())>=(Number(cut[0])*60+Number(cut[1]||0))?2:1));
+  var s=sheet('<h2 style="font-size:28px">'+(isPlan?'Your '+esc(PROG.name.toLowerCase())+' plan':'Your day')+'</h2><p class="note">'+(isPlan?PLAN.f.meals_per_day+' meals a day, about '+PLAN.T.kcal+' calories and '+PLAN.T.protein+'g protein.':'These meals, every day of your package.')+'</p>'+
+    (isPlan?'':'<div id="dayLines"></div>')+
+    '<label class="f">How long</label><div class="pkgs" id="ckPk" style="margin-top:0"></div>'+
+    (snacks.length?'<label class="f">Add every day (optional)</label><div class="chips" id="ckAdd">'+snacks.map(function(c){ return '<label><input type="checkbox" value="'+c.id+'"'+(ADDONS[c.id]?' checked':'')+'>'+esc(c.name)+' +'+baht(c.price)+'</label>'; }).join('')+'</div>':'')+
+    '<div class="grid2"><div><label class="f" for="ckStart">Start on</label><input class="t" id="ckStart" type="date" min="'+ymd(d0)+'" value="'+ymd(d0)+'"></div>'+
+    '<div><label class="f" for="ckWin">Delivery time</label><select class="t" id="ckWin">'+(S.windows||['Morning']).map(function(w){ return '<option>'+esc(w)+'</option>'; }).join('')+'</select></div></div>'+
+    '<label class="f" for="ckZone">Area</label><select class="t" id="ckZone">'+zones.map(function(z){ return '<option value="'+esc(z.name)+'">'+esc(z.name)+(Number(z.fee)===0?', free delivery':z.fee==null?', by '+esc(z.by||'courier')+' (fee confirmed with you)':', '+baht(z.fee)+' a day')+'</option>'; }).join('')+'<option value="">Somewhere else</option></select>'+
+    '<label class="f" for="ckAddr">Address or hotel and room</label><textarea class="t" id="ckAddr" maxlength="300" placeholder="Where we bring your meals"></textarea>'+
+    '<label class="f">Anything we must know?</label><div class="chips"><label><input type="checkbox" id="ckPreg">Pregnant or breastfeeding</label></div>'+
+    '<label class="f" for="ckMed">Medical conditions (optional)</label><input class="t" id="ckMed" maxlength="200" placeholder="For example diabetes. Leave empty if none.">'+
+    (isPlan?'':'<label class="f">Allergies</label><div class="chips" id="ckAll">'+(S.allergens||[]).map(function(a){ return '<label><input type="checkbox" value="'+esc(a)+'"'+((f.allergies||[]).indexOf(a)>=0?' checked':'')+'>'+esc(a)+'</label>'; }).join('')+'</div>')+
+    '<div class="grid2"><div><label class="f" for="ckName">Your name</label><input class="t" id="ckName" autocomplete="name" maxlength="80" value="'+esc(me.name||'')+'"></div>'+
+    '<div><label class="f" for="ckPhone">WhatsApp or phone</label><input class="t" id="ckPhone" type="tel" autocomplete="tel" maxlength="30" value="'+esc(me.phone||'')+'"></div></div>'+
+    '<label class="f" for="ckEmail">Email</label><input class="t" id="ckEmail" type="email" autocomplete="email" maxlength="120" value="'+esc(me.email||'')+'">'+
+    '<label class="f" for="ckNote">Anything else (optional)</label><textarea class="t" id="ckNote" maxlength="500"></textarea>'+
+    '<div id="ckSum" style="margin-top:16px"></div><div class="err" id="ckErr" hidden></div>'+
+    '<div style="display:flex;gap:10px;margin-top:16px"><button type="button" class="btn ghost" id="ckBack" style="flex:1">Back</button><button type="button" class="btn" id="ckGo" style="flex:2">Send my order</button></div>'+
+    '<p class="note" style="margin-top:10px">Nothing is charged now. We confirm your plan, start date and delivery, then send a payment link.</p>');
+  function lines(){ var el=$('dayLines'); if(!el) return; el.innerHTML=ORDER.map(function(m,i){ var t=totals(m.parts); return '<div class="line"><div class="n"><b>'+esc(m.name)+'</b><small>'+t.kcal+' kcal, '+t.protein+'g protein</small></div><span>'+baht(t.price)+'</span><button type="button" data-r="'+i+'" aria-label="Remove">x</button></div>'; }).join('');
+    Array.prototype.forEach.call(el.querySelectorAll('[data-r]'),function(b){ b.onclick=function(){ ORDER.splice(Number(b.getAttribute('data-r')),1); store('mp_order',ORDER); drawBasket(); if(!ORDER.length){ close(); return; } meals=ORDER.map(function(m,i){ return {day:1,slot:i+1,name:m.name,parts:m.parts}; }); lines(); sum(); }; }); }
+  function perDay(){ var days={}; meals.forEach(function(m){ days[m.day]=(days[m.day]||0)+totals(m.parts).price; }); var k=Object.keys(days); return k.reduce(function(a,x){ return a+days[x]; },0)/Math.max(1,k.length); }
+  function sum(){ var days=PKG?PKG.days:1, add=Array.prototype.reduce.call(s.querySelectorAll('#ckAdd input:checked'),function(a,x){ return a+(BY[x.value]?BY[x.value].price:0); },0),
+      sub=Math.round(perDay()*days)+add*days, disc=Math.round(sub*(PKG?PKG.discount:0)), z=zones.filter(function(x){ return x.name===$('ckZone').value; })[0], fee=z&&z.fee!=null?Number(z.fee)*days:null;
+    $('ckPk').innerHTML=C.packages.map(function(k){ return '<button type="button" class="pkg" data-k="'+k.id+'" aria-pressed="'+(PKG&&k.id===PKG.id)+'"><b>'+esc(k.name)+'</b><small>'+(k.discount?Math.round(k.discount*100)+'% off':'Full price')+'</small></button>'; }).join('');
+    Array.prototype.forEach.call($('ckPk').querySelectorAll('[data-k]'),function(b){ b.onclick=function(){ PKG=C.packages.filter(function(k){ return k.id===b.getAttribute('data-k'); })[0]; sum(); }; });
+    $('ckSum').innerHTML='<div class="sum"><span>Meals, '+days+' day'+(days>1?'s':'')+'</span><span>'+baht(sub)+'</span></div>'+(disc?'<div class="sum"><span>'+Math.round(PKG.discount*100)+'% package discount</span><span>-'+baht(disc)+'</span></div>':'')+
+      '<div class="sum"><span>Delivery</span><span>'+(fee==null?'Confirmed with you':fee===0?'Free':baht(fee))+'</span></div><div class="sum big"><span>Total</span><span>'+baht(sub-disc+(fee||0))+'</span></div>'; }
+  lines(); sum(); s.addEventListener('change',sum);
+  $('ckBack').onclick=close;
+  $('ckGo').onclick=function(){ var b=this, err=$('ckErr'); err.hidden=true;
+    var name=$('ckName').value.trim(), phone=$('ckPhone').value.trim(), email=$('ckEmail').value.trim();
+    if(!name){ err.textContent='Type your name.'; err.hidden=false; return; }
+    if(!phone&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Give us a phone number or an email so we can confirm.'; err.hidden=false; return; }
+    if(!$('ckAddr').value.trim()){ err.textContent='Tell us where to deliver.'; err.hidden=false; return; }
+    store('mp_me',{name:name,phone:phone,email:email});
+    var ii=Object.assign({},f,{meals_per_day:isPlan?f.meals_per_day:meals.length,pregnant:$('ckPreg').checked,medical:$('ckMed').value.trim(),below_floor:isPlan?!!PLAN.T.below:false,
+      targets:isPlan?PLAN.T:null}); if(!isPlan) ii.allergies=Array.prototype.map.call(s.querySelectorAll('#ckAll input:checked'),function(x){ return x.value; });
+    var kinds={}; if(!isPlan) ORDER.forEach(function(m){ kinds[m.kind]=1; });
+    b.disabled=true; b.textContent='Sending';
+    rpc('mp_request',{p:{name:name,phone:phone,email:email,intake:ii,kind:isPlan?'plan':(Object.keys(kinds).length>1?'mixed':(Object.keys(kinds)[0]||'set')),program:isPlan?PROG.key:'',
+      package_id:PKG?PKG.id:null,start_on:$('ckStart').value,zone:$('ckZone').value,address:$('ckAddr').value.trim(),window:$('ckWin').value,note:$('ckNote').value.trim(),
+      meals:meals.map(function(m){ return {day:m.day,slot:m.slot,name:m.name,parts:m.parts}; }),
+      addons:Array.prototype.map.call(s.querySelectorAll('#ckAdd input:checked'),function(x){ return {c:x.value,qty:1}; })}})
+    .then(function(d){ if(!isPlan){ ORDER=[]; store('mp_order',ORDER); drawBasket(); }
+      s.querySelector('.pane').innerHTML='<div class="ok"><p class="eyebrow">Order sent</p><div class="big">#'+esc(d.number)+'</div><h3 style="margin:8px 0">Thank you, '+esc(name.split(' ')[0])+'</h3><p class="note" style="max-width:44ch;margin:0 auto">'+
+        (d.status==='review'?'Our team checks your plan first because of what you told us, then gets in touch.':'We confirm your plan, start date and delivery, then send you a payment link.')+
+        ' Total '+baht(d.total)+(d.delivery==null?' plus delivery':'')+'.</p><button type="button" class="btn" id="ckDone" style="margin-top:18px">Done</button></div>'; $('ckDone').onclick=close; })
+    .catch(function(e){ b.disabled=false; b.textContent='Send my order'; err.textContent=e.message; err.hidden=false; }); }; }
+start();
+})();
+</script>
+</body>
+</html>

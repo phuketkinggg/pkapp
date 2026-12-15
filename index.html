@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=313"></script>
+<script src="changelog.js?v=314"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1210,7 +1210,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=234; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=235; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -4024,13 +4024,13 @@ function rentToday(){ if(!featOn('rentals')||!tabOn('rentals')) return null; if(
 /* ---------- Meal plans (feature meal_delivery): the building blocks of the meal plan delivery service.
    Components (protein, carb, veg, dressing, snack) with portion, calories, macros, price and cost; set meals made of components
    with multipliers; programs; packages; delivery settings. Totals are always worked out from the components. Database: meal_delivery.sql ---------- */
-var MP={c:null,prog:[],meals:[],pk:[],set:{},busy:false,at:0,view:'meals'};
+var MP={c:null,prog:[],meals:[],pk:[],set:{},orders:[],busy:false,at:0,view:'orders'};
 var MP_CATS=[['protein','Proteins'],['carb','Carbs'],['veg','Veg'],['dressing','Dressings'],['snack','Snacks and juices']];
 var MP_ALLERGENS=['Dairy','Egg','Fish','Shellfish','Peanut','Tree nuts','Soy','Gluten','Sesame'];
 function mpLoad(){ if(MP.busy) return Promise.resolve(); MP.busy=true; MP.at=Date.now();
   return Promise.all([sb.from('mp_components').select('*').order('category').order('sort').order('name'),sb.from('mp_programs').select('*').order('sort'),sb.from('mp_set_meals').select('*').order('sort').order('code'),
-    sb.from('mp_packages').select('*').order('sort').order('days'),sb.from('app_settings').select('value').eq('key','meal_delivery').maybeSingle()]).then(function(r){
-    MP.c=r[0].data||[]; MP.prog=r[1].data||[]; MP.meals=r[2].data||[]; MP.pk=r[3].data||[]; try{ MP.set=JSON.parse(r[4].data&&r[4].data.value||'{}')||{}; }catch(e){ MP.set={}; } MP.busy=false; schedule(); })
+    sb.from('mp_packages').select('*').order('sort').order('days'),sb.from('app_settings').select('value').eq('key','meal_delivery').maybeSingle(),sb.from('mp_orders').select('*').order('created_at',{ascending:false}).limit(200)]).then(function(r){
+    MP.orders=r[5].data||[]; MP.c=r[0].data||[]; MP.prog=r[1].data||[]; MP.meals=r[2].data||[]; MP.pk=r[3].data||[]; try{ MP.set=JSON.parse(r[4].data&&r[4].data.value||'{}')||{}; }catch(e){ MP.set={}; } MP.busy=false; schedule(); })
     .catch(function(e){ MP.busy=false; MP.c=MP.c||[]; toast(errText(e)); }); }
 function mpComp(id){ return (MP.c||[]).filter(function(c){ return c.id===id; })[0]; }
 function mpRound(){ return Number(MP.set.round_to)||5; }
@@ -4044,7 +4044,7 @@ function mpMacros(o){ return o.kcal+' kcal, '+o.protein+'g protein, '+o.carbs+'g
 function mpProgName(k){ var p=MP.prog.filter(function(x){ return x.key===k; })[0]; return p?p.name:(k||''); }
 function vMealPlans(){
   if(!MP.c||Date.now()-MP.at>120000){ if(!MP.busy) mpLoad(); if(!MP.c) return [pageHead('Meal plans',''),h('div',{class:'panel empty'},'Loading.')]; }
-  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['meals','Set meals'],['comps','Components'],['progs','Programs and packages'],['delivery','Delivery']].map(function(o){
+  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['orders','Orders'],['meals','Set meals'],['comps','Components'],['progs','Programs and packages'],['delivery','Website and delivery']].map(function(o){
     return h('button',{type:'button','aria-pressed':MP.view===o[0]?'true':'false',onclick:function(){ MP.view=o[0]; schedule(); }},o[1]); }));
   var on=MP.c.filter(function(c){ return c.active!==false; }), noCost=on.filter(function(c){ return c.cost_thb==null; }).length;
   var head=[pageHead('Meal plans',on.length+' components, '+MP.meals.filter(function(m){ return m.active!==false; }).length+' set meals',h('div',{class:'row'},seg,
@@ -4056,12 +4056,16 @@ function vMealPlans(){
       {label:'Price',num:true,cell:function(c){ return thb(c.price_thb); }},{label:'Margin',num:true,cell:function(c){ return c.cost_thb==null?'':thb(c.price_thb-c.cost_thb); }},
       {label:'Allergens',cell:function(c){ return (c.allergens||[]).join(', '); }},{label:'Programs',cell:function(c){ return (c.programs||[]).map(mpProgName).join(', '); }},
       {label:'',cell:function(c){ return btn('Edit',function(){ mpCompEdit(c); },'small'); }}],l,'None yet.')); }));
+  if(MP.view==='orders'){ var open=MP.orders.filter(function(o){ return o.status==='new'||o.status==='review'; }), conf=MP.orders.filter(function(o){ return o.status==='confirmed'||o.status==='paid'; }), web=mpSiteUrl();
+    return head.concat([h('p',{class:'sub'},'Orders from your meal plans website. Check each one, agree the start date and delivery with the customer, then mark it confirmed. Paying online comes next.'),
+      h('div',{class:'row',style:'margin:6px 0 14px'},h('a',{class:'btn small',href:web,target:'_blank',rel:'noopener'},'Open the meal plans website'),btn('Copy the link',function(){ copyText(web,'Link copied.'); },'small')),
+      section('To confirm',null,cards(open.map(mpOrderCard),'No new orders.')),section('Confirmed',null,cards(conf.slice(0,40).map(mpOrderCard),'None yet.'))]); }
   if(MP.view==='progs') return head.concat([section('Programs',null,cards(MP.prog.map(function(p){ return {title:p.name,note:[(p.kcal_adj>0?'+':'')+Math.round(p.kcal_adj*100)+'% calories',p.protein_per_kg+'g protein per kg',p.any_component?'Any component':'Components marked for it',p.description].filter(Boolean).join('. '),
       right:p.active===false?chip('Off'):null,act:btn('Edit',function(){ mpProgEdit(p); },'small')}; }),'')),
     section('Packages',btn('Add a package',function(){ mpPkEdit(); },'small'),cards(MP.pk.map(function(k){ return {title:k.name,note:k.days+' days'+(k.discount?', '+Math.round(k.discount*100)+'% off':''),right:k.active===false?chip('Off'):null,act:btn('Edit',function(){ mpPkEdit(k); },'small')}; }),'No packages yet.')),
     h('p',{class:'sub'},'A package price is the price of every meal in it, added up, less its discount.')]);
   if(MP.view==='delivery'){ var z=MP.set.zones||[];
-    return head.concat([section('Delivery',btn('Edit',mpDelEdit,'small'),h('div',{class:'panel pad'},h('p',null,MP.set.delivery_note||'No delivery note yet.'),
+    return head.concat([section('Website and delivery',btn('Edit',mpDelEdit,'small'),h('div',{class:'panel pad'},h('p',null,h('b',null,MP.set.title||'Meal plans'),' ',h('a',{href:mpSiteUrl(),target:'_blank',rel:'noopener'},'Open the website')),h('p',null,MP.set.delivery_note||'No delivery note yet.'),
       h('p',{class:'sub'},'Orders close at '+(MP.set.cutoff||'18:00')+' for the next day. Delivery: '+((MP.set.windows||[]).join(', ')||'not set')+'.'))),
       section('Zones',null,table([{label:'Zone',cell:function(r){ return r.name; }},{label:'Delivered by',cell:function(r){ return r.by||''; }},{label:'Fee',num:true,cell:function(r){ return r.fee==null?'To set':r.fee?thb(r.fee):'Free'; }}],z,'No zones yet.'))]); }
   return head.concat(MP.prog.concat([{key:null,name:'Other'}]).map(function(p){ var l=MP.meals.filter(function(m){ return (m.program||null)===p.key||(p.key===null&&!MP.prog.some(function(q){ return q.key===m.program; })); });
@@ -4070,6 +4074,22 @@ function vMealPlans(){
       return {title:(m.code?m.code+'  ':'')+m.name,note:[(m.parts||[]).map(function(x){ var c=mpComp(x.c); return (c?c.name:'Missing')+(Number(x.x)!==1?' x'+x.x:''); }).join(', '),mpMacros(t),t.allergens.length?'Allergens: '+t.allergens.join(', '):null,t.costKnown?'Margin '+thb(t.price-t.cost):null].filter(Boolean).join('. '),
         right:h('div',{class:'row'},chip(thb(t.price),'ok'),m.active===false?chip('Off'):!t.ok?chip('Has a part that is off','warn'):null),act:btn('Edit',function(){ mpMealEdit(m); },'small')}; }),'')); }));
 }
+function mpSiteUrl(){ return location.origin+location.pathname.replace(/[^\/]*$/,'')+'meals.html'+(window.MF_GYM?'?g='+window.MF_GYM:''); }
+function mpOrderCard(o){ var st={new:['New','warn'],review:['To review','bad'],confirmed:['Confirmed','ok'],paid:['Paid','ok'],cancelled:['Cancelled']}[o.status]||[o.status], i=o.intake||{}, pk=(MP.pk.filter(function(k){ return k.id===o.package_id; })[0]||{}).name||(o.days+' days');
+  var d1=(o.meals||[]).filter(function(m){ return Number(m.day)===1; });
+  return {when:fmtDate(String(o.created_at).slice(0,10))+' #'+o.number,title:o.name+', '+pk+', '+o.meals_per_day+' a day',right:chip(st[0],st[1]),
+    note:[o.review_reason?'Check first: '+o.review_reason:null,o.kind==='plan'?'Personal plan'+(o.program?', '+mpProgName(o.program):'')+(i.targets?', '+i.targets.kcal+' kcal and '+i.targets.protein+'g protein a day':''):'Their own choice of meals',
+      'Day 1: '+d1.map(function(m){ return m.name; }).join('; '),(i.allergies&&i.allergies.length)?'Allergies: '+i.allergies.join(', '):null,
+      'Starts '+(o.start_on?fmtDate(o.start_on):'when agreed')+(o.window_text?', '+o.window_text:''),[o.zone,o.address].filter(Boolean).join(', '),
+      thb(o.total_thb)+(o.delivery_thb==null?' plus delivery':'')+(Number(o.discount_thb)?' after '+thb(o.discount_thb)+' off':''),o.phone,o.note].filter(Boolean).join('. '),
+    act:h('div',{class:'row'},(o.status==='new'||o.status==='review')?btn('Confirmed',function(){ mpOrderSet(o,'confirmed'); },'small primary'):null,btn('Open',function(){ mpOrderEdit(o); },'small'))}; }
+function mpOrderSet(o,st){ return sb.from('mp_orders').update({status:st,updated_at:new Date().toISOString()}).eq('id',o.id).then(must).then(function(){ toast('Order #'+o.number+' confirmed.'); return mpLoad(); },function(e){ toast(errText(e)); }); }
+function mpOrderEdit(o){ var meals=(o.meals||[]).map(function(m){ return 'Day '+m.day+', meal '+m.slot+': '+m.name+' ('+m.kcal+' kcal, '+m.protein+'g protein, '+thb(m.price)+')'; }).join('\n');
+  openForm({title:'Meal plan order #'+o.number+', '+o.name,note:meals,values:{status:o.status,start_on:o.start_on||'',delivery_thb:o.delivery_thb,staff_note:o.staff_note||''},
+    fields:[{key:'status',label:'Status',type:'select',options:[['new','New'],['review','To review'],['confirmed','Confirmed'],['paid','Paid'],['cancelled','Cancelled']]},{key:'start_on',label:'Starts',type:'date'},
+      {key:'delivery_thb',label:'Delivery for the whole order (THB)',type:'number',hint:'Set it once you know the Grab price. The total updates.'},{key:'staff_note',label:'Notes (staff only)',type:'textarea',rows:3}],
+    onSave:function(v){ var fee=v.delivery_thb==null||v.delivery_thb===''?null:mpNum(v.delivery_thb);
+      return sb.from('mp_orders').update({status:v.status,start_on:v.start_on||null,delivery_thb:fee,total_thb:Number(o.meals_thb)-Number(o.discount_thb)+(fee||0),staff_note:v.staff_note||null,updated_at:new Date().toISOString()}).eq('id',o.id).then(must).then(mpLoad); }}); }
 function mpPhotoBtn(prefix){ var pb=document.getElementById('f-photo_btn'); if(!pb) return;
   pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
     shrinkPhoto(f,1600).then(function(blob){ var path=prefix+'/'+Date.now()+'.jpg'; return sb.storage.from('promos').upload(path,blob,{contentType:'image/jpeg',upsert:false}).then(function(r){ if(r.error) throw r.error; return sb.storage.from('promos').getPublicUrl(path).data.publicUrl; }); })
@@ -4124,15 +4144,15 @@ function mpPkEdit(k){ k=k||{active:true,days:7,discount:0};
       var row={name:v.name.trim(),days:d,discount:x,sort:Math.round(mpNum(v.sort)),active:!!v.active};
       return (k.id?sb.from('mp_packages').update(row).eq('id',k.id):sb.from('mp_packages').insert(row)).select('id').then(must).then(mpLoad); }}); }
 function mpDelEdit(){ var s=MP.set;
-  openForm({title:'Delivery',values:{delivery_note:s.delivery_note||'',cutoff:s.cutoff||'18:00',windows:(s.windows||[]).join('\n'),zones:(s.zones||[]).map(function(z){ return [z.name,z.fee==null?'':z.fee,z.by||''].join(' | '); }).join('\n')},
-    fields:[{key:'delivery_note',label:'What customers read about delivery',type:'textarea',rows:2},{key:'cutoff',label:'Orders close at (for the next day)',hint:'For example 18:00.'},
+  openForm({title:'Website and delivery',values:{title:s.title||'',headline:s.headline||'',intro:s.intro||'',hero_image:s.hero_image||'',delivery_note:s.delivery_note||'',cutoff:s.cutoff||'18:00',windows:(s.windows||[]).join('\n'),zones:(s.zones||[]).map(function(z){ return [z.name,z.fee==null?'':z.fee,z.by||''].join(' | '); }).join('\n')},
+    fields:[{key:'title',label:'Name of the meal plans website',hint:'For example the name of your cafe and Meal Plans.'},{key:'headline',label:'Big headline'},{key:'intro',label:'Text under the headline',type:'textarea',rows:3},{key:'hero_image',label:'Main photo (link)',hint:'Paste a link to a photo, for example one from your website.'},{key:'delivery_note',label:'What customers read about delivery',type:'textarea',rows:2},{key:'cutoff',label:'Orders close at (for the next day)',hint:'For example 18:00.'},
       {key:'windows',label:'Delivery times, one a line',type:'textarea',rows:3,hint:'For example 7 to 9 am.'},
       {key:'zones',label:'Zones, one a line: name | fee | delivered by',type:'textarea',rows:8,hint:'For example: Kathu | 0 | us, or Patong | 60 | Grab. Leave the fee empty until you know it.'}],
     onSave:function(v){ var zones=[], bad=null;
       String(v.zones||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); });
         if(!p[0]) bad='Each zone needs a name.'; zones.push({name:p[0],fee:p[1]===''||p[1]==null?null:mpNum(p[1]),by:p[2]||''}); });
       if(bad) return bad; if(!/^\d{1,2}:\d{2}$/.test(String(v.cutoff||'').trim())) return 'Type the closing time like 18:00.';
-      var next=Object.assign({},MP.set,{delivery_note:v.delivery_note||'',cutoff:v.cutoff.trim(),windows:String(v.windows||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean),zones:zones});
+      var next=Object.assign({},MP.set,{title:v.title||'',headline:v.headline||'',intro:v.intro||'',hero_image:String(v.hero_image||'').trim(),delivery_note:v.delivery_note||'',cutoff:v.cutoff.trim(),windows:String(v.windows||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean),zones:zones});
       return sb.from('app_settings').upsert({key:'meal_delivery',value:JSON.stringify(next),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; return mpLoad(); }); }}); }
 /* ---------- Tickets (feature tickets): tickets to outside events sold on the website, for example a stadium's fight nights.
    Paid online, then the desk reserves the seats with the venue and marks them reserved. Database: event_tickets.sql ---------- */
