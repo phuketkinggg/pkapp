@@ -59,12 +59,15 @@ Deno.serve(async (req) => {
     const owe = Math.max(0, Number(d.price ?? 0) + (d.extras ?? []).reduce((t: number, x: { price: number }) => t + Number(x.price || 0), 0) - Number(d.paid ?? 0)
       - (d.extras ?? []).reduce((t: number, x: { paid: number }) => t + Number(x.paid || 0), 0));
     const extras = (d.extras ?? []).map((x: { name: string; price: number }) => `${x.name}, ${thb(x.price)}`).join("\n");
+    const xTotal = (d.extras ?? []).reduce((t: number, x: { price: number }) => t + Number(x.price || 0), 0);
+    const xPaid = (d.extras ?? []).reduce((t: number, x: { paid: number }) => t + Number(x.paid || 0), 0);
     subject = `New booking: ${d.guest ?? "Guest"}, ${d.room ?? "room"}, ${day(d.from)} to ${day(d.to)}`;
     body = mail("New room booking", `${d.guest ?? "A guest"} booked ${d.room ?? "a room"} for ${d.nights} night${d.nights === 1 ? "" : "s"}.`, [
       ["Guest", d.guest ?? ""], ["Email", d.email ?? ""], ["Phone", d.phone ?? ""],
       ["Room", d.room ?? ""], ["Arrives", day(d.from)], ["Leaves", day(d.to)], ["Nights", String(d.nights ?? "")], ["Guests", d.guests ?? ""],
       ["Booked through", d.source ?? ""], ["Room price", thb(d.price)], ["Extras", extras],
-      ["Paid so far", thb(d.paid)], ["Still to pay", owe ? thb(owe) : "Nothing"],
+      ["Total", xTotal ? `${thb(Number(d.price ?? 0) + xTotal)} (room ${thb(d.price)}, extras ${thb(xTotal)})` : ""],
+      ["Paid so far", thb(Number(d.paid ?? 0) + xPaid)], ["Still to pay", owe ? thb(owe) : "Nothing"],
       ["Group Muay Thai", d.training === false ? "Not included" : "Included for 1 person"],
       ["Referred by", d.affiliate ?? ""], ["Notes", d.notes ?? ""]]);
   } else {
