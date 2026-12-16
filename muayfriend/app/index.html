@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=323"></script>
+<script src="changelog.js?v=324"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1219,7 +1219,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=242; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=243; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -4207,14 +4207,15 @@ function tixMail(o){ var ev=tixEv(o.event_id), night=tixNight(ev,o.on_date);
 function tixCard(o){ var ev=tixEv(o.event_id), today=ymd(new Date()), st={paid:['To reserve','warn'],reserved:['Reserved','ok'],done:['Done','ok'],cancelled:['Cancelled','bad']}[o.status]||[o.status];
   return {when:fmtDate(o.on_date)+(tixNight(ev,o.on_date)?', '+tixNight(ev,o.on_date):''),title:(ev.name||'Event')+', '+tixWho(o),
     note:[o.type+' x '+o.qty,thb(o.price_thb)+' paid',o.venue_ref?'Reference '+o.venue_ref:null,o.phone,o.email,o.note].filter(Boolean).join('. '),right:chip(st[0],st[1]),
-    act:h('div',{class:'row'},o.status==='paid'?btn('Reserved',function(){ tixReserve(o); },'primary small'):null,o.status==='reserved'&&o.email?h('a',{class:'btn small',href:tixMail(o)},'Email them'):null,btn('Open',function(){ tixEdit(o); },'small'))}; }
+    act:h('div',{class:'row'},o.status==='paid'?btn(o.sent_at?'Send again':'Send to venue',function(){ tixSend(o); },o.sent_at?'small':'primary small'):null,o.status==='paid'&&o.sent_at?chip('Sent '+fmtDate(String(o.sent_at).slice(0,10)),'ok'):null,
+      o.status==='paid'?btn('Reserved',function(){ tixReserve(o); },o.sent_at?'primary small':'small'):null,o.status==='reserved'&&o.email?h('a',{class:'btn small',href:tixMail(o)},'Email them'):null,btn('Open',function(){ tixEdit(o); },'small'))}; }
 function vTickets(){
   if(!TIX.ev||Date.now()-TIX.at>60000){ if(!TIX.busy) tixLoad(); if(!TIX.ev) return [pageHead('Tickets',''),h('div',{class:'panel empty'},'Loading.')]; }
   var today=ymd(new Date()), L=TIX.list, todo=L.filter(function(o){ return o.status==='paid'; }), next=L.filter(function(o){ return o.status==='reserved'&&o.on_date>=today; }),
     past=L.filter(function(o){ return (o.status==='reserved'||o.status==='done')&&o.on_date<today; }).reverse();
   var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['orders','Orders'],['events','Events and prices'],['venues','Owed to venues']].map(function(o){
     return h('button',{type:'button','aria-pressed':TIX.view===o[0]?'true':'false',onclick:function(){ TIX.view=o[0]; schedule(); }},o[1]+(o[0]==='orders'&&todo.length?' ('+todo.length+')':'')); }));
-  var head=[pageHead('Tickets',todo.length+' to reserve, '+next.length+' coming up',h('div',{class:'row'},seg,btn('Add an event',function(){ tixEvEdit(); },'primary')))];
+  var head=[pageHead('Tickets',todo.length+' to reserve, '+next.length+' coming up',h('div',{class:'row'},seg,TIX.ev.length?btn('Add an order',tixNew,'primary'):null,btn('Add an event',function(){ tixEvEdit(); },TIX.ev.length?'':'primary')))];
   if(!TIX.ev.length) return head.concat([h('div',{class:'panel pad'},h('p',null,'Sell tickets to outside events on your website, for example fight nights at a stadium. Add the event with its nights and ticket prices, and what you pay the venue for each. Customers buy and pay on the tickets page of your website, you get a notice, reserve the seats with the venue and mark them reserved here.'),btn('Add an event',function(){ tixEvEdit(); },'primary'))]);
   if(TIX.view==='events') return head.concat([section('Events',h('a',{class:'btn small',href:SITE_URL+'/tickets',target:'_blank',rel:'noopener'},'See the tickets page'),cards(TIX.ev.map(function(ev){
     return {title:ev.name+(ev.venue?', '+ev.venue:''),note:[(ev.nights||[]).map(function(n){ return TIX_DAYS[n.day]; }).join(', ')||'Every night',(ev.types||[]).map(function(t){ return t.name+' '+thb(t.price)+(t.cost?' (you pay '+thb(t.cost)+')':''); }).join(', ')].join('. '),
@@ -4229,6 +4230,33 @@ function vTickets(){
   return head.concat([section('To reserve with the venue',null,cards(todo.map(tixCard),'Nothing to reserve.')),section('Reserved, coming up',null,cards(next.map(tixCard),'Nothing coming up.')),
     past.length?section('Past',null,cards(past.slice(0,40).map(tixCard),'')):null]);
 }
+/* the reservation request for the venue's sales team: every detail they need, sent by WhatsApp, LINE or email, or copied */
+function tixRequest(o){ var ev=tixEv(o.event_id), sl=ev.sales||{}, night=tixNight(ev,o.on_date);
+  return ['Hello'+(sl.name?' '+sl.name:'')+',','','Please reserve:',ev.name+(ev.venue?', '+ev.venue:''),'Date: '+fmtDate(o.on_date)+(night?', '+night:''),'Tickets: '+o.type+' x '+o.qty,
+    'Name: '+tixWho(o),o.phone?'Phone: '+o.phone:null,o.note?'Note: '+o.note:null,'','Booked by '+(sl.agent||BIZ_MAIN)+'.','Please send the booking reference. Thank you.'].filter(function(x){ return x!==null; }).join('\n'); }
+function tixSend(o){ var ev=tixEv(o.event_id), sl=ev.sales||{}, ta=h('textarea',{class:'notr',rows:'11',style:'width:100%'}); ta.value=tixRequest(o);
+  function sent(){ if(o.sent_at) return; o.sent_at=new Date().toISOString(); sb.from('ticket_orders').update({sent_at:o.sent_at}).eq('id',o.id).then(must).then(tixLoad,function(e){ toast(errText(e)); }); }
+  function go(url){ sent(); window.open(url,'_blank','noopener'); }
+  var wa=String(sl.whatsapp||'').replace(/[^\d]/g,''), acts=[];
+  if(wa) acts.push(btn('WhatsApp',function(){ go('https://wa.me/'+wa+'?text='+encodeURIComponent(ta.value)); },'primary'));
+  if(sl.line) acts.push(btn('LINE',function(){ copyText(ta.value,'Copied. Paste it in LINE.'); go('https://line.me/R/ti/p/'+encodeURIComponent(sl.line.charAt(0)==='@'?sl.line:'~'+sl.line)); }));
+  if(sl.email) acts.push(h('a',{class:'btn',href:'mailto:'+encodeURIComponent(sl.email)+'?subject='+encodeURIComponent('Reservation: '+(ev.name||'Tickets')+', '+fmtDate(o.on_date)+', '+tixWho(o))+'&body='+encodeURIComponent(ta.value),onclick:function(){ ta.blur(); sent(); }},'Email'));
+  acts.push(btn('Copy',function(){ copyText(ta.value,'Copied. Paste it to the venue.'); sent(); }));
+  $dlg.replaceChildren(h('div',{class:'billbox socedit'},h('h2',null,'Send to '+(sl.name||ev.venue||'the venue')),h('p',{class:'sub'},wa||sl.line||sl.email?'Check it, change anything you need, then send.':'Add the venue sales team to this event (Events and prices, Edit) to send in one tap. For now, copy it.'),ta,h('div',{class:'row wrap',style:'margin-top:12px'},acts),
+    h('p',{class:'sub',style:'margin-top:10px'},'When the venue confirms, tap Reserved and add their reference.'),h('div',{class:'factions'},h('span'),btn('Close',function(){ $dlg.close(); }))));
+  if($dlg.showModal) $dlg.showModal(); else $dlg.setAttribute('open',''); }
+/* an order taken at the desk or by message: paid there, recorded like a website order */
+function tixNew(){ var evs=(TIX.ev||[]).filter(function(e){ return e.active!==false; }); if(!evs.length){ toast('Add an event first.'); return; }
+  var types=[]; evs.forEach(function(e){ (e.types||[]).forEach(function(t){ types.push([e.id+'|'+t.name,e.name+': '+t.name+', '+thb(t.price)]); }); });
+  openForm({title:'Add an order',note:'For tickets someone pays for at the desk or by transfer. Website orders come in by themselves.',values:{tt:types[0][0],date:addDays(ymd(new Date()),1),qty:1,method:'cash'},
+    fields:[{key:'tt',label:'Ticket',type:'select',options:types,required:true},{key:'date',label:'Night',type:'date',required:true},{key:'qty',label:'How many',type:'number',required:true},
+      {key:'price',label:'Total paid (THB)',type:'number',hint:'Leave empty to use the ticket price times how many.'},
+      {key:'method',label:'Paid by',type:'select',options:[['cash','Cash'],['transfer','Transfer'],['qr','QR'],['card','Card']]},
+      {key:'name',label:'Customer name',required:true},{key:'phone',label:'Phone'},{key:'email',label:'Email',type:'email'},{key:'note',label:'Note for the venue',type:'textarea',rows:2}],
+    saveLabel:'Save the order',
+    onSave:function(v){ var k=String(v.tt).split('|');
+      return sb.rpc('ticket_desk_order',{p:{event_id:k[0],type:k.slice(1).join('|'),date:v.date,qty:String(Math.round(Number(v.qty)||1)),price:v.price===''||v.price==null?'':String(Math.round(Number(v.price))),method:v.method,name:v.name,phone:v.phone,email:v.email,note:v.note}})
+        .then(must).then(function(r){ toast('Order saved. Tap Send to venue to reserve the seats.'); return tixLoad().then(function(){ var o=(TIX.list||[]).filter(function(x){ return r&&x.id===r.id; })[0]; if(o) setTimeout(function(){ tixSend(o); },350); }); }); }}); }
 function tixReserve(o){ openForm({title:'Reserved with the venue',values:{venue_ref:o.venue_ref||''},fields:[{key:'venue_ref',label:'Booking reference from the venue (optional)'}],saveLabel:'Mark reserved',
   onSave:function(v){ return sb.from('ticket_orders').update({status:'reserved',reserved_at:new Date().toISOString(),venue_ref:v.venue_ref||null}).eq('id',o.id).then(must).then(function(){ toast('Reserved. Tap Email them to send the details.'); return tixLoad(); }); }}); }
 function tixEdit(o){ var ev=tixEv(o.event_id);
@@ -4239,20 +4267,27 @@ function tixEdit(o){ var ev=tixEv(o.event_id);
       return sb.from('ticket_orders').update(row).eq('id',o.id).then(must).then(tixLoad); }}); }
 function tixEvEdit(ev){ ev=ev||{active:true,min_days:1,max_qty:10,nights:[],types:[]};
   var nl=(ev.nights||[]).map(function(n){ return [TIX_DAYS[n.day],n.name||'',n.time||''].join(' | '); }).join('\n'), tl=(ev.types||[]).map(function(t){ return [t.name,t.price,t.cost||'',t.note||''].join(' | '); }).join('\n');
-  openForm({title:ev.id?'Edit event':'Add an event',values:{name:ev.name||'',venue:ev.venue||'',about:ev.about||'',photo_url:ev.photo_url||'',nights:nl,types:tl,min_days:ev.min_days,max_qty:ev.max_qty,sort:ev.sort||0,active:ev.active!==false},
+  var sl=ev.sales||{};
+  openForm({title:ev.id?'Edit event':'Add an event',values:{name:ev.name||'',venue:ev.venue||'',about:ev.about||'',photo_url:ev.photo_url||'',nights:nl,types:tl,min_days:ev.min_days,max_qty:ev.max_qty,sort:ev.sort||0,active:ev.active!==false,
+      s_name:sl.name||'',s_whatsapp:sl.whatsapp||'',s_line:sl.line||'',s_email:sl.email||'',s_agent:sl.agent||''},
     fields:[{key:'name',label:'Name',required:true,hint:'For example Fight night at the stadium.'},{key:'venue',label:'Venue',hint:'Where it is, shown on your website.'},{key:'about',label:'About',type:'textarea',rows:3},
       {key:'photo_url',label:'Photo (shown on your website)',hint:'Tap Add a photo below, or paste a link.'},{key:'photo_btn',label:'',type:'info'},
       {key:'nights',label:'Nights it runs, one a line: day | name | time',type:'textarea',rows:5,hint:'For example: Mon | Knockout night | 7 to 9 pm. Leave empty if it runs every night.'},
       {key:'types',label:'Tickets, one a line: name | your price | what you pay the venue | note',type:'textarea',rows:6,required:true,hint:'For example: Ringside | 2500 | 2000 | Closest to the ring. Prices in THB.'},
       {key:'min_days',label:'Book at least this many days ahead',type:'number',hint:'0 lets people book for tonight.'},{key:'max_qty',label:'Most tickets in one order',type:'number'},
-      {key:'sort',label:'Order on the page',type:'number'},{key:'active',label:'On sale',type:'checkbox',def:true}],
+      {key:'sort',label:'Order on the page',type:'number'},{key:'active',label:'On sale',type:'checkbox',def:true},
+      {key:'s_info',label:'The venue sales team',type:'info',hint:'Who you send reservations to. Send to venue on each order uses these.'},
+      {key:'s_name',label:'Contact name'},{key:'s_whatsapp',label:'WhatsApp number',hint:'With the country code, for example +66 81 234 5678.'},
+      {key:'s_line',label:'LINE ID'},{key:'s_email',label:'Email',type:'email'},
+      {key:'s_agent',label:'How they know you',hint:'Your agent name or code with the venue, added to every request.'}],
     onSave:function(v){ var nights=[], types=[], bad=null;
       String(v.nights||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); }), d=TIX_DAYS.map(function(x){ return x.toLowerCase(); }).indexOf(String(p[0]).slice(0,3).toLowerCase());
         if(d<0) bad='Start each night with a day, for example Mon.'; else nights.push({day:d,name:p[1]||'',time:p[2]||''}); });
       String(v.types||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); }), pr=Math.round(Number(String(p[1]||'').replace(/[^\d.]/g,''))), co=Math.round(Number(String(p[2]||'').replace(/[^\d.]/g,'')))||0;
         if(!p[0]||!(pr>=20)) bad='Each ticket needs a name and a price, for example Ringside | 2500.'; else types.push({name:p[0],price:pr,cost:co,note:p[3]||''}); });
       if(bad) return bad; if(!types.length) return 'Add at least one ticket.';
-      var row={name:v.name,venue:v.venue||null,about:v.about||null,photo_url:String(v.photo_url||'').trim()||null,nights:nights,types:types,min_days:Math.max(0,Math.round(Number(v.min_days)||0)),max_qty:Math.min(50,Math.max(1,Math.round(Number(v.max_qty)||10))),sort:Math.round(Number(v.sort)||0),active:!!v.active};
+      var row={name:v.name,venue:v.venue||null,about:v.about||null,photo_url:String(v.photo_url||'').trim()||null,nights:nights,types:types,min_days:Math.max(0,Math.round(Number(v.min_days)||0)),max_qty:Math.min(50,Math.max(1,Math.round(Number(v.max_qty)||10))),sort:Math.round(Number(v.sort)||0),active:!!v.active,
+        sales:{name:String(v.s_name||'').trim(),whatsapp:String(v.s_whatsapp||'').trim(),line:String(v.s_line||'').trim(),email:String(v.s_email||'').trim(),agent:String(v.s_agent||'').trim()}};
       return (ev.id?sb.from('ticket_events').update(row).eq('id',ev.id):sb.from('ticket_events').insert(row)).select('id').then(must).then(tixLoad); },
     onDelete:ev.id?function(){ return sb.from('ticket_events').update({active:false}).eq('id',ev.id).then(must).then(tixLoad); }:null});
   var pb=document.getElementById('f-photo_btn'); if(pb) pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
