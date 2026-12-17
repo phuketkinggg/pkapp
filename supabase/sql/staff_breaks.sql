@@ -18,3 +18,5 @@ begin
     if position('break_start' in pg_get_functiondef(r)) = 0 then raise exception 'spa_free_staff break patch did not apply'; end if;
   end loop;
 end $p$;
+-- staff is read column by column: new columns need their own read grant, or the app cannot load staff
+grant select (break_start, break_end) on public.staff to authenticated;
