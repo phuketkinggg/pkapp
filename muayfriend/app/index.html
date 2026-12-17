@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=326"></script>
+<script src="changelog.js?v=327"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1289,7 +1289,7 @@ var STEPS={
     {n:'Grow',win:'Your website, wallet cards, review requests and social media.',tabs:['webpages','sitestats','social','affiliates','courses']}]};
 function stepsOn(){ return !!(ONB&&!ONB.all&&featOn('onboard_steps')&&STEPS[ONB.path]); }
 function stepList(){ return STEPS[(ONB&&ONB.path)||(SPA?'spa':'gym')]; }
-function stepTabOk(t){ if(!stepsOn()||t==='settings') return true; var L=stepList(), any=false;
+function stepTabOk(t){ if(!stepsOn()||t==='settings'||t==='mywork') return true; var L=stepList(), any=false;
   for(var i=0;i<L.length;i++){ if(L[i].tabs.indexOf(t)>=0){ any=true; if(i<ONB.step) return true; } }
   return !any&&ONB.step>=L.length; }
 function loadOnboard(){ return sb.from('app_settings').select('value').eq('key','onboard').maybeSingle().then(function(r){ var v=null; try{ v=r.data&&r.data.value?JSON.parse(r.data.value):null; }catch(e){ v=null; }
@@ -1339,7 +1339,7 @@ var DAYS=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'
 var DISCIPLINES=['Muay Thai','Striking','MMA','Self-defence','Fitness','Yoga','Kids'];
 var TIERS={train:'Train',progress:'Progress',pangea:'Coached'};
 var GROUPS={standard:'Standard',local:'Local resident',thai:'Thai'};
-var ROLES={manager:'Manager',admin:'Admin',front_desk:'Front desk',coach:'Coach',resort:'Resort',housekeeping:'Housekeeping',kitchen:'Kitchen',maintenance:'Maintenance',investor:'Investor'};
+var ROLES={manager:'Manager',admin:'Admin',front_desk:'Front desk',coach:'Coach',resort:'Resort',housekeeping:'Housekeeping',kitchen:'Kitchen',maintenance:'Maintenance',investor:'Investor',staff:'Team member'};
 var PSTATUS={requested:'Requested',confirmed:'Confirmed',done:'Done',cancelled:'Cancelled'};
 var ui={tab:'today',q:'',cq:'',customerId:null,target:'',targetAuto:true,pfilter:'upcoming',coachId:'',month:ymd(new Date()).slice(0,7)};
 var $view=document.getElementById('view'), $nav=document.getElementById('nav'), $dlg=document.getElementById('dlg'), $toast=document.getElementById('toast'), $banner=document.getElementById('banner'), $who=document.getElementById('who');
@@ -1568,7 +1568,7 @@ function editStaff(s){ s=s||{}; var own=isOwner();
   openForm({title:s.id?'Edit staff member':'New staff member',values:sv,fields:[
     {key:'name',label:'Name',required:true},
     {key:'email',label:'Login email',type:'email',hint:'They sign in with this address. Coaches see only their own work and their share. Leave empty if they do not need a login.'},
-    {key:'role',onChange:function(v,set,get,o,show){ show('x_areas',own&&(v==='admin'||v==='front_desk')); show('x_perms',own&&v==='admin'); },label:'Role',type:'select',def:'coach',options:(own?[['manager','Manager: everything'],['admin','Admin: only the departments and rights you tick below']]:[]).concat([['coach','Coach'],['front_desk','Front desk: only the departments you tick below'],['resort','Resort: stays, room bills and meals'],['housekeeping','Housekeeping: cleaning, problems and mini bar'],['kitchen','Kitchen: the kitchen order screen only'],['maintenance','Maintenance: jobs to fix, check in and out'],['investor','Investor: sees the numbers only, for the parts you tick below']])},
+    {key:'role',onChange:function(v,set,get,o,show){ show('x_areas',own&&(v==='admin'||v==='front_desk')); show('x_perms',own&&v==='admin'); },label:'Role',type:'select',def:'coach',options:(own?[['manager','Manager: everything'],['admin','Admin: only the departments and rights you tick below']]:[]).concat([['coach','Coach'],['front_desk','Front desk: only the departments you tick below'],['resort','Resort: stays, room bills and meals'],['housekeeping','Housekeeping: cleaning, problems and mini bar'],['staff','Team member: clock in, messages, holidays and their own hours only'],['kitchen','Kitchen: the kitchen order screen, plus clock in, messages and holidays'],['maintenance','Maintenance: jobs to fix, check in and out'],['investor','Investor: sees the numbers only, for the parts you tick below']])},
     {key:'x_areas',label:'Departments',type:'checks',hide:!(own&&(s.role==='admin'||s.role==='front_desk')),options:[['gym','Gym: training, classes, privates, gym shop'],['spa','Spa'],['resort',BIZ_STAY+': rooms, stays, housekeeping'],['cafe',DEPT_CAFE]],hint:'What they look after. Tick none for all departments.'},
     {key:'x_perms',label:'What they can do',type:'checks',hide:!(own&&s.role==='admin'),options:[['edit','Change things (without this they can only look)'],['refunds','Refunds, discounts and fixing mistakes'],['money','Accounts, receipts, invoices and money reports'],['staff','Staff, hours, pay and commission'],['settings','Settings, packages, prices and website'],['marketing','Newsletters, social media and contacts']].concat(featOn('meal_delivery')?[['meals','Meal plans menu: items, costs and prices']]:[])},
     {key:'branches',label:'Branches',type:'checks',hide:!brOn()||!own,options:(BR||[]).map(function(b){ return [b.id,b.name]; }),hint:'They see only the customers and staff of these branches. Tick none and they see every branch (for the owner and the big bosses).'},
@@ -4419,7 +4419,7 @@ function hkLang(){ return pref('pk_lang')==='my'&&me&&me.role==='housekeeping'?'
 function T(k){ return HKT[hkLang()][k]; }
 function hkDate(d){ return parseYmd(d).toLocaleDateString(hkLang()==='my'?'my-MM':'en-GB',{day:'numeric',month:'short'}); }
 function hkErr(e){ var m=(e&&e.message)||''; if(hkLang()==='my'&&/Nobody is staying/.test(m)) m=T('noGuest'); return m; }
-function setHkLang(l){ pref('pk_lang',l==='my'?'my':null); document.body.classList.toggle('lang-my',l==='my'); document.documentElement.lang=l==='my'?'my':'en'; TABS=[['hk',T('rooms')],['clock',K('tab')]]; schedule(); }
+function setHkLang(l){ pref('pk_lang',l==='my'?'my':null); document.body.classList.toggle('lang-my',l==='my'); document.documentElement.lang=l==='my'?'my':'en'; TABS=[['hk',T('rooms')],['clock',K('tab')],['mywork','My work']]; schedule(); }
 function loadHK(){ lastLoad=Date.now(); if(featOn('hk_calendar')) sb.rpc('housekeeping_calendar',{p_from:null,p_days:window.innerWidth<760?8:14}).then(function(r){ if(!r.error){ HKCAL=r.data; schedule(); } },function(){}); return sb.rpc('housekeeping_home').then(function(res){ HK=must(res); schedule(); }); }
 /* housekeeping calendar (feature hk_calendar): today's arrivals (red) and departures (purple) first, then the room calendar, read only */
 var HKCAL=null;
@@ -8209,7 +8209,7 @@ var KTX={
       in:'Check in',out:'Check out',notIn:'မဝင်ရသေး',inNow:'ဝင်ချိန်',doneTxt:'ပြီးပြီ',inOk:'ဝင်ချိန်',outOk:'ထွက်ချိန်',pDone:'',privates:'',classes:'',shift:'ကျွန်ုပ်၏ အလုပ်ချိန်',shiftIn:'အလုပ်စ',shiftOut:'အလုပ်ပြီး',none:'ဒီနေ့ မရှိပါ။',noShift:'အလုပ်မစရသေး'}};
 function clkLang(){ return me&&me.role==='coach'?coLang():me&&me.role==='housekeeping'?hkLang():me&&me.role==='maintenance'?mtLang():'en'; }
 function mtLang(){ var l=pref('pk_lang_mt'); return l==='th'||l==='my'?l:'en'; }
-function setMtLang(l){ pref('pk_lang_mt',l==='en'?null:l); document.documentElement.lang=l; TABS=[['jobs',AX('jobsTab')],['work',WX('tab')],['clock',K('tab')]]; schedule(); }
+function setMtLang(l){ pref('pk_lang_mt',l==='en'?null:l); document.documentElement.lang=l; TABS=[['jobs',AX('jobsTab')],['work',WX('tab')],['clock',K('tab')],['mywork','My work']]; schedule(); }
 function K(k){ var l=KTX[clkLang()]||KTX.en; return l[k]||KTX.en[k]; }
 function devId(){ try{ var d=localStorage.getItem('pk_dev'); if(!d){ d=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4); localStorage.setItem('pk_dev',d); } return d; }catch(e){ return 'no-storage'; } }
 function staffCodeOk(){ return !!(STAFFCODE&&Date.now()-STAFFCODE.t<10*60000); }
@@ -8220,7 +8220,7 @@ function punch(kind,ref,slot){
   var args={p_code:STAFFCODE&&STAFFCODE.c,p_kind:kind,p_ref:ref||null,p_device:devId()};
   function send(){ args.p_code=STAFFCODE.c; return (slot?sb.rpc('staff_session_punch',{p_code:STAFFCODE.c,p_slot:slot,p_device:devId()}):sb.rpc('staff_clock_punch',args)).then(must).then(function(r){
       toast(r.action==='in'?K('inOk')+' '+bkkTime(r.at)+(r.late>0?', '+r.late+' '+K('late'):'')+'.':K('outOk')+' '+bkkTime(r.at)+(r.minutes!=null?', '+r.minutes+' min.':'.')+(r.private?' '+K('pDone'):''));
-      if(me.role==='coach'&&typeof loadCoach==='function') loadCoach(); return loadClock(); })
+      if(me.role==='coach'&&typeof loadCoach==='function') loadCoach(); MYW=null; return loadClock(); })
     .catch(function(e){ var m=(e&&e.message)||''; if(/Scan the staff QR/.test(m)) STAFFCODE=null; toast(m||'That did not work.'); schedule(); }); }
   if(staffCodeOk()) return send();
   scanStaffCode(send);
@@ -8290,6 +8290,42 @@ function editHours(e,pre){
       if(c){ if((parseYmd(v.day).getDay()+6)%7!==Number(c.day)) return 'That class is on '+DAYS[Number(c.day)]+'. Pick a '+DAYS[Number(c.day)]+'.'; kind='class'; ref=c.id; slot=c.time; }
       return sb.rpc('staff_clock_save',{p:{id:e.id||null,staff_id:e.staff_id||pre.staff_id||v.staff_id,kind:kind,ref_id:ref,slot:slot,day:v.day,in:v.in,out:v.out||null,note:v.note||(e.id?null:'Added by the manager')}}).then(must).then(function(){ CB={}; if(typeof loadClassPay==='function'&&CPAY!==null) loadClassPay(); return HOURS?loadHours():null; }); },
     onDelete:e.id?function(){ return sb.rpc('staff_clock_save',{p:{id:e.id,void:true}}).then(must).then(function(){ CB={}; return loadHours(); }); }:null});
+}
+/* My work: for team members, kitchen, housekeeping and maintenance. Their usual hours, hours clocked, holidays. Only their own. */
+var MYW=null;
+function myWorkLoad(){ var t=ymd(new Date()), from=ui.mwMonth==='last'?ymd(new Date(new Date().getFullYear(),new Date().getMonth()-1,1)):t.slice(0,8)+'01',
+    to=ui.mwMonth==='last'?ymd(new Date(new Date().getFullYear(),new Date().getMonth(),0)):t;
+  return sb.rpc('staff_my_work',{p_from:from,p_to:to}).then(must).then(function(d){ MYW=d; schedule(); },function(e){ MYW={err:errText(e)}; schedule(); }); }
+function vMyWork(){
+  if(MYW===null){ MYW=false; myWorkLoad(); }
+  if(!MYW) return [pageHead('My work','Your hours, your holidays and your messages.'),h('p',{class:'sub'},'Loading.')];
+  if(MYW.err) return [pageHead('My work',''),h('p',{class:'sub'},MYW.err)];
+  var d=MYW, days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'], wd=(new Date().getDay()+6)%7, wdays=(d.work_days||[]).map(Number);
+  var worksToday=d.work_start&&(!wdays.length||wdays.indexOf(wd)>=0);
+  var usual=d.work_start?(wdays.length?wdays.slice().sort().map(function(x){ return days[x]; }).join(', '):'Every day')+', '+d.work_start+(d.work_end?' to '+d.work_end:''):'Not set yet. Ask your manager.';
+  var mins=(d.entries||[]).reduce(function(t,e){ return t+(Number(e.minutes)||0); },0);
+  function hm(m){ m=Math.round(m||0); return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'; }
+  var stHol=function(x){ return x.status==='approved'?chip('Approved','ok'):x.status==='rejected'?chip('Not approved','bad'):chip('Waiting for a manager','warn'); };
+  function askHoliday(){ openForm({title:'Ask for a holiday',saveLabel:'Send request',note:'Your manager sees it straight away and approves it in the app.',
+    fields:[{key:'from',label:'First day off',type:'date',required:true},{key:'to',label:'Last day off',type:'date',required:true},{key:'note',label:'Note',hint:'Optional. For example: family visit.'}],
+    onSave:function(v){ if(v.to<v.from) return 'The last day is before the first day.';
+      return sb.rpc('staff_holiday_request',{p_from:v.from,p_to:v.to,p_note:v.note||''}).then(must).then(function(){ toast('Sent to your manager.'); return myWorkLoad(); }); }}); }
+  function takeBack(x){ if(!ui['mwTb'+x.id]){ ui['mwTb'+x.id]=true; schedule(); return; }
+    sb.rpc('staff_holiday_cancel',{p_id:x.id}).then(must).then(function(){ toast('Request taken back.'); return myWorkLoad(); },function(e){ toast(errText(e)); }); }
+  var seg=h('div',{class:'row'},btn('This month',function(){ ui.mwMonth=''; MYW=null; schedule(); },ui.mwMonth!=='last'?'primary small':'small'),btn('Last month',function(){ ui.mwMonth='last'; MYW=null; schedule(); },ui.mwMonth==='last'?'primary small':'small'));
+  return [pageHead('My work',me&&me.name?me.name:''),
+    h('div',{class:'stats'},h('span',null,h('b',null,worksToday?d.work_start+(d.work_end?' to '+d.work_end:''):'Day off'),'today'),
+      h('span',null,h('b',null,hm(mins)),ui.mwMonth==='last'?'worked last month':'worked this month')),
+    section('My usual hours',null,h('div',{class:'panel pad'},h('p',null,usual),
+      d.break_start&&d.break_end?h('p',null,'Lunch break: '+d.break_start+' to '+d.break_end+'. Check out for your break, and check in again when you are back.'):null,
+      h('p',{class:'sub'},'Clock in with: '+(d.point?'the '+d.point+' QR code':'the office staff QR code')+'.'),
+      h('div',{class:'row'},btn('Clock in or out',function(){ ui.tab='clock'; schedule(); },'primary'),chatOn()?btn('Messages',function(){ ui.tab='chat'; schedule(); }):null))),
+    section('My hours',seg,table([{label:'Day',cell:function(e){ return fmtDate(e.day); }},{label:'In',cell:function(e){ return bkkTime(e.in_at); }},
+      {label:'Out',cell:function(e){ return e.out_at?bkkTime(e.out_at):chip('Still in','ok'); }},{label:'Hours',num:true,cell:function(e){ return e.minutes==null?'':hm(e.minutes); }},
+      {label:'Where',cell:function(e){ return e.point||(e.kind==='shift'?'':e.kind); }}],d.entries||[],'No hours yet. Clock in when you start work.')),
+    section('My holidays',btn('Ask for a holiday',askHoliday,'primary small'),table([{label:'From',cell:function(x){ return fmtDate(x.from); }},{label:'To',cell:function(x){ return fmtDate(x.to); }},
+      {label:'Status',cell:stHol},{label:'Note',cell:function(x){ return x.note?h('span',{class:'notr'},x.note):''; }},
+      {label:'',cell:function(x){ return x.status==='requested'?btn(ui['mwTb'+x.id]?'Tap again to take it back':'Take back',function(){ takeBack(x); },'small'+(ui['mwTb'+x.id]?' danger':'')):''; }}],d.holidays||[],'No holidays asked for yet.'))];
 }
 var STAFFQR=null, CLKPTS=null;
 function loadClkPts(){ if(!featOn('clock_points')) return Promise.resolve(CLKPTS=[]); return sb.rpc('clock_points_list').then(must).then(function(d){ CLKPTS=d||[]; schedule(); return CLKPTS; },function(e){ CLKPTS=[]; return CLKPTS; }); }
@@ -12566,7 +12602,7 @@ function vSettings(){
   else body=[mgr?stepsSection():null,mgr?contactSection():null,mgr?regionSection():null,mgr?migrSection():null,!mgr&&featOn('notify_choice')?notifySection():null,ownerSection(),healthSection(),cleanupSection(),bookingMailSection(),backupSection(),posterSection(),mgr?aiUsageSection():null];
   return [h('div',{class:'row'},btn('‹ Settings',function(){ setGo('home'); },'small')),pageHead(cur[1],cur[2])].concat(body);
 }
-var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },tickets:function(){ return vTickets(); },mealplans:function(){ return vMealPlans(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
+var VIEWS={askai:function(){ return vAskAi(); },emails:function(){ return vEmails(); },custview:function(){ return vCustView(); },affiliates:function(){ return [pageHead('Affiliates','Their own links to any page, package or course, and what they have earned.')].concat(vAff()); },board:function(){ var v=vSpaBoard(); if(Array.isArray(v)&&v.length) v.splice(1,0,stepsBanner()); return v; },spasetup:function(){ return vSpaSetup(); },c_spa:function(){ return vCSpa(); },sitestats:function(){ return vSiteStats(); },accounts:function(){ return vAccounts(); },webpages:function(){ return vWebPages(); },coaching:function(){ return vCoaching(); },c_coach:function(){ return vCoachMe(); },social:function(){ return vSocial(); },email:function(){ return vNews(); },courses:function(){ return vCourses(); },c_learn:function(){ return vLearn(); },contacts:vContacts,receipts:vReceipts,work:vWork,jobs:vJobs,actions:vActions,investor:vInvestor,housekeeping:vHousekeeping,clock:vClock,mywork:function(){ return vMyWork(); },hours:vHours,chat:vChat,fights:vFights,shop:vShop,kitchen:function(){ return vKitchen(); },c_food:function(){ return vCFood(); },hk:function(){ return vHK(); },stays:vStays,today:vToday,customers:vCustomers,rentals:function(){ return vRentals(); },tickets:function(){ return vTickets(); },mealplans:function(){ return vMealPlans(); },packages:vPackages,timetable:vTimetable,privates:vPrivates,staff:vStaff,commission:vCommission,coach:vCoach,settings:vSettings,kiosk:function(){ return vKiosk(); },mine:function(){ return vMine(); },c_home:function(){ return vCHome(); },c_ready:function(){ return vCReady(); },c_classes:function(){ return vCClasses(); },c_buy:function(){ return vCBuy(); },c_pt:function(){ return vCPt(); }};
 
 /* Messages: a floating button on phones, and the first item in the menu on computers, with the unread count */
 var $fab=null;
@@ -14526,7 +14562,7 @@ function staffTabs(row){
 var currentEmail='', authUser=null;
 function switchView(v){
   pref('pk_view',v==='member'?'member':null);
-  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; ui.fightsErr=null; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; allReady=false; TABS=[]; currentUser=null; ui.tab=v==='member'?'c_home':'today';
+  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; MYW=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; ui.fightsErr=null; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; allReady=false; TABS=[]; currentUser=null; ui.tab=v==='member'?'c_home':'today';
   enter(authUser);
 }
 
@@ -14569,7 +14605,7 @@ var signMode='in', recovering=false, linkNote='';
 function lostSession(e){ if(/session missing|not authenticated/i.test((e&&e.message)||'')) setTimeout(function(){ try{ $dlg.close(); }catch(x){} sb.auth.signOut({scope:'local'}); },2500); }
 function showSignIn(){
   try{ kWake(false); clearTimeout(kTimer); clearTimeout(KWAKE.t); }catch(e){}
-  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; CODE=null; document.body.classList.toggle('lang-my',I18N.l==='my'); document.documentElement.lang=I18N.l; allReady=false; TABS=[]; document.getElementById('mode').textContent=''; document.body.classList.remove('kiosk'); clearInterval(kRefresh); renderNav(); $who.replaceChildren();
+  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; MYW=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; CODE=null; document.body.classList.toggle('lang-my',I18N.l==='my'); document.documentElement.lang=I18N.l; allReady=false; TABS=[]; document.getElementById('mode').textContent=''; document.body.classList.remove('kiosk'); clearInterval(kRefresh); renderNav(); $who.replaceChildren();
   var mode=signMode;
   function tab(m,label){ return h('button',{type:'button','aria-pressed':mode===m?'true':'false',onclick:function(){ signMode=m; showSignIn(); }},label); }
   var email=h('input',{id:'login-email',type:'email',autocomplete:'email',placeholder:'you@example.com'});
@@ -14769,7 +14805,8 @@ function enter(user){
 /* the back office for one staff login: the tabs and data for their role (also used by View as) */
 function startStaff(row){
     if(row.role==='investor'){ document.getElementById('mode').textContent='Investors'; me=row; db=makeDb(); TABS=[['investor','Overview']]; ui.tab='investor'; allReady=true; schedule(); return; }
-    if(row.role==='kitchen'){ document.getElementById('mode').textContent='Kitchen'; me=row; db=makeDb(); TABS=[['kitchen','Kitchen'],['clock','Clock']]; ui.tab=staffCodeOk()?'clock':'kitchen'; allReady=true; schedule(); return loadKitchen(); }
+    if(row.role==='kitchen'){ document.getElementById('mode').textContent='Kitchen'; me=row; db=makeDb(); TABS=[['kitchen','Kitchen'],['clock','Clock'],['mywork','My work']]; ui.tab=staffCodeOk()?'clock':'kitchen'; allReady=true; schedule(); return loadKitchen(); }
+    if(row.role==='staff'){ document.getElementById('mode').textContent='Team'; me=row; db=makeDb(); TABS=[['mywork','My work'],['clock','Clock']]; ui.tab=staffCodeOk()?'clock':'mywork'; allReady=true; schedule(); return; }
     if(row.role==='housekeeping'){ document.getElementById('mode').textContent='Housekeeping'; me=row; db=makeDb(); ui.tab=staffCodeOk()?'clock':'hk'; setHkLang(hkLang()); return loadHK().then(function(){ allReady=true; schedule(); }); }
     if(row.role==='maintenance'){ document.getElementById('mode').textContent='Maintenance'; me=row; db=makeDb(); ui.tab=staffCodeOk()?'clock':'jobs'; setMtLang(mtLang()); return loadActions().then(function(){ allReady=true; schedule(); }); }
     if(row.role==='coach'){ me=row; db=makeDb(); ui.tab=staffCodeOk()?'clock':'mine'; setCoLang(coLang()); return loadCoach().then(function(){ allReady=true; schedule(); }); }
