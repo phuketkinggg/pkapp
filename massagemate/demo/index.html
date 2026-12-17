@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=324"></script>
+<script src="changelog.js?v=325"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1211,7 +1211,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=243; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=244; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))?l:'en'; }
@@ -1551,7 +1551,7 @@ function editPackage(p){ p=p||{}; if(SPA) return editSpaPack(p);
 }
 function editStaff(s){ s=s||{}; var own=isOwner();
   if(!own&&(s.role==='manager'||s.role==='admin')){ toast('Only the owner can change owners and admins.'); return; }
-  var sv=Object.assign({},s,{branches:(s.branches||[]).slice(),privates_any:s.privates_any!==false,x_ai:!!(s.access&&s.access.ai),x_areas:(s.access&&s.access.areas)||[],x_perms:(s.access&&s.access.perms)||(s.id?[]:['edit']),work_days:(s.work_days||[]).map(String),work_start:s.work_start?String(s.work_start).slice(0,5):'',work_end:s.work_end?String(s.work_end).slice(0,5):''});
+  var sv=Object.assign({},s,{branches:(s.branches||[]).slice(),privates_any:s.privates_any!==false,x_ai:!!(s.access&&s.access.ai),x_areas:(s.access&&s.access.areas)||[],x_perms:(s.access&&s.access.perms)||(s.id?[]:['edit']),work_days:(s.work_days||[]).map(String),work_start:s.work_start?String(s.work_start).slice(0,5):'',work_end:s.work_end?String(s.work_end).slice(0,5):'',break_start:s.break_start?String(s.break_start).slice(0,5):'',break_end:s.break_end?String(s.break_end).slice(0,5):''});
   openForm({title:s.id?'Edit staff member':'New staff member',values:sv,fields:[
     {key:'name',label:'Name',required:true},
     {key:'email',label:'Login email',type:'email',hint:'They sign in with this address. Coaches see only their own work and their share. Leave empty if they do not need a login.'},
@@ -1579,10 +1579,12 @@ function editStaff(s){ s=s||{}; var own=isOwner();
     {key:'work_days',label:'Working days',type:'checks',options:DAYS.map(function(d,i){ return [String(i),d]; }),hint:'With a start time the app shows if they are late or did not check in. Coaches go by their classes and privates instead.'},
     {key:'work_start',label:'Starts work at',type:'time'},
     {key:'work_end',label:'Finishes at',type:'time'},
+    {key:'break_start',label:'Lunch break from',type:'time',hint:'Leave empty for no break. Online bookings are never put in their break.'},
+    {key:'break_end',label:'Lunch break until',type:'time'},
     {key:'active',label:'Working here now',type:'checkbox',def:true}],
     onSave:function(v){ if(brOn()&&own) v.branches=(v.branches||[]).length?v.branches:null; else delete v.branches; delete v.photo_btn; delete v.video_btn; v.video_url=v.video_url||null; v.web_name=v.web_name||null; v.web_title=v.web_title||null; v.web_about=v.web_about||null; v.web_sort=v.web_sort==null?100:Math.round(Number(v.web_sort)); v.web_show=!!v.web_show;
-      if(v.video_url&&!/^https:\/\//.test(v.video_url)) return 'The video link must start with https://'; if(v.role==='coach') v.also_coach=false; v.private_rate_thb=v.private_rate_thb?Math.round(Number(v.private_rate_thb)):null; v.bio=v.bio||null; v.photo_url=v.photo_url||null; if(v.work_end&&!v.work_start) return 'Add the start time too.'; if(v.work_start&&v.work_end&&v.work_end<=v.work_start) return 'The finish time must be after the start time.';
-      var b=Object.assign({},s,v); b.work_days=(v.work_days||[]).length?v.work_days.map(Number):null; b.work_start=v.work_start||null; b.work_end=v.work_end||null; delete b.work_days_s;
+      if(v.video_url&&!/^https:\/\//.test(v.video_url)) return 'The video link must start with https://'; if(v.role==='coach') v.also_coach=false; v.private_rate_thb=v.private_rate_thb?Math.round(Number(v.private_rate_thb)):null; v.bio=v.bio||null; v.photo_url=v.photo_url||null; if(v.work_end&&!v.work_start) return 'Add the start time too.'; if(v.work_start&&v.work_end&&v.work_end<=v.work_start) return 'The finish time must be after the start time.'; if(!!v.break_start!==!!v.break_end) return 'Add both times of the lunch break, or leave both empty.'; if(v.break_start&&v.break_end<=v.break_start) return 'The lunch break must end after it starts.'; if(v.break_start&&v.work_start&&v.work_end&&(v.break_start<v.work_start||v.break_end>v.work_end)) return 'The lunch break must be inside their working hours.';
+      var b=Object.assign({},s,v); b.work_days=(v.work_days||[]).length?v.work_days.map(Number):null; b.work_start=v.work_start||null; b.work_end=v.work_end||null; b.break_start=v.break_start||null; b.break_end=v.break_end||null; delete b.work_days_s;
       if(own){ b.access=v.role==='admin'||v.role==='front_desk'?{areas:v.x_areas||[],perms:v.role==='admin'?(v.x_perms||[]):[]}:null; if(v.x_ai&&v.role!=='manager') b.access=Object.assign(b.access||{},{ai:true}); if(v.role==='admin'&&!(v.x_perms||[]).length&&!confirm('No rights ticked: they can only look. Save?')) return 'Tick what they can do.'; } delete b.x_areas; delete b.x_perms; delete b.x_ai; return save('staff',s.id,b); },
     onDelete:s.id?function(){ return db.doc('staff/'+s.id).delete(); }:null});
   var pb=document.getElementById('f-photo_btn'); if(pb) pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
@@ -10504,7 +10506,7 @@ function boardItems(){
   function sched(sid){ var x=byId('staff',sid); return x&&x.work_start&&(!x.work_days||!x.work_days.length||x.work_days.indexOf(wd)>=0)?String(x.work_start).slice(0,5):null; }
   E.filter(function(e){ return e.kind==='shift'; }).forEach(function(e){ var st0=sched(e.staff_id); out.push({t:bkkTime(e.in_at),staff:e.staff,what:'Shift'+(st0?' (starts '+st0+')':''),st:e.out_at?['Worked '+bkkTime(e.in_at)+' - '+bkkTime(e.out_at),'ok','done']:['In since '+bkkTime(e.in_at),'ok','in'],late:late(e,st0),e:e}); });
   S.staff.filter(function(x){ return x.active!==false&&x.role!=='coach'&&x.role!=='investor'&&sched(x.id)&&!E.some(function(e){ return e.kind==='shift'&&e.staff_id===x.id; }); }).forEach(function(x){
-    var t=sched(x.id); out.push({t:t,staff:x.name,what:'Shift'+(x.work_end?' '+t+' to '+String(x.work_end).slice(0,5):''),st:shiftTime(t,5)<now?['Missed, not checked in','bad','missed']:[shiftTime(t,-60)<=now?'Starts soon':'Coming up','',''],late:0,kind:'shift',ref:null,staff_id:x.id}); });
+    var t=sched(x.id); out.push({t:t,staff:x.name,what:'Shift'+(x.work_end?' '+t+' to '+String(x.work_end).slice(0,5):'')+(x.break_start&&x.break_end?', lunch break '+String(x.break_start).slice(0,5)+' to '+String(x.break_end).slice(0,5):''),st:shiftTime(t,5)<now?['Missed, not checked in','bad','missed']:[shiftTime(t,-60)<=now?'Starts soon':'Coming up','',''],late:0,kind:'shift',ref:null,staff_id:x.id}); });
   return out.sort(function(a,b){ return a.t<b.t?-1:a.t>b.t?1:0; });
 }
 function staffToday(full){
@@ -12042,7 +12044,7 @@ function icalLine(){
 }
 /* ---------- backups: download everything as one file, and see the nightly copies ---------- */
 var BK=null;
-var STAFF_COLS='id,user_id,name,email,role,commission_pct,phone,active,created_at,investor_zones,branches,work_days,work_start,work_end,access,bio,photo_url,also_coach,private_rate_thb,privates_any,video_url,web_show,web_name,web_title,web_about,web_sort,support';
+var STAFF_COLS='id,user_id,name,email,role,commission_pct,phone,active,created_at,investor_zones,branches,work_days,work_start,work_end,break_start,break_end,access,bio,photo_url,also_coach,private_rate_thb,privates_any,video_url,web_show,web_name,web_title,web_about,web_sort,support';
 function cols(t){ return t==='staff'?STAFF_COLS:'*'; }
 var BACKUP_TABLES=['staff','customers','packages','purchases','classes','checkins','booking_sources','privates','holidays','rooms','stays','room_charges','minibar_items','room_cleanings','room_issues','app_settings'];
 function downloadBackup(){
@@ -12713,7 +12715,7 @@ var SB_URL='https://phjekupadmjwzrocahiv.supabase.co', SB_KEY='sb_publishable_lb
 var sb=null, me=null, currentUser=null, lastLoad=0;
 var MAP={
   packages:{t:'packages',r:{class_limit:'visit_limit'},w:['name','price_thb','price_local_thb','price_thai_thb','addon_fz_thb','addon_fz_local_thb','audience','covers','times','class_limit','per_week_limit','duration_days','start_within_days','clock','active','notes','tiers','tiers_local','qty_default','qty_unit','service_ids','badge','was_thb','group_prices','class_value_thb']},
-  staff:{t:'staff',r:{},w:['name','email','role','commission_pct','phone','active','investor_zones','work_days','work_start','work_end','access','bio','photo_url','also_coach','private_rate_thb','privates_any','video_url','web_show','web_name','web_title','web_about','web_sort','branches']},
+  staff:{t:'staff',r:{},w:['name','email','role','commission_pct','phone','active','investor_zones','work_days','work_start','work_end','break_start','break_end','access','bio','photo_url','also_coach','private_rate_thb','privates_any','video_url','web_show','web_name','web_title','web_about','web_sort','branches']},
   customers:{t:'customers',r:{},w:['name','email','phone','tier','price_group','notes','tags','marketing_ok','lead_source','country','is_fighter','fighter_name','fighter_free','fight_weight','home_branch']},
   purchases:{t:'purchases',r:{class_limit:'visit_limit',classes_left:'visits_left'},w:['customer_id','package_id','package_name','price_thb','price_group','paid','method','source_id','purchased_on','covers','times','class_limit','classes_left','per_week_limit','duration_days','start_by','starts_on','expires_on','cancelled','paid_thb','stay_id','used_before','for_stay','fee_thb','tax_thb','people','coaches']},
   classes:{t:'classes',r:{time:'start_time',end:'end_time'},clear:['end'],w:['day','time','end','title','discipline','coach_ids','off_from','off_to','off_note','no_checkin','blocks_privates','grading','pay_share','pay_min_thb','pay_pct']},
