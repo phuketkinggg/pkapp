@@ -39,7 +39,7 @@ window.MF_MULTI=true;(function(){ var g=null,ok=/^[a-z][a-z0-9_]{1,40}$/,hg=wind
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=327"></script>
+<script src="changelog.js?v=328"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1023,6 +1023,7 @@ var FEATURES=[
   {k:'backdated_pay',g:'Money',n:'Late entered sales count on the day bought',d:'When you add a package today with an earlier Bought date and take the payment as you add it, the money counts in the accounts on the day it was bought, not today. A package added back then and paid now still counts today.',spa:true},
   {k:'stay_share',g:'Rooms',n:'Sharing a room',d:'Link someone to a room booked under another guest\'s name (on their customer page, Sharing a room). They can then charge packages, privates, shop and cafe to that room\'s bill, and see the room in their app.',spa:true},
   {k:'stay_plan',g:'Rooms',n:'Payment plan for long stays',d:'Long stays booked well ahead can pay on the website with a payment plan: a first part now, then the same amount each month from the saved card, and the rest on arrival. Set it in Settings, Website offer. Failed payments get a pay link and are tried again; not paid in time, the booking is cancelled and payments are kept.',spa:false},
+  {k:'stay_searches',g:'Rooms',n:'Searched dates',d:'A Searched dates view in Stays: every time someone checks dates on your room booking page, it shows the dates, how many rooms were free, whether it became a booking, and where the visitor came from. See the demand you had and the dates you were full.',spa:false},
   {k:'stays_list',g:'Rooms',n:'Bookings list',d:'A Bookings view in Stays: every booking in one list, sorted the way you pick: newest bookings, next check ins, next check outs, staying now, by room, by guest or not paid yet. Search by name, room or booking site.',spa:false},
   {k:'stays',g:'Rooms',n:'Rooms and stays',d:'Room bookings, room bills, welcome emails and housekeeping.',tabs:['stays','housekeeping'],spa:false},
   {k:'timetable',g:'Training',n:'Class timetable',d:'Group classes, check in to classes, the timetable in the app and on the website.',tabs:['timetable','c_classes'],spa:false},
@@ -1221,7 +1222,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=246; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=247; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4339,6 +4340,34 @@ function stayTidy(){ var typed=S.rooms.filter(function(r){ return r.active!==fal
       if(!mv.length){ $dlg.close(); return; }
       sb.rpc('stay_tidy_apply',{p_moves:mv}).then(must).then(function(r){ $dlg.close(); toast('Moved '+r.moved+(r.moved===1?' booking.':' bookings.')+((r.skipped||[]).length?' Not moved: '+r.skipped.join('; ')+'.':'')); return reload('stays'); }).catch(function(e){ toast(errText(e)); }); },'primary'):null));
   shopDlg(body); }
+/* Searched dates: the dates people checked on the room booking page, how many rooms were free then, and if they booked */
+var SRCH=null;
+function vStaySearches(){
+  var days=ui.srDays||30;
+  if(!SRCH||SRCH.days!==days){ if(!SRCH||!SRCH.busy){ SRCH={days:days,busy:true}; sb.rpc('stay_searches',{p_days:days}).then(must).then(function(d){ SRCH=Object.assign({days:days},d); schedule(); },function(e){ SRCH={days:days,err:errText(e)}; schedule(); }); } }
+  var seg=h('div',{class:'row'},[[7,'7 days'],[30,'30 days'],[90,'90 days'],[365,'A year']].map(function(o){ return btn(o[1],function(){ ui.srDays=o[0]; schedule(); },days===o[0]?'primary small':'small'); }));
+  if(!SRCH||SRCH.busy) return [section('Searched dates',seg,h('p',{class:'sub'},'Loading.'))];
+  if(SRCH.err) return [section('Searched dates',seg,h('p',{class:'sub'},SRCH.err))];
+  var rows=SRCH.rows||[], filt=ui.srOnly||'';
+  var shown=rows.filter(function(r){ return filt==='full'?r.free===0:filt==='booked'?r.booked:filt==='open'?r.free>0&&!r.booked:true; });
+  /* where demand was turned away: full searches by the month people wanted */
+  var byMonth={}; rows.forEach(function(r){ if(r.free!==0) return; var m=String(r.from).slice(0,7); byMonth[m]=(byMonth[m]||0)+1; });
+  var months=Object.keys(byMonth).sort();
+  function monthName(m){ var d=new Date(m+'-01T00:00:00'); return d.toLocaleDateString('en-GB',{month:'long',year:'numeric'}); }
+  var pick=h('div',{class:'row wrap'},[['','All'],['full','Full when searched'],['open','Rooms free, not booked'],['booked','Booked']].map(function(o){ return btn(o[1],function(){ ui.srOnly=o[0]; schedule(); },filt===o[0]?'primary small':'small'); }));
+  return [h('div',{class:'stats'},h('span',null,h('b',null,String(SRCH.searches||0)),'searches'),h('span',null,h('b',null,String(SRCH.full||0)),'were full'),
+      h('span',null,h('b',null,String(SRCH.booked||0)),'became bookings'),h('span',null,h('b',null,String(SRCH.visitors||0)),'visitors')),
+    months.length?section('Full when people searched',null,h('div',{class:'panel pad'},h('p',{class:'sub'},'Dates people wanted when every room was taken, by the month they wanted to arrive.'),
+      h('div',{class:'row wrap'},months.map(function(m){ return chip(monthName(m)+': '+byMonth[m],'bad'); })))):null,
+    section('Searched dates',seg,[pick,table([
+      {label:'Searched',cell:function(r){ return fmtDate(String(r.at).slice(0,10))+', '+bkkTime(r.at); }},
+      {label:'Dates',cell:function(r){ return fmtDate(r.from)+' to '+fmtDate(r.to); }},
+      {label:'Nights',num:true,cell:function(r){ return String(r.nights); }},
+      {label:'Rooms free then',cell:function(r){ return r.free===0?chip('Full','bad'):chip(r.free+' of '+r.rooms,'ok'); }},
+      {label:'Booked',cell:function(r){ return r.booked?chip('Booked','ok'):''; }},
+      {label:'Came from',cell:function(r){ return [r.src||'Direct',r.dev==='m'?'phone':r.dev==='d'?'computer':'',r.tz?String(r.tz).split('/').pop().replace(/_/g,' '):''].filter(Boolean).join(', '); }}],
+      shown,'No searches yet. They show here as people check dates on your booking page.')])];
+}
 function vStays(){
   if(MPSYNC===null&&!ui.mpAsked){ ui.mpAsked=true; loadMpSync().catch(function(){}); }
   var day=ymd(new Date()), soon=addDays(day,30);
@@ -4351,10 +4380,11 @@ function vStays(){
   var open=sortBy(S.stays.filter(function(st){ return !st.settled&&(st.status==='out'||(st.status!=='cancelled'&&st.check_out<day))&&billTotal(st)>0; }),'check_out');
   var free=rooms.filter(function(r){ return !here.some(function(st){ return st.room_id===r.id&&st.check_out>day; }); });
   var view=ui.stayView||'calendar';
-  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['calendar','Calendar'],featOn('stays_list')?['all','Bookings']:null,['list','Today and bills'],['extras','Meals and extras'],['aff','Referrals']].filter(Boolean).map(function(o){ return h('button',{type:'button','aria-pressed':view===o[0]?'true':'false',onclick:function(){ ui.stayView=o[0]; schedule(); }},o[1]); }));
+  var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['calendar','Calendar'],featOn('stays_list')?['all','Bookings']:null,['list','Today and bills'],['extras','Meals and extras'],featOn('stay_searches')?['searches','Searched dates']:null,['aff','Referrals']].filter(Boolean).map(function(o){ return h('button',{type:'button','aria-pressed':view===o[0]?'true':'false',onclick:function(){ ui.stayView=o[0]; schedule(); }},o[1]); }));
   var head=[pageHead('Stays',tonight+' of '+rooms.length+' rooms taken tonight',h('div',{class:'row'},seg,btn('Check availability',function(){ availability(); }),featOn('stay_tidy')?btn('Tidy up rooms',stayTidy):null,btn('Add a stay',function(){ editStay(); },'primary'))),syncLine(),icalLine(),me&&me.role==='resort'?noticesBox():null];
   if(view==='calendar') return head.concat(vCalendar());
   if(view==='aff') return head.concat(vAff());
+  if(view==='searches'&&featOn('stay_searches')) return head.concat(vStaySearches());
   if(view==='all'&&featOn('stays_list')) return head.concat(vStayList(day));
   if(view==='extras') return head.concat(vStayExtras(here,day));
   return head.concat([
