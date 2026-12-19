@@ -30,7 +30,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=329"></script>
+<script src="changelog.js?v=330"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1213,7 +1213,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=248; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=249; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -13290,7 +13290,7 @@ function cuCheckInMain(){
     h('p',{class:'sub'},'Your order is waiting for payment. Pay at the front desk, then tap Home again to check in.'));
   if(!any) return h('div',{class:'panel pad narrow'},h('b',null,'No active package'),
     h('p',{class:'sub'},'You need a paid package to check in. Order one here and pay at the front desk, or ask the team.'),
-    h('div',{class:'row'},btn('See packages',function(){ go('c_buy'); },'primary small')));
+    h('div',{class:'row'},btn('See packages',function(){ go('c_buy'); },'primary small pvok')));
   if(ui.cuYest) return cuYesterday();
   return h('div',{class:'panel checkin'},h('div',{class:'pad'},h('b',null,'Check in'),h('p',{class:'sub'},'Tap what you are here for.')),
     ts.length?ts.map(function(t){ return h('div',{class:'hit'},h('span',null,t.label),
@@ -13489,7 +13489,7 @@ function vCHome(){
     cuUpgrades(),
     cuGrading(),
     kidPractise(),
-    section('My packages',btn('Buy a package',function(){ go('c_buy'); },'small'),cards(live.map(pkgCard),'No active package yet. Order one here and pay at the front desk.')),
+    section('My packages',btn('Buy a package',function(){ go('c_buy'); },'small pvok'),cards(live.map(pkgCard),'No active package yet. Order one here and pay at the front desk.')),
     cuRent(),
     nextP?section('Next private',btn('All privates',function(){ go('c_pt'); },'small'),cards([ptCard(nextP,true)],'')):null,
     CU.fights&&CU.fights.length?section('Pangea members in action',null,h('div',{class:'panel cards'},CU.fights.map(function(f){
@@ -13498,7 +13498,7 @@ function vCHome(){
         h('div',{class:'fpname'},f.fighter+(f.opponent?' vs '+f.opponent:'')),
         h('div',{class:'cnote'},[f.weight,f.venue,f.corners&&f.corners.length?'Corner: '+f.corners.join(', '):null].filter(Boolean).join('. ')),
         h('div',{class:'fptix'},'Come and support! Buy tickets at reception.',h('span',{class:'th'},'ซื้อตั๋วได้ที่เคาน์เตอร์ต้อนรับ'))); }))):null,
-    section('Today at the gym',btn('Full timetable',function(){ go('c_classes'); },'small'),cards(todayC.map(function(c){
+    section('Today at the gym',btn('Full timetable',function(){ go('c_classes'); },'small pvok'),cards(todayC.map(function(c){
       return {when:ctime(c),title:c.title,note:[c.discipline,c.coach?'with '+c.coach:null].filter(Boolean).join(', '),right:mine.some(function(e){ return e.class_id===c.id; })?chip('Checked in','ok'):null}; }),'No group classes today.')),
     learnHome(),
     soonP.length?section('Coming up',null,cards(soonP.map(pkgCard),'')):null,
@@ -13546,13 +13546,18 @@ function pkgDetail(k){
 function grpField(k,re){ return {key:'grp',label:'People and coaches',type:'select',options:grpOpts(k),def:'1x1',hint:'Train with a friend or with more coaches. The price changes with how many.',onChange:re}; }
 function grpBuy(k,fz,q,g){ var a=String(g||'1x1').split('x').map(Number);
   return grpOn(k)?cuCall('customer_buy_group',{p_package:k.id,p_fz:!!fz,p_qty:q==null?null:q,p_people:a[0],p_coaches:a[1]}):q==null?cuCall('customer_buy',{p_package:k.id,p_fz:!!fz}):cuCall('customer_buy_qty',{p_package:k.id,p_fz:!!fz,p_qty:q}); }
-function orderPkg(k){
+function orderPkg(k,adds){
   if(hasTiers(k.tiers)) return orderTier(k);
-  var g=grpOn(k); function line(gk,fz){ return thb(grpPrice(k,gk,Number(k.price_thb)||0)+(fz&&k.addon_thb!=null?k.addon_thb:0)); }
+  /* the package's extras, at their price with this package, to tick when ordering */
+  if(adds===undefined&&featOn('package_extras')&&!PV){ sb.rpc('package_addons',{p_package:k.id}).then(function(r){ orderPkg(k,r.error?[]:(r.data||[])); },function(){ orderPkg(k,[]); }); return; }
+  adds=adds||[];
+  var g=grpOn(k); function line(gk,fz,get){ var x=0; if(get) adds.forEach(function(a){ if(get('x_'+a.id)) x+=Number(a.price)||0; }); return thb(grpPrice(k,gk,Number(k.price_thb)||0)+(fz&&k.addon_thb!=null?k.addon_thb:0)+x); }
+  var exF=adds.map(function(a){ return {key:'x_'+a.id,label:'Add '+a.name+', +'+thb(a.price)+(a.was&&a.was>a.price?' (normally '+thb(a.was)+')':''),type:'checkbox',
+    onChange:function(v,set,get){ set('total',line(g?get('grp'):'1x1',get('fz'),get)); }}; });
   openForm({title:'Order '+k.name,note:thb(k.price_thb)+'. Pay at the front desk. It is ready to use as soon as payment is taken.',saveLabel:'Order',doneMsg:'Ordered. Pay at the front desk.',
-    values:g?{total:line('1x1',false)}:{},
-    fields:(g?[grpField(k,function(v,set,get){ set('total',line(v,get('fz'))); }),{key:'total',label:'Total',readonly:true}]:[]).concat(k.addon_thb!=null?[{key:'fz',label:'Add Fitness Zone access, +'+thb(k.addon_thb),type:'checkbox',onChange:function(v,set,get){ if(g) set('total',line(get('grp'),v)); }}]:[]),
-    onSave:function(v){ return grpBuy(k,v.fz,null,v.grp).then(function(){ go('c_home'); }); }});
+    values:g||adds.length?{total:line('1x1',false)}:{},
+    fields:(g?[grpField(k,function(v,set,get){ set('total',line(v,get('fz'),get)); })]:[]).concat(k.addon_thb!=null?[{key:'fz',label:'Add Fitness Zone access, +'+thb(k.addon_thb),type:'checkbox',onChange:function(v,set,get){ if(g||adds.length) set('total',line(g?get('grp'):'1x1',v,get)); }}]:[]).concat(exF).concat(g||adds.length?[{key:'total',label:'Total',readonly:true}]:[]),
+    onSave:function(v){ return grpBuy(k,v.fz,null,v.grp).then(function(){ var ex=adds.filter(function(a){ return v['x_'+a.id]; }); return ex.reduce(function(pr,a){ return pr.then(function(){ return cuCall('customer_buy_extra',{p_main:k.id,p_extra:a.id}); }); },Promise.resolve()); }).then(function(){ go('c_home'); }); }});
 }
 function orderTier(k){
   var q0=k.qty_default||5, fzP=k.addon_thb, days=k.qty_unit==='days';
