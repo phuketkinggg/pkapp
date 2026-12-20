@@ -31,7 +31,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
 <script src="pk/privpick.js?v=7"></script>
 <script src="invdoc.js?v=3"></script>
-<script src="changelog.js?v=330"></script>
+<script src="changelog.js?v=331"></script>
 <style>
 /* Layout: a fixed side list of sections and one working column of tables and forms; on a phone the sections become a scrolling strip. */
 :root{
@@ -1214,7 +1214,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=249; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=250; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -2240,7 +2240,8 @@ function owedOf(p){ return p.cancelled?0:Math.max(0,(Number(p.price_thb)||0)-(Nu
 function customerOwes(cid){ var a=S.purchases.filter(function(p){ return p.customer_id===cid; }).reduce(function(t,p){ return t+owedOf(p); },0);
   var b=S.privates.filter(function(x){ return x.customer_id===cid&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }).reduce(function(t,x){ return t+Number(x.price_thb); },0);
   var st=(S.stays||[]).filter(function(x){ return x.customer_id===cid&&(x.status==='booked'||x.status==='in')&&!x.settled; }).reduce(function(t,x){ return t+Math.max(0,billTotal(x)); },0);
-  return {packages:a,privates:b,stays:st,total:a+b+st}; }
+  var rn=rentOweOf(cid).reduce(function(t,r){ return t+Number(r.owe||0); },0);
+  return {packages:a,privates:b,stays:st,rentals:rn,total:a+b+st+rn}; }
 /* what they should pay now when they check in: packages and privates, not a room bill (that is paid at check out) */
 function owesNow(cid){ if(!featOn('pay_prompt')) return 0; var o=customerOwes(cid); return (o.packages||0)+(o.privates||0); }
 /* staff: people checked in today who have not paid */
@@ -3103,6 +3104,7 @@ function stayExtras(st){
   var pv=S.privates.filter(function(x){ return x.customer_id===st.customer_id&&!x.purchase_id&&x.method!=='room'&&x.status!=='cancelled'&&x.status!=='requested'&&Number(x.price_thb)>0&&x.date>=st.check_in&&x.date<=st.check_out; });
   var rows=ps.map(function(p){ var price=Number(p.price_thb)||0, owe=owedOf(p); return {day:p.purchased_on,what:p.package_name,price:price,paid:price-owe,owe:owe}; })
     .concat(pv.map(function(x){ var price=Number(x.price_thb)||0; return {day:x.date,what:'Private '+fmtDate(x.date)+' '+(x.time||''),price:price,paid:x.paid?price:0,owe:x.paid?0:price}; }));
+  rentOweOf(st.customer_id).forEach(function(r){ var price=Number(r.price)||0, owe=Number(r.owe)||0; rows.push({day:r.from,what:'Rental: '+r.item+', '+fmtDate(r.from)+' to '+fmtDate(r.to),price:price,paid:price-owe,owe:owe}); });
   rows.sort(function(a,b){ return a.day<b.day?-1:a.day>b.day?1:0; });
   return rows;
 }
@@ -3132,6 +3134,8 @@ function openBill(st,msg,thenOut){
   var box=h('div',{class:'billbox'},h('h2',null,'Bill'),
     h('p',{class:'sub'},nameOf('customers',st.customer_id)+', '+nameOf('rooms',st.room_id)+', '+fmtDate(st.check_in)+' to '+fmtDate(st.check_out)),
     msg?h('p',{class:'kerr',style:'font-size:14px'},msg):null,
+    (function(){ var L=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===st.customer_id; }), t=L.reduce(function(a,o){ return a+Number(o.total||0); },0);
+      return t>0?h('p',{class:'kerr',style:'font-size:14px'},'Also on their bill: '+thb(t)+' from the shop. Take it with Take payment on their customer page, so they leave with nothing owed. ',linkBtn('Open their bill',function(){ $dlg.close(); openCustomer(st.customer_id); })):null; })(),
     h('h3',{class:'billh'},'Room bill'),
     lines.length||roomRows.length?h('div',{class:'panel scroll'},h('table',null,h('tbody',null,roomRows,lines.map(function(c){
       var closed=upto&&c.day<upto;
@@ -3194,7 +3198,11 @@ function extendStay(st){
           toast('Extended to '+fmtDate(v.check_out)+', '+extra+' more night'+(extra===1?'':'s')+' at '+thb(r)+'. Room now '+thb(price)+'.'+(res.reopened?' The paid bill is kept up to '+fmtDate(st.check_out)+'; the bill is open again and owes '+thb(Math.max(0,Number(res.owed)||0))+'.':'')+note); },400); });
     }});
 }
-function reloadMoney(){ return Promise.all([reload('purchases'),reload('privates'),reload('charges'),reload('stays'),reload('checkin_days')]).then(function(){ if(typeof loadNotices==='function') loadNotices(); if(SALES) shopRefresh(); CUORD={}; }); }
+/* rentals not paid yet, for the one bill per person (feature rentals) */
+var RENTOWE=[];
+function rentOweLoad(){ if(!featOn('rentals')||!me||['manager','admin','front_desk','resort'].indexOf(me.role)<0) return Promise.resolve(); return sb.rpc('bill_rentals').then(function(r){ RENTOWE=r.error?[]:(r.data||[]); schedule(); },function(){}); }
+function rentOweOf(cid){ return RENTOWE.filter(function(r){ return r.customer_id===cid&&Number(r.owe)>0; }); }
+function reloadMoney(){ return Promise.all([reload('purchases'),reload('privates'),reload('charges'),reload('stays'),reload('checkin_days'),rentOweLoad()]).then(function(){ if(typeof loadNotices==='function') loadNotices(); if(SALES) shopRefresh(); CUORD={}; }); }
 /* cancel and refund a stay (feature stay_refund): the room and any add-ons in one go, a manager PIN every time.
    Each amount is money out today in the department the money came in to, so Accounts corrects itself. Paid online: back to their card through Stripe. */
 function stayRefundDlg(st){
@@ -3888,10 +3896,13 @@ function vStayList(day){
    return with deposit, service log; GPS tracker link on each item. Database: rentals.sql ---------- */
 var RENT={items:null,list:null,paid:{},service:null,tpl:null,busy:false,view:'cal',at:0};
 var RENT_TPL='Rental agreement with {business}\n\nRenter: {name}\nVehicle: {item} {plate}\nFrom {from} to {to}\nRent: {price} THB. Deposit: {deposit} THB, returned when the vehicle comes back in the same condition.\n\nThe renter holds a valid driving licence for this vehicle, wears a helmet, follows Thai traffic law and does not lend the vehicle to anyone. The renter pays for fines, damage and loss while the vehicle is with them, up to its value, and for fuel used. The vehicle is returned on the agreed day, or extra days are charged. The vehicle may have a GPS tracker.\n\nSigned by the renter below.';
+/* how the rent is paid at hand over or return: with a customer, on their one bill by default (paid with everything else, at check out) */
+function rentPaySel(r){ var opts=(r.customer_id?[['bill','Not paid now: put it on their bill']]:[]).concat(PAYS.slice(0,4));
+  return h('select',null,opts.map(function(p){ return h('option',{value:p[0]},p[1]); })); }
 function rentLoad(){ if(RENT.busy) return Promise.resolve(); RENT.busy=true; RENT.at=Date.now(); var since=addDays(ymd(new Date()),-60);
   return Promise.all([sb.from('rental_items').select('*').order('sort').order('name'),sb.from('rentals').select('*').gte('ends_on',since).order('starts_on'),sb.rpc('rental_paid'),
     sb.from('app_settings').select('value').eq('key','rental_contract').maybeSingle()]).then(function(r){
-    RENT.items=r[0].data||[]; RENT.list=r[1].data||[]; RENT.paid=r[2].data||{}; RENT.tpl=(r[3].data&&r[3].data.value)||''; RENT.busy=false; schedule(); }).catch(function(e){ RENT.busy=false; RENT.items=RENT.items||[]; RENT.list=RENT.list||[]; toast(errText(e)); }); }
+    RENT.items=r[0].data||[]; RENT.list=r[1].data||[]; RENT.paid=r[2].data||{}; RENT.tpl=(r[3].data&&r[3].data.value)||''; RENT.busy=false; rentOweLoad(); schedule(); }).catch(function(e){ RENT.busy=false; RENT.items=RENT.items||[]; RENT.list=RENT.list||[]; toast(errText(e)); }); }
 /* a customer's rentals on their customer page, all dates (feature rentals) */
 var CRENT={};
 function custRentals(c){
@@ -4010,23 +4021,23 @@ function sigPad(){ var c=h('canvas',{class:'sigpad',width:'600',height:'200','ar
 function rentOut(r){ var it=rentItem(r.item_id), pad=sigPad(), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true});
   var f={km:h('input',{type:'number',inputmode:'numeric',value:it.km!=null?String(it.km):''}),passport:h('input',{type:'text',class:'notr'}),licence:h('input',{type:'text',class:'notr'}),
     dep:h('input',{type:'number',value:String(r.deposit_thb||0)}),depm:h('select',null,PAYS.slice(0,4).map(function(p){ return h('option',{value:p[0]},p[1]); })),
-    pay:h('input',{type:'number',value:String(owe)}),paym:h('select',null,PAYS.slice(0,4).map(function(p){ return h('option',{value:p[0]},p[1]); }))};
+    pay:h('input',{type:'number',value:String(owe)}),paym:rentPaySel(r)};
   var lab=function(t,el){ return h('label',{class:'field'},h('span',null,t),el); }, txt=h('div',{class:'notr rentcontract'},rentTplText(r,r.deposit_thb||0));
   f.dep.addEventListener('input',function(){ txt.textContent=rentTplText(r,Math.round(Number(f.dep.value)||0)); });
   shopDlg(h('div',{class:'billbox'},h('h2',null,'Hand over: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+', '+fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on)+'. Rent '+thb(r.price_thb)+'.'),
     h('div',{class:'formgrid'},lab('Km now',f.km),lab('Passport number',f.passport),lab('Driving licence number',f.licence),lab('Deposit (THB)',f.dep),lab('Deposit paid by',f.depm),lab('Rent paid now (THB)',f.pay),lab('Rent paid by',f.paym)),
     h('h3',{class:'billh'},'Contract'),txt,h('p',{class:'sub'},'The customer reads it and signs below.'),pad.el,h('div',{class:'row'},btn('Clear the signature',pad.clear,'small')),err,
     h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('Hand over',function(){ var sig=pad.data(); if(!sig){ err.textContent='The customer has to sign first.'; err.hidden=false; return; }
-      sb.rpc('rental_out',{p_id:r.id,p:{km_out:f.km.value,passport:f.passport.value,licence:f.licence.value,deposit_thb:Math.round(Number(f.dep.value)||0),deposit_method:f.depm.value,pay_thb:Math.round(Number(f.pay.value)||0),method:f.paym.value,signature:sig}})
+      sb.rpc('rental_out',{p_id:r.id,p:{km_out:f.km.value,passport:f.passport.value,licence:f.licence.value,deposit_thb:Math.round(Number(f.dep.value)||0),deposit_method:f.depm.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value,signature:sig}})
         .then(must).then(function(){ $dlg.close(); toast('Handed over. Contract signed and kept.'); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
 function rentBack(r){ var it=rentItem(r.item_id), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true});
   var f={km:h('input',{type:'number',inputmode:'numeric',value:''}),dep:h('select',null,[h('option',{value:'returned'},'Given back in full'),h('option',{value:'kept'},'Kept, or part kept (say why)')]),note:h('input',{type:'text',placeholder:'For example: scratch on the left side, 1,000 THB kept'}),
-    pay:h('input',{type:'number',value:String(owe)}),paym:h('select',null,PAYS.slice(0,4).map(function(p){ return h('option',{value:p[0]},p[1]); }))};
+    pay:h('input',{type:'number',value:String(owe)}),paym:rentPaySel(r)};
   var lab=function(t,el){ return h('label',{class:'field'},h('span',null,t),el); };
   shopDlg(h('div',{class:'billbox'},h('h2',null,'Back: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+'. Out with '+(r.km_out!=null?r.km_out+' km':'no km noted')+'. '+(r.ends_on<ymd(new Date())?'Late: was due back '+fmtDate(r.ends_on)+'. Charge the extra days below.':'')),
     h('div',{class:'formgrid'},lab('Km now',f.km),r.deposit_state==='held'?lab('Deposit of '+thb(r.deposit_thb),f.dep):null,r.deposit_state==='held'?lab('Why kept',f.note):null,lab('Rent still to pay (THB)',f.pay),lab('Paid by',f.paym)),err,
     h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('It is back',function(){
-      sb.rpc('rental_back',{p_id:r.id,p:{km_back:f.km.value,deposit:f.dep.value,note:f.note.value,pay_thb:Math.round(Number(f.pay.value)||0),method:f.paym.value}})
+      sb.rpc('rental_back',{p_id:r.id,p:{km_back:f.km.value,deposit:f.dep.value,note:f.note.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value}})
         .then(must).then(function(){ $dlg.close(); toast('Back. '+(r.deposit_state==='held'?(f.dep.value==='kept'?'Deposit kept and recorded.':'Give the deposit back now.'):'')); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
 function rentContract(r){ shopDlg(h('div',{class:'billbox'},h('h2',null,'Signed contract'),h('div',{class:'notr rentcontract'},r.contract_text||''),
   r.signature?h('img',{src:r.signature,alt:'Signature',style:'max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff'}):null,
@@ -11074,22 +11085,25 @@ function vToday(){
 
 /* one bill per customer: shop sales put on their bill, packages and privates not paid yet, and the room bill, in one list with one total.
    Take payment pays all of it in one go (the shop sales through the shop, the rest oldest first). */
+function billDept(p){ var cv=p.covers||[]; return cv.indexOf('Spa')>=0?'Spa':cv.indexOf('Cafe meal')>=0?'Cafe':cv.indexOf('Privates')>=0?'Privates':cv.indexOf('Yoga')>=0?'Yoga':cv.length?'Training':'Other'; }
 function custBill(c){
   if(!SALES&&!ui.salesAsked&&me&&['manager','front_desk','resort'].indexOf(me.role)>=0){ ui.salesAsked=true; shopRefresh().then(function(){ schedule(); }); }
   var L=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===c.id; }), shopTot=L.reduce(function(t,o){ return t+Number(o.total||0); },0);
   var o=customerOwes(c.id), total=shopTot+o.total; if(!total) return null;
   var lines=[];
   var mgr=me&&me.role==='manager', canRm=featOn('bill_remove');
-  L.forEach(function(x){ lines.push([fmtDate(ymd(new Date(x.at))),'Shop #'+x.number+': '+x.items.map(function(i){ return i.qty+' x '+i.name; }).join(', '),Number(x.total||0),canRm?function(){ tabDlg(Object.assign({tab:c.name},x)); }:null]); });
-  sortBy(S.purchases.filter(function(p){ return p.customer_id===c.id&&owedOf(p)>0; }),'purchased_on').forEach(function(p){ lines.push([fmtDate(p.purchased_on),p.package_name||'Package',owedOf(p),canRm&&mgr?function(){ billRemovePkg(p); }:null]); });
-  sortBy(S.privates.filter(function(x){ return x.customer_id===c.id&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }),'date','time').forEach(function(x){ lines.push([fmtDate(x.date),'Private '+(x.time||'')+(x.coach_id?' with '+nameOf('staff',x.coach_id):''),Number(x.price_thb),canRm&&mgr?function(){ billRemovePriv(x); }:null]); });
+  L.forEach(function(x){ lines.push([fmtDate(ymd(new Date(x.at))),'Shop','#'+x.number+': '+x.items.map(function(i){ return i.qty+' x '+i.name; }).join(', '),Number(x.total||0),canRm?function(){ tabDlg(Object.assign({tab:c.name},x)); }:null]); });
+  sortBy(S.purchases.filter(function(p){ return p.customer_id===c.id&&owedOf(p)>0; }),'purchased_on').forEach(function(p){ lines.push([fmtDate(p.purchased_on),billDept(p),p.package_name||'Package',owedOf(p),canRm&&mgr?function(){ billRemovePkg(p); }:null]); });
+  sortBy(S.privates.filter(function(x){ return x.customer_id===c.id&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }),'date','time').forEach(function(x){ lines.push([fmtDate(x.date),'Privates','Private '+(x.time||'')+(x.coach_id?' with '+nameOf('staff',x.coach_id):''),Number(x.price_thb),canRm&&mgr?function(){ billRemovePriv(x); }:null]); });
   if(o.stays){ var ost=sortBy((S.stays||[]).filter(function(st){ return st.customer_id===c.id&&(st.status==='booked'||st.status==='in')&&!st.settled; }),'check_in')[0];
-    lines.push(['','Room bill',o.stays,canRm&&ost?function(){ openBill(ost); }:null]); }
+    lines.push(['','Room','Room bill',o.stays,canRm&&ost?function(){ openBill(ost); }:null]); }
+  rentOweOf(c.id).forEach(function(r){ lines.push([fmtDate(r.from),'Rentals',r.item+', '+fmtDate(r.from)+' to '+fmtDate(r.to),Number(r.owe),null]); });
   return h('div',{class:'panel pad owebox'},
-    h('div',{class:'row'},h('b',null,'Owes '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
+    h('div',{class:'row'},h('b',null,'One bill: '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
       btn('PromptPay QR',function(){ L.length?promptPayAmount(c,total,'Bill'):deskPromptPay(c); },'small'),
       btn('Card payment link',function(){ cardLinkAsk(L.length?'bill':'customer',c.id,c.name,total); },'small')),
-    h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',null,l[1]),h('td',{class:'num'},thb(l[2])),canRm?h('td',{class:'num'},l[3]?linkBtn(l[1]==='Room bill'?'Open':'Remove',l[3]):null):null); }))));
+    h('table',{class:'tbl'},h('tbody',null,lines.map(function(l){ return h('tr',null,h('td',{class:'sub'},l[0]),h('td',{class:'sub'},l[1]),h('td',null,l[2]),h('td',{class:'num'},thb(l[3])),canRm?h('td',{class:'num'},l[4]?linkBtn(l[1]==='Room'?'Open':'Remove',l[4]):null):null); }),
+      h('tr',null,h('td'),h('td'),h('td',null,h('b',null,'Total')),h('td',{class:'num'},h('b',null,thb(total))),canRm?h('td'):null))));
 }
 /* take a package or a private off a customer's bill (feature bill_remove, managers) */
 function billNote(cid,t){ var c=byId('customers',cid); if(!c) return Promise.resolve(); var line=fmtDate(ymd(new Date()))+', '+((me&&me.name)||'Staff')+': '+t;
@@ -12878,7 +12892,7 @@ function reload(col){
   return sb.from(MAP[col].t).select(cols(MAP[col].t)).then(function(res){ var d=must(res)||[]; return d.length<1000?d:more(0); })
     .then(function(all){ S[col]=all.map(function(r){ return fromRow(col,r); }); schedule(); });
 }
-function loadAll(){ lastLoad=Date.now(); var jobs=COLS.map(reload); jobs.push(flagsLoad()); if(seesNotices()) jobs.push(loadNotices()); jobs.push(loadTodayLayout()); jobs.push(loadPayExtras()); if(me&&me.role==='manager') jobs.push(loadCode().catch(function(){})); if(me&&(me.role==='manager'||me.role==='front_desk')){ jobs.push(loadReviewMsg().catch(function(){})); jobs.push(loadRenewMsg().catch(function(){})); } return Promise.all(jobs); }
+function loadAll(){ lastLoad=Date.now(); var jobs=COLS.map(reload); jobs.push(flagsLoad()); if(seesNotices()) jobs.push(loadNotices()); jobs.push(loadTodayLayout()); jobs.push(loadPayExtras()); jobs.push(rentOweLoad()); if(me&&me.role==='manager') jobs.push(loadCode().catch(function(){})); if(me&&(me.role==='manager'||me.role==='front_desk')){ jobs.push(loadReviewMsg().catch(function(){})); jobs.push(loadRenewMsg().catch(function(){})); } return Promise.all(jobs); }
 function makeDb(){
   function changed(res){ var d=must(res); if(!d||!d.length) throw {message:'You do not have permission to change this, or it no longer exists.'}; }
   function then(q,col){ var d; return q.select('id').then(function(res){ d=res&&res.data; changed(res); }).then(function(){ return reload(col); }).then(function(){ return d&&d[0]?d[0].id:undefined; }); }
