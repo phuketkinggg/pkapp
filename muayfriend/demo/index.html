@@ -1214,7 +1214,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=250; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=251; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3992,17 +3992,24 @@ function rentItemEdit(it){ it=it||{kind:'Motorbike',active:true};
 
 function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var items=(RENT.items||[]).filter(function(x){ return x.active!==false||x.id===r.item_id; }), cs=S.customers.slice().sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
   var it0=rentItem(r.item_id||(items[0]||{}).id), start=r.starts_on||ymd(new Date());
-  openForm({title:r.id?'Rental':'Rent out',note:r.id&&r.status!=='booked'?(r.status==='out'?'Out since '+fmtDate(String(r.out_at||'').slice(0,10))+'.':'Back.')+(r.signed_at?' Contract signed '+fmtDate(String(r.signed_at).slice(0,10))+'.':''):null,
+  var owe0=r.id?rentOwe(r):0, payNote=r.id&&r.price_thb>0?(owe0?' Not paid: '+thb(owe0)+(r.customer_id?', on their bill.':'.'):' Paid.'):'';
+  openForm({title:r.id?'Rental':'Rent out',note:r.id?((r.status!=='booked'?(r.status==='out'?'Out since '+fmtDate(String(r.out_at||'').slice(0,10))+'.':'Back.')+(r.signed_at?' Contract signed '+fmtDate(String(r.signed_at).slice(0,10))+'.':''):'')+payNote).trim()||null:null,
     values:{item_id:r.item_id||it0.id,customer_id:r.customer_id||'',guest_name:r.guest_name||'',phone:r.phone||'',starts_on:start,ends_on:r.ends_on||addDays(start,6),price_thb:r.price_thb||'',deposit_thb:r.id?r.deposit_thb:(it0.deposit_thb||0),notes:r.notes||''},
     fields:[{key:'item_id',label:'Vehicle',type:'select',options:items.map(function(x){ return [x.id,x.name+(x.plate?' '+x.plate:'')]; })},
       {key:'customer_id',label:'Customer',type:'select',options:[['','Someone new, type the name below']].concat(cs.map(function(c){ return [c.id,c.name+(c.phone?' ('+c.phone+')':'')]; }))},
       {key:'guest_name',label:'Name (someone new)'},{key:'phone',label:'Phone or WhatsApp'},
       {key:'starts_on',label:'From',type:'date',required:true},{key:'ends_on',label:'Until (last day)',type:'date',required:true},
-      {key:'price_thb',label:'Price (THB)',type:'number',hint:'Leave empty and the app works it out from the vehicle prices.'},{key:'deposit_thb',label:'Deposit (THB)',type:'number'},{key:'notes',label:'Notes',type:'textarea',rows:2}],
+      {key:'price_thb',label:'Price (THB)',type:'number',hint:'Leave empty and the app works it out from the vehicle prices.'},{key:'deposit_thb',label:'Deposit (THB)',type:'number'},
+      {key:'paynow',label:'The rent',type:'select',hide:!(!r.id||owe0>0),options:[['bill','Not paid yet: on their bill, they pay later']].concat(PAYS.slice(0,4).map(function(p){ return [p[0],'Paid now: '+p[1]]; })),def:'bill',
+        hint:'On their bill: it is added to everything else they owe and paid together, for example at check out. Choose Paid now only when the money is taken.'},
+      {key:'notes',label:'Notes',type:'textarea',rows:2}],
     saveLabel:r.id?'Save':'Book it',
     onSave:function(v){ if(!v.customer_id&&String(v.guest_name||'').trim().length<2) return 'Choose the customer or type the name.'; if(v.ends_on<v.starts_on) return 'The last day is before the first day.';
       var go=function(price){ var row={item_id:v.item_id,customer_id:v.customer_id||null,guest_name:v.customer_id?null:String(v.guest_name).trim(),phone:v.phone||null,starts_on:v.starts_on,ends_on:v.ends_on,price_thb:price,deposit_thb:Math.round(Number(v.deposit_thb)||0),notes:v.notes||null};
-        return (r.id?sb.from('rentals').update(row).eq('id',r.id):sb.from('rentals').insert(row)).select('id').then(must).then(function(){ toast(r.id?'Saved.':'Booked, '+thb(price)+'.'); return rentLoad(); }); };
+        if(!r.id&&!row.customer_id&&v.paynow==='bill'&&price>0){ /* someone new has no bill yet: the rent stays owed on the rental */ }
+        return (r.id?sb.from('rentals').update(row).eq('id',r.id):sb.from('rentals').insert(row)).select('id').then(must).then(function(d){ var id=r.id||(d&&d[0]&&d[0].id), due=r.id?Math.max(0,price-(Number(RENT.paid[r.id])||0)):price;
+          var pay=v.paynow&&v.paynow!=='bill'&&due>0&&id?sb.rpc('rental_pay',{p_id:id,p_amount:due,p_method:v.paynow}).then(must):Promise.resolve();
+          return pay.then(function(){ toast((r.id?'Saved. ':'Booked, '+thb(price)+'. ')+(v.paynow&&v.paynow!=='bill'?'Marked paid.':row.customer_id?'On their bill.':'Not paid yet.')); return rentLoad(); }); }); };
       if(v.price_thb!==''&&v.price_thb!=null) return go(Math.round(Number(v.price_thb)));
       return sb.rpc('rental_price',{p_item:v.item_id,p_from:v.starts_on,p_to:v.ends_on}).then(must).then(function(p){ return go(p||0); }); },
     onDelete:r.id&&r.status==='booked'?function(){ return sb.from('rentals').update({status:'cancelled'}).eq('id',r.id).then(must).then(rentLoad); }:null,
