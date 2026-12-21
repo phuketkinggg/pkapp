@@ -1213,7 +1213,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=251; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=252; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3115,11 +3115,16 @@ function openBill(st,msg,thenOut){
   var roomRows=[], pers=periodsOf(st), upto=paidUpto(st);
   /* weekly bills: while the guest is staying, Settle settles up to a day and the bill stays open */
   var wk=featOn('bill_weekly')&&!thenOut&&!st.settled&&st.status==='in'&&ymd(new Date())<st.check_out&&(upto||st.check_in)<st.check_out;
-  if(st.room_price_thb!=null) roomRows.push(h('tr',null,h('td',null,fmtDate(st.check_in)),h('td',null,'Room, '+n+' night'+(n===1?'':'s')+(st.training_included!==false?', group Muay Thai included':'')),h('td',{class:'num'},thb(st.room_price_thb)||'0 THB'),h('td')));
+  var perN=st.room_price_thb!=null&&n>0?Math.round(Number(st.room_price_thb)/n):0;
+  if(st.room_price_thb!=null) roomRows.push(h('tr',null,h('td',null,fmtDate(st.check_in)),h('td',null,'Room, '+n+' night'+(n===1?'':'s')+', '+fmtDate(st.check_in)+' to '+fmtDate(st.check_out)+(perN?' ('+thb(perN)+' a night)':'')+(st.training_included!==false?', group Muay Thai included':'')),h('td',{class:'num'},thb(st.room_price_thb)||'0 THB'),h('td')));
   if(Number(st.room_paid_thb)>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Room already paid'),h('td',{class:'num'},'-'+thb(st.room_paid_thb)),h('td')));
   var perPay=pers.reduce(function(t,x){ return t+Math.max(0,(Number(x.total)||0)-(Number(x.till)||0)); },0), perAll=pers.reduce(function(t,x){ return t+(Number(x.total)||0); },0), appOnly=(Number(st.app_paid_thb)||0)-perPay;
   if(appOnly>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Paid in the app'),h('td',{class:'num'},'-'+thb(appOnly)),h('td')));
   if(perAll>0) roomRows.push(h('tr',null,h('td'),h('td',null,'Settled up to '+fmtDate(addDays(upto,-1))+' (see Paid so far)'),h('td',{class:'num'},'-'+thb(perAll)),h('td')));
+  /* the room part still owed, on its own line, so nights added later (an extension) are easy to see */
+  var roomLeft=st.settled?0:(Number(st.room_price_thb)||0)-(Number(st.room_paid_thb)||0)-Math.max(0,appOnly)-pers.reduce(function(t,x){ return t+(Number(x.room)||0); },0);
+  if(st.room_price_thb!=null&&!st.settled&&roomLeft>0&&roomLeft<Number(st.room_price_thb)){ var nl=perN?Math.round(roomLeft/perN):0;
+    roomRows.push(h('tr',null,h('td'),h('td',null,h('b',null,'Room not paid yet'+(nl>0&&nl<n&&nl*perN===roomLeft?': '+nl+' night'+(nl===1?'':'s')+', '+fmtDate(addDays(st.check_out,-nl))+' to '+fmtDate(st.check_out):''))),h('td',{class:'num'},h('b',null,thb(roomLeft))),h('td',null,chip('Owes','warn')))); }
   var method=h('select',{id:'bill-method'},payList([['card','Card'],['cash','Cash'],['transfer','Bank transfer or PromptPay']]).map(function(o){ return h('option',{value:o[0]},o[1]); }));
   var err=h('p',{class:'ferr',role:'alert',hidden:true});
   function close(){ $dlg.close(); }
@@ -3135,6 +3140,9 @@ function openBill(st,msg,thenOut){
     msg?h('p',{class:'kerr',style:'font-size:14px'},msg):null,
     (function(){ var L=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===st.customer_id; }), t=L.reduce(function(a,o){ return a+Number(o.total||0); },0);
       return t>0?h('p',{class:'kerr',style:'font-size:14px'},'Also on their bill: '+thb(t)+' from the shop. Take it with Take payment on their customer page, so they leave with nothing owed. ',linkBtn('Open their bill',function(){ $dlg.close(); openCustomer(st.customer_id); })):null; })(),
+    (function(){ var o=(S.stays||[]).filter(function(x){ return x.id!==st.id&&x.customer_id===st.customer_id&&!x.settled&&x.status!=='cancelled'&&billTotal(x)>0; });
+      return o.length?h('p',{class:'kerr',style:'font-size:14px'},'Also on their bill: '+o.map(function(x){ return nameOf('rooms',x.room_id)+' '+fmtDate(x.check_in)+' to '+fmtDate(x.check_out)+', '+thb(billTotal(x)); }).join('; ')+'. Total for this person: '+thb(o.reduce(function(t,x){ return t+billTotal(x); },Math.max(0,total)+exOwe))+'. ',
+        linkBtn('Open their one bill',function(){ $dlg.close(); openCustomer(st.customer_id); })):null; })(),
     h('h3',{class:'billh'},'Room bill'),
     lines.length||roomRows.length?h('div',{class:'panel scroll'},h('table',null,h('tbody',null,roomRows,lines.map(function(c){
       var closed=upto&&c.day<upto;
