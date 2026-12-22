@@ -93,11 +93,14 @@ Deno.serve(async (req) => {
     const user = createClient(URL_, ANON, { global: { headers: { Authorization: auth } }, auth: { persistSession: false } });
     const { data: q, error } = await user.rpc("stripe_quote", { p_kind: String(body.kind ?? ""), p_id: body.id ? String(body.id) : null });
     if (error) return json({ error: error.message });
-    const amount = Number(q.amount);
+    let amount = Number(q.amount);
+    // staff can make a link for part of what is owed (a part payment); a customer always pays the whole amount
+    const part = Math.round(Number(body.amount ?? 0));
     if (!(amount >= 20)) return json({ error: "Card payments need at least 20 THB." });
     // a customer paying for themselves (member app), or anyone on the kiosk, pays the card fee; staff making a link choose (fee: true adds it)
     const { data: who } = await admin.auth.getUser(auth.replace(/^Bearer\s+/i, ""));
     const { data: st } = who?.user ? await admin.from("staff").select("id").eq("user_id", who.user.id).eq("active", true).maybeSingle() : { data: null };
+    if (st && part >= 20 && part < amount) amount = part;
     const rule = (!st || body.kiosk === true || body.fee === true) ? await cardRule() : null, fee = rule ? cardFee(amount, rule, body.kind === "stay") : 0;
     const m = await make(amount, String(q.what ?? "Phuket King"), { kind: String(body.kind), id: String(body.kind === "customer" ? q.customer_id : body.id), amount: String(amount), fee: String(fee) }, q.email ?? null, backUrl(body.back), fee, rule ? cardLabel(amount, rule) : "Card fee",
       body.kind === "stay" && KEY_MAIN && await staysToMain() ? KEY_MAIN : KEY);

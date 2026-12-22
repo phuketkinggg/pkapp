@@ -1223,7 +1223,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=253; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=254; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1780,7 +1780,7 @@ function sellPackage(c,o){ o=o||{}; var dealOk=featOn('custom_deals')&&!!me&&(me
       if(free){ p.paid=true; p.paid_thb=0; p.method=null; }
       if(room){ p.paid=true; p.paid_thb=p.price_thb; p.method='room'; p.for_stay=rst.id; }
       var link=v.method==='stripe'||v.method==='qr', linkAmt=paidNow;
-      if(link){ if(!(paidNow>0)) return 'Type the amount they pay now by '+(v.method==='stripe'?'card':'PromptPay')+'.'; if(v.method==='stripe'&&paidNow!==Number(v.price_thb)) return 'A Stripe link charges the full price. Set Amount paid now to '+thb(v.price_thb)+', or choose another way to pay.'; p.paid_thb=0; p.method=null; }
+      if(link){ if(!(paidNow>0)) return 'Type the amount they pay now by '+(v.method==='stripe'?'card':'PromptPay')+'.'; if(v.method==='stripe'&&paidNow>Number(v.price_thb)) return 'Amount paid now is more than the price.'; if(v.method==='stripe'&&paidNow<20) return 'Card payments need at least 20 THB.'; p.paid_thb=0; p.method=null; }
       var cidP=!who?Promise.resolve(c.id):(known[wn.toLowerCase()]&&!nr.row.email&&!nr.row.phone?Promise.resolve(known[wn.toLowerCase()]):ncSave(nr)).then(function(id){
         /* a new name goes on the stay, so the room shows everyone in it */
         if(o.stay&&stayNames(o.stay).map(function(x){ return x.toLowerCase(); }).indexOf(wn.toLowerCase())<0){ var all=stayNames(o.stay); if(!all.length) all=[String(c.name||'').trim()]; all.push(wn);
@@ -1792,7 +1792,8 @@ function sellPackage(c,o){ o=o||{}; var dealOk=featOn('custom_deals')&&!!me&&(me
           if(room) setTimeout(function(){ reload('charges'); },400);
           return (addCourse?sb.rpc('course_give',{p_course:offer.id,p_customer:tgt}).then(must).catch(function(e){ toast('Sold, but the course did not unlock: '+errText(e)+' Give it from Courses.'); }):Promise.resolve()).then(function(){ return d; }); })
         .then(function(d){ return reload('purchases').then(function(){ return d.id; }); }).then(function(id){
-        if(v.method==='stripe') return setTimeout(function(){ stripePay('purchase',id,nm); },300);
+        /* a part payment by card: the link is for the amount paid now, the rest stays owed */
+        if(v.method==='stripe') return setTimeout(function(){ stripePay('purchase',id,nm,false,linkAmt<Number(v.price_thb)?linkAmt:0); },300);
         if(v.method==='qr') return setTimeout(function(){ promptPayAmount(c,linkAmt,nm); },300);
         if(free) return setTimeout(function(){ toast('Given free: '+nm+'.'); },50);
         if(room) return setTimeout(function(){ toast(nm+(who?' for '+wn:'')+' is on the room bill for '+rName+'.'); },50);
@@ -2429,11 +2430,11 @@ function ppSettings(){
 
 /* card payments with Stripe: the server works out the amount, the customer pays on Stripe's page */
 var stripeBusy=false;
-function stripePay(kind,id,label,fee){
+function stripePay(kind,id,label,fee,part){
   if(stripeBusy) return; stripeBusy=true; toast('Opening the card payment page.');
   var kiosk=document.body.classList.contains('kiosk'), store=!!(window.pkNative&&window.pkNative());
   /* in the iPhone and Android apps the card page opens in the phone's browser (with its own way back), and comes back to a short "paid" page */
-  sb.functions.invoke('stripe-pay',{body:{kind:kind,id:id,back:store?location.origin+'/paid.html':appHere(),kiosk:kiosk,fee:!!fee}}).then(function(res){
+  sb.functions.invoke('stripe-pay',{body:{kind:kind,id:id,back:store?location.origin+'/paid.html':appHere(),kiosk:kiosk,fee:!!fee,amount:part||undefined}}).then(function(res){
     stripeBusy=false;
     var d=res.data||{}; if(res.error||d.error||!d.url){ toast(d.error||'Card payment could not start. Try again.'); return; }
     if(me&&me.role!=='customer'&&!CU) return stripeLinkDlg(d.url,d.total||d.amount,label+(d.fee?', includes card fee '+thb(d.fee):''));
