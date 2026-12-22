@@ -4034,7 +4034,9 @@ function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var ite
     onSave:function(v){ if(!v.customer_id&&String(v.guest_name||'').trim().length<2) return 'Choose the customer or type the name.'; if(v.ends_on<v.starts_on||(HRS&&v.start_time&&v.end_time&&v.ends_on===v.starts_on&&v.end_time<=v.start_time)) return HRS?'The drop off is before the pick up.':'The last day is before the first day.';
       var go=function(price){ var row={item_id:v.item_id,customer_id:v.customer_id||null,guest_name:v.customer_id?null:String(v.guest_name).trim(),phone:v.phone||null,starts_on:v.starts_on,ends_on:v.ends_on,price_thb:price,start_time:HRS&&v.start_time?v.start_time:null,end_time:HRS&&v.end_time?v.end_time:null,deposit_thb:Math.round(Number(v.deposit_thb)||0),notes:v.notes||null};
         if(!r.id&&!row.customer_id&&v.paynow==='bill'&&price>0){ /* someone new has no bill yet: the rent stays owed on the rental */ }
-        return (r.id?sb.from('rentals').update(row).eq('id',r.id):sb.from('rentals').insert(row)).select('id').then(must).then(function(d){ var id=r.id||(d&&d[0]&&d[0].id), due=r.id?Math.max(0,price-(Number(RENT.paid[r.id])||0)):price;
+        var put=function(x){ return (r.id?sb.from('rentals').update(x).eq('id',r.id):sb.from('rentals').insert(x)).select('id'); };
+        /* a database without the time columns yet: save without them */
+        return put(row).then(function(x){ if(x.error&&/start_time|end_time/.test(String(x.error.message||''))){ var y=Object.assign({},row); delete y.start_time; delete y.end_time; return put(y); } return x; }).then(must).then(function(d){ var id=r.id||(d&&d[0]&&d[0].id), due=r.id?Math.max(0,price-(Number(RENT.paid[r.id])||0)):price;
           var pay=v.paynow&&v.paynow!=='bill'&&due>0&&id?sb.rpc('rental_pay',{p_id:id,p_amount:due,p_method:v.paynow}).then(must):Promise.resolve();
           return pay.then(function(){ toast((r.id?'Saved. ':'Booked, '+thb(price)+'. ')+(v.paynow&&v.paynow!=='bill'?'Marked paid.':row.customer_id?'On their bill.':'Not paid yet.')); return rentLoad(); }); }); };
       if(v.price_thb!==''&&v.price_thb!=null) return go(Math.round(Number(v.price_thb)));
