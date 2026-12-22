@@ -4008,6 +4008,8 @@ function rentItemEdit(it){ it=it||{kind:'Motorbike',active:true};
 }
 
 /* the dates of a rental, with the pick up and drop off times when it has them */
+/* the rental price; a database without the hours yet falls back to whole days */
+function rentPriceRpc(q){ return sb.rpc('rental_price',q).then(function(x){ if(x.error&&q.p_from_time) return sb.rpc('rental_price',{p_item:q.p_item,p_from:q.p_from,p_to:q.p_to}); return x; }); }
 function rentWhen(r){ var a=String(r.start_time||'').slice(0,5), b=String(r.end_time||'').slice(0,5); return fmtDate(r.starts_on)+(a?' '+a:'')+' to '+fmtDate(r.ends_on)+(b?' '+b:''); }
 function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var items=(RENT.items||[]).filter(function(x){ return x.active!==false||x.id===r.item_id; }), cs=S.customers.slice().sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
   var it0=rentItem(r.item_id||(items[0]||{}).id), start=r.starts_on||ymd(new Date());
@@ -4015,7 +4017,7 @@ function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var ite
   var HRS=featOn('rental_hours'), nowT=String(new Date().getHours()).padStart(2,'0')+':00', t0=String(r.start_time||'').slice(0,5)||(r.id?'':nowT), t1=String(r.end_time||'').slice(0,5)||(r.id?'':t0);
   var priceTyped=false, rePrice=function(v,set,get){ if(priceTyped) return; var a=get('starts_on'),b=get('ends_on'),ta=HRS?get('start_time'):'',tb=HRS?get('end_time'):''; if(!a||!b||!get('item_id')) return;
     var q={p_item:get('item_id'),p_from:a,p_to:b}; if(ta&&tb){ q.p_from_time=ta; q.p_to_time=tb; }
-    sb.rpc('rental_price',q).then(function(x){ if(!x.error&&x.data!=null) set('price_thb',x.data); },function(){}); };
+    rentPriceRpc(q).then(function(x){ if(!x.error&&x.data!=null) set('price_thb',x.data); },function(){}); };
   var owe0=r.id?rentOwe(r):0, payNote=r.id&&r.price_thb>0?(owe0?' Not paid: '+thb(owe0)+(r.customer_id?', on their bill.':'.'):' Paid.'):'';
   openForm({title:r.id?'Rental':'Rent out',note:r.id?((r.status!=='booked'?(r.status==='out'?'Out since '+fmtDate(String(r.out_at||'').slice(0,10))+'.':'Back.')+(r.signed_at?' Contract signed '+fmtDate(String(r.signed_at).slice(0,10))+'.':''):'')+payNote).trim()||null:null,
     values:{item_id:r.item_id||it0.id,customer_id:r.customer_id||'',guest_name:r.guest_name||'',phone:r.phone||'',starts_on:start,ends_on:r.ends_on||addDays(start,HRS?7:6),start_time:t0,end_time:t1,price_thb:r.price_thb||'',deposit_thb:r.id?r.deposit_thb:(it0.deposit_thb||0),notes:r.notes||''},
@@ -4037,7 +4039,7 @@ function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var ite
           return pay.then(function(){ toast((r.id?'Saved. ':'Booked, '+thb(price)+'. ')+(v.paynow&&v.paynow!=='bill'?'Marked paid.':row.customer_id?'On their bill.':'Not paid yet.')); return rentLoad(); }); }); };
       if(v.price_thb!==''&&v.price_thb!=null) return go(Math.round(Number(v.price_thb)));
       var q={p_item:v.item_id,p_from:v.starts_on,p_to:v.ends_on}; if(HRS&&v.start_time&&v.end_time){ q.p_from_time=v.start_time; q.p_to_time=v.end_time; }
-      return sb.rpc('rental_price',q).then(must).then(function(p){ return go(p||0); }); },
+      return rentPriceRpc(q).then(must).then(function(p){ return go(p||0); }); },
     onDelete:r.id&&r.status==='booked'?function(){ return sb.from('rentals').update({status:'cancelled'}).eq('id',r.id).then(must).then(rentLoad); }:null,
     extraBtn:r.id&&r.signature?['See the signed contract',function(){ rentContract(r); }]:null}); }
 function rentTplText(r,dep){ var it=rentItem(r.item_id);
