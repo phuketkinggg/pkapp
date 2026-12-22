@@ -1041,6 +1041,7 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'rental_hours',g:'Selling',n:'Rentals by the hour',d:'Rentals have a pick up time and a drop off time, and the price is worked out from the hours: at least 1 day, then each extra hour is a share of the day price, never more than one more day. 12:00 to 12:00 the next day is 1 day. Off: rentals are by whole days, the last day included.',tabs:[],def:true,spa:true},
   {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
   {k:'rentals_web',g:'Selling',n:'Rentals online',d:'Customers book and pay for a rental on your website: they choose dates, see what is free and the price, and pay by card or PromptPay. The vehicle is held for 30 minutes while they pay, then it is booked, the customer is added, the rent is in the money taken and the desk gets a notice. The deposit is paid at hand over. Needs Rentals.',tabs:[],def:true},
   {k:'meal_delivery',g:'Selling',n:'Meal plan delivery',d:'Sell meal plans delivered to people anywhere you deliver. You keep the building blocks in Meal plans: every protein, carb, veg, dressing and snack with its portion, calories, macros, price and cost, and set meals made from them. A meal\'s calories, macros and price are always worked out from its parts, so changing one price changes every meal that uses it. Programs (for example weight loss or lean gain) set the calorie change and protein, and packages set the days and the discount.',tabs:['mealplans'],def:false,spa:false},
@@ -1213,7 +1214,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=252; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=253; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3920,7 +3921,7 @@ function custRentals(c){
   var st={booked:'Booked',out:'Out now',back:'Returned'};
   return section('Rentals',null,table([
     {label:'Item',cell:function(r){ var it=rentItem(r.item_id); return (it.name||'Rental')+(it.plate?' ('+it.plate+')':''); }},
-    {label:'Dates',cell:function(r){ return fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on); }},
+    {label:'Dates',cell:function(r){ return rentWhen(r); }},
     {label:'Status',cell:function(r){ return chip(st[r.status]||r.status,r.status==='out'?'warn':r.status==='back'?'ok':null); }},
     {label:'Price',num:true,cell:function(r){ return thb(r.price_thb)||'0 THB'; }},
     {label:'To pay',num:true,cell:function(r){ var o=rentOwe(r); return o?chip(thb(o),'warn'):chip('Paid','ok'); }},
@@ -3948,7 +3949,7 @@ function vRentals(){
   if(!items.length) return head.concat([h('div',{class:'panel pad'},h('p',null,'Add your motorbikes, cars or bicycles first: name, plate, price a day, week and month, and the deposit. Then rent them out here, with a contract the customer signs on the screen.'),btn('Add a vehicle',function(){ rentItemEdit(); },'primary'))]);
   var dueSvc=items.filter(function(it){ return rentDue(it).length; });
   var cardOf=function(r){ var it=rentItem(r.item_id), late=r.status==='out'&&r.ends_on<today, owe=rentOwe(r);
-    return {when:fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on),title:it.name+(it.plate?' '+it.plate:'')+', '+rentWho(r),
+    return {when:rentWhen(r),title:it.name+(it.plate?' '+it.plate:'')+', '+rentWho(r),
       note:[r.status==='out'?(late?'Late, was due back '+fmtDate(r.ends_on):'Due back '+fmtDate(r.ends_on)):'Booked',r.deposit_state==='held'?'Deposit '+thb(r.deposit_thb)+' held':null,owe?'To pay '+thb(owe):null].filter(Boolean).join('. '),
       right:late?chip('Late','bad'):r.status==='out'?chip('Out','ok'):chip('Booked','warn'),
       act:h('div',{class:'row'},r.status==='booked'?btn('Hand over',function(){ rentOut(r); },'primary small'):null,r.status==='out'?btn('Back',function(){ rentBack(r); },'primary small'):null,
@@ -3997,28 +3998,37 @@ function rentItemEdit(it){ it=it||{kind:'Motorbike',active:true};
       .then(function(url){ var x=document.getElementById('f-photo_url'); if(x) x.value=url; toast('Photo added. Tap Save.'); },function(e){ toast(errText(e)); }); }}); document.body.appendChild(inp); inp.click(); },'small'));
 }
 
+/* the dates of a rental, with the pick up and drop off times when it has them */
+function rentWhen(r){ var a=String(r.start_time||'').slice(0,5), b=String(r.end_time||'').slice(0,5); return fmtDate(r.starts_on)+(a?' '+a:'')+' to '+fmtDate(r.ends_on)+(b?' '+b:''); }
 function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var items=(RENT.items||[]).filter(function(x){ return x.active!==false||x.id===r.item_id; }), cs=S.customers.slice().sort(function(a,b){ return String(a.name).localeCompare(String(b.name)); });
   var it0=rentItem(r.item_id||(items[0]||{}).id), start=r.starts_on||ymd(new Date());
+  /* rentals by the hour (feature rental_hours): a pick up and drop off time, priced by the hours (at least a day, extra hours pro rata) */
+  var HRS=featOn('rental_hours'), nowT=String(new Date().getHours()).padStart(2,'0')+':00', t0=String(r.start_time||'').slice(0,5)||(r.id?'':nowT), t1=String(r.end_time||'').slice(0,5)||(r.id?'':t0);
+  var priceTyped=false, rePrice=function(v,set,get){ if(priceTyped) return; var a=get('starts_on'),b=get('ends_on'),ta=HRS?get('start_time'):'',tb=HRS?get('end_time'):''; if(!a||!b||!get('item_id')) return;
+    var q={p_item:get('item_id'),p_from:a,p_to:b}; if(ta&&tb){ q.p_from_time=ta; q.p_to_time=tb; }
+    sb.rpc('rental_price',q).then(function(x){ if(!x.error&&x.data!=null) set('price_thb',x.data); },function(){}); };
   var owe0=r.id?rentOwe(r):0, payNote=r.id&&r.price_thb>0?(owe0?' Not paid: '+thb(owe0)+(r.customer_id?', on their bill.':'.'):' Paid.'):'';
   openForm({title:r.id?'Rental':'Rent out',note:r.id?((r.status!=='booked'?(r.status==='out'?'Out since '+fmtDate(String(r.out_at||'').slice(0,10))+'.':'Back.')+(r.signed_at?' Contract signed '+fmtDate(String(r.signed_at).slice(0,10))+'.':''):'')+payNote).trim()||null:null,
-    values:{item_id:r.item_id||it0.id,customer_id:r.customer_id||'',guest_name:r.guest_name||'',phone:r.phone||'',starts_on:start,ends_on:r.ends_on||addDays(start,6),price_thb:r.price_thb||'',deposit_thb:r.id?r.deposit_thb:(it0.deposit_thb||0),notes:r.notes||''},
-    fields:[{key:'item_id',label:'Vehicle',type:'select',options:items.map(function(x){ return [x.id,x.name+(x.plate?' '+x.plate:'')]; })},
+    values:{item_id:r.item_id||it0.id,customer_id:r.customer_id||'',guest_name:r.guest_name||'',phone:r.phone||'',starts_on:start,ends_on:r.ends_on||addDays(start,HRS?7:6),start_time:t0,end_time:t1,price_thb:r.price_thb||'',deposit_thb:r.id?r.deposit_thb:(it0.deposit_thb||0),notes:r.notes||''},
+    fields:[{key:'item_id',label:'Vehicle',type:'select',onChange:rePrice,options:items.map(function(x){ return [x.id,x.name+(x.plate?' '+x.plate:'')]; })},
       {key:'customer_id',label:'Customer',type:'select',options:[['','Someone new, type the name below']].concat(cs.map(function(c){ return [c.id,c.name+(c.phone?' ('+c.phone+')':'')]; }))},
       {key:'guest_name',label:'Name (someone new)'},{key:'phone',label:'Phone or WhatsApp'},
-      {key:'starts_on',label:'From',type:'date',required:true},{key:'ends_on',label:'Until (last day)',type:'date',required:true},
-      {key:'price_thb',label:'Price (THB)',type:'number',hint:'Leave empty and the app works it out from the vehicle prices.'},{key:'deposit_thb',label:'Deposit (THB)',type:'number'},
+      {key:'starts_on',label:HRS?'Pick up day':'From',type:'date',required:true,onChange:rePrice},{key:'start_time',label:'Pick up time',type:'time',hide:!HRS,onChange:rePrice},
+      {key:'ends_on',label:HRS?'Drop off day':'Until (last day)',type:'date',required:true,onChange:rePrice},{key:'end_time',label:'Drop off time',type:'time',hide:!HRS,onChange:rePrice},
+      {key:'price_thb',label:'Price (THB)',type:'number',onChange:function(){ priceTyped=true; },hint:HRS?'Worked out from the hours: at least 1 day, then extra hours are charged as a share of the day price (12:00 to 12:00 the next day is 1 day). Type a price to change it.':'Leave empty and the app works it out from the vehicle prices.'},{key:'deposit_thb',label:'Deposit (THB)',type:'number'},
       {key:'paynow',label:'The rent',type:'select',hide:!(!r.id||owe0>0),options:[['bill','Not paid yet: on their bill, they pay later']].concat(PAYS.slice(0,4).map(function(p){ return [p[0],'Paid now: '+p[1]]; })),def:'bill',
         hint:'On their bill: it is added to everything else they owe and paid together, for example at check out. Choose Paid now only when the money is taken.'},
       {key:'notes',label:'Notes',type:'textarea',rows:2}],
     saveLabel:r.id?'Save':'Book it',
-    onSave:function(v){ if(!v.customer_id&&String(v.guest_name||'').trim().length<2) return 'Choose the customer or type the name.'; if(v.ends_on<v.starts_on) return 'The last day is before the first day.';
-      var go=function(price){ var row={item_id:v.item_id,customer_id:v.customer_id||null,guest_name:v.customer_id?null:String(v.guest_name).trim(),phone:v.phone||null,starts_on:v.starts_on,ends_on:v.ends_on,price_thb:price,deposit_thb:Math.round(Number(v.deposit_thb)||0),notes:v.notes||null};
+    onSave:function(v){ if(!v.customer_id&&String(v.guest_name||'').trim().length<2) return 'Choose the customer or type the name.'; if(v.ends_on<v.starts_on||(HRS&&v.start_time&&v.end_time&&v.ends_on===v.starts_on&&v.end_time<=v.start_time)) return HRS?'The drop off is before the pick up.':'The last day is before the first day.';
+      var go=function(price){ var row={item_id:v.item_id,customer_id:v.customer_id||null,guest_name:v.customer_id?null:String(v.guest_name).trim(),phone:v.phone||null,starts_on:v.starts_on,ends_on:v.ends_on,price_thb:price,start_time:HRS&&v.start_time?v.start_time:null,end_time:HRS&&v.end_time?v.end_time:null,deposit_thb:Math.round(Number(v.deposit_thb)||0),notes:v.notes||null};
         if(!r.id&&!row.customer_id&&v.paynow==='bill'&&price>0){ /* someone new has no bill yet: the rent stays owed on the rental */ }
         return (r.id?sb.from('rentals').update(row).eq('id',r.id):sb.from('rentals').insert(row)).select('id').then(must).then(function(d){ var id=r.id||(d&&d[0]&&d[0].id), due=r.id?Math.max(0,price-(Number(RENT.paid[r.id])||0)):price;
           var pay=v.paynow&&v.paynow!=='bill'&&due>0&&id?sb.rpc('rental_pay',{p_id:id,p_amount:due,p_method:v.paynow}).then(must):Promise.resolve();
           return pay.then(function(){ toast((r.id?'Saved. ':'Booked, '+thb(price)+'. ')+(v.paynow&&v.paynow!=='bill'?'Marked paid.':row.customer_id?'On their bill.':'Not paid yet.')); return rentLoad(); }); }); };
       if(v.price_thb!==''&&v.price_thb!=null) return go(Math.round(Number(v.price_thb)));
-      return sb.rpc('rental_price',{p_item:v.item_id,p_from:v.starts_on,p_to:v.ends_on}).then(must).then(function(p){ return go(p||0); }); },
+      var q={p_item:v.item_id,p_from:v.starts_on,p_to:v.ends_on}; if(HRS&&v.start_time&&v.end_time){ q.p_from_time=v.start_time; q.p_to_time=v.end_time; }
+      return sb.rpc('rental_price',q).then(must).then(function(p){ return go(p||0); }); },
     onDelete:r.id&&r.status==='booked'?function(){ return sb.from('rentals').update({status:'cancelled'}).eq('id',r.id).then(must).then(rentLoad); }:null,
     extraBtn:r.id&&r.signature?['See the signed contract',function(){ rentContract(r); }]:null}); }
 function rentTplText(r,dep){ var it=rentItem(r.item_id);
