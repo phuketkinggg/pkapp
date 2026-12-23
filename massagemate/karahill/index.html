@@ -1042,6 +1042,7 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'package_sales',g:'Customers',n:'Package sales history',d:'In Packages, a Sold column shows how many of each package were sold. Tap it to see every sale: who bought it, when, the price, whether it is paid and whether it is still running, with dates to choose (this month, last month, last 90 days, all time or your own dates).',tabs:[],def:true,spa:true},
   {k:'active_by_package',g:'Customers',n:'Active members by package',d:'In Customers, Show: Active lists every package with how many people are on it right now (10 group classes, 1 month, DTV and so on). Tap a package to see who is on it.',tabs:[],def:true,spa:true},
   {k:'rental_hours',g:'Selling',n:'Rentals by the hour',d:'Rentals have a pick up time and a drop off time, and the price is worked out from the hours: at least 1 day, then each extra hour is a share of the day price, never more than one more day. 12:00 to 12:00 the next day is 1 day. Off: rentals are by whole days, the last day included.',tabs:[],def:true,spa:true},
   {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
@@ -1216,7 +1217,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=256; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=257; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3396,6 +3397,7 @@ function stayCard(st,day){
   if(st.status==='in') acts.push(btn('Check out',function(){ checkOutStay(st); },'small'));
   if(st.status==='booked'||st.status==='in'||(st.status==='out'&&st.check_out>=addDays(ymd(new Date()),-1))) acts.push(btn('Extend',function(){ extendStay(st); },'small'));
   acts.push(btn('Edit',function(){ editStay(st); },'small'));
+  if(featOn('stay_share')&&(st.status==='booked'||st.status==='in')) acts.push(btn((st.guest_ids||[]).length?'Add another guest':'Add second guest',function(){ stayAddGuest(st); },'small'));
   if(st.status==='booked'||st.status==='in') acts.push(btn(st.welcome_sent_at?'Email again':'Welcome email',function(){ welcomeEmail(st); },'small'));
   var bits=[fmtDate(st.check_in)+' to '+fmtDate(st.check_out)+', '+nights(st)+' night'+(nights(st)===1?'':'s'),(st.room_price_thb!=null?'Room '+thb(st.room_price_thb)+(Number(st.room_paid_thb)>0?', '+thb(st.room_paid_thb)+' paid':'')+'. ':'No room price. ')+(st.settled?'Settled':'To pay '+(thb(Math.max(0,total))||'0 THB'))];
   if(meal){ var mw=mealWord(meal.package_name); bits.push(mw.charAt(0).toUpperCase()+mw.slice(1)+' left: '+left(meal)+(meal.class_limit?' of '+meal.class_limit:'')); }
@@ -3408,6 +3410,7 @@ function stayCard(st,day){
   if(st.notes) bits.push(st.notes);
   if(st.welcome_sent_at) bits.push('Welcome email sent '+fmtDate(String(st.welcome_sent_at).slice(0,10)));
   var tr=st.training_included!==false;
+  if((st.guest_ids||[]).length) bits.push('Also staying: '+st.guest_ids.map(function(id){ return nameOf('customers',id); }).join(', '));
   bits.push(tr?'Group Muay Thai included for 1 person (morning class only on the leaving day)':'No training included');
   if(featOn('stay_refund')&&st.status!=='out') acts.push(btn(st.status==='cancelled'?'Refund':'Cancel and refund',function(){ stayRefundDlg(st); },'small'));
   if(st.status!=='out'&&st.status!=='cancelled') acts.push(btn(tr?'Remove training':'Add training',function(){ setStay(st,{training_included:!tr},tr?'Training taken off this stay.':'Group Muay Thai added to this stay.'); setTimeout(function(){ reload('purchases'); },700); },'small'));
@@ -3443,6 +3446,18 @@ function srcClass(st){
   if(n.indexOf('agoda')>=0) return 'src-agoda';
   if(n.indexOf('direct')>=0) return 'src-direct';
   return 'src-other';
+}
+/* a second guest in the room: add them as a customer (or find them) and link them to the stay, so they can check in under their own
+   name and buy on the room's bill. Group training bought for the second guest moves to their name (stay_share). */
+function stayAddGuest(st){
+  openForm({title:'Add a guest to '+nameOf('rooms',st.room_id),note:'For the other person staying in the room. They get their own name in the app, can check in for training (when it was bought for them, it moves to their name), and what they buy can go on this room\u2019s bill.',saveLabel:'Add guest',
+    fields:[{key:'name',label:'Full name',required:true},{key:'email',label:'Email',type:'email'},{key:'phone',label:'Phone or WhatsApp'}],
+    onSave:function(v){ var em=String(v.email||'').trim().toLowerCase(), ph=String(v.phone||'').trim(), nm=String(v.name||'').trim();
+      if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return 'That email does not look right.';
+      return ncSave({row:{name:nm,email:em||null,phone:ph||null,tier:'train',price_group:'standard'}}).then(function(cid){
+        if(cid===st.customer_id) throw new Error('The stay is already under their name.');
+        return sb.rpc('stay_share',{p_stay:st.id,p_customer:cid,p_on:true}).then(must); })
+        .then(function(){ return Promise.all([reload('stays'),reload('purchases')]); }).then(function(){ toast(nm+' added to the room. They can now check in under their own name.'); }); }});
 }
 function stayDialog(st){
   var day=ymd(new Date()), it=stayCard(st,day), close=function(){ $dlg.close(); };
@@ -11736,6 +11751,28 @@ function ttTemplates(){
       t.days.forEach(function(d){ t.slots.forEach(function(sl){ rows.push({day:d,time:sl[0],end:sl[1],title:sl[2]}); }); });
       (t.extra||[]).forEach(function(e){ rows.push({day:e[0],time:e[1],end:e[2],title:e[3]}); });
       return rows.reduce(function(pr,r){ return pr.then(function(){ return save('classes',null,Object.assign(r,{discipline:x.discipline,coach_ids:[],no_checkin:false,blocks_privates:false})); }); },Promise.resolve()).then(function(){ return reload('classes'); }); }}); }
+/* package sales (feature package_sales): every sale of a package, who bought it and when, with dates to choose */
+function pkgSold(p){ return (S.purchases||[]).filter(function(x){ return x.package_id?x.package_id===p.id:x.package_name===p.name; }); }
+function pkgSales(p,from,to){
+  var all=pkgSold(p), today=ymd(new Date()); from=from||''; to=to||'';
+  var list=sortBy(all.filter(function(x){ var d=x.purchased_on||''; return (!from||d>=from)&&(!to||d<=to); }),'purchased_on').reverse();
+  var live=list.filter(function(x){ return !x.cancelled&&!x.refunded_at; }), total=live.reduce(function(t,x){ return t+(Number(x.price_thb)||0); },0);
+  var close=function(){ $dlg.close(); }, re=function(a,b){ pkgSales(p,a,b); };
+  var fIn=h('input',{type:'date',value:from,'aria-label':'From'}), tIn=h('input',{type:'date',value:to,'aria-label':'To'});
+  var m0=today.slice(0,8)+'01', lm=addDays(m0,-1).slice(0,8)+'01';
+  var box=h('div',{class:'billbox'},h('h2',null,p.name),
+    h('p',{class:'sub'},live.length+' sold'+(from||to?' '+(from?'from '+fmtDate(from):'')+(to?' to '+fmtDate(to):''):' in all')+', '+thb(total)+(list.length>live.length?'. '+(list.length-live.length)+' cancelled or refunded not counted.':'.')),
+    h('div',{class:'row wrap'},btn('This month',function(){ re(m0,''); },'small'),btn('Last month',function(){ re(lm,addDays(m0,-1)); },'small'),btn('Last 90 days',function(){ re(addDays(today,-90),''); },'small'),btn('All time',function(){ re('',''); },'small')),
+    h('div',{class:'row wrap'},h('label',null,'From ',fIn),h('label',null,'To ',tIn),btn('Show',function(){ re(fIn.value,tIn.value); },'small')),
+    table([{label:'Bought',cell:function(x){ return fmtDate(x.purchased_on); }},
+      {label:'Customer',cell:function(x){ var c=byId('customers',x.customer_id); return c?linkBtn(c.name,function(){ close(); openCustomer(c.id); }):''; }},
+      {label:'Price',num:true,cell:function(x){ return thb(x.price_thb); }},
+      {label:'Paid',cell:function(x){ var ow=owedOf(x); return !ow?chip('Paid','ok'):chip('Owes '+thb(ow),'warn'); }},
+      {label:'Status',cell:function(x){ return x.refunded_at?chip('Refunded','bad'):x.cancelled?chip('Cancelled','bad'):stateChip(stateOf(x,today)); }}],list,'No sales in these dates.'),
+    h('div',{class:'factions'},h('span'),btn('Close',close)));
+  $dlg.replaceChildren(box);
+  if($dlg.showModal) $dlg.showModal(); else $dlg.setAttribute('open','');
+}
 function vPackages(){
   return [pageHead('Packages',SPA?'Packs of visits customers buy upfront, like 10 gel nail visits or 5 massages. Pay an appointment from a pack on the board.':'What you sell, and the rules the check in follows.',h('div',{class:'row'},SPA?null:btn('Start from a template',pkgTemplates),btn(SPA?'Add pack':'Add package',function(){ editPackage(); },'primary'))),upgSection(),
     table([
@@ -11751,7 +11788,8 @@ function vPackages(){
       {label:'Valid for',num:true,cell:function(p){return p.duration_days?p.duration_days+' days':'No expiry';}},
       {label:'Must start within',num:true,cell:function(p){return p.start_within_days?p.start_within_days+' days':'';}},
       {label:'Clock starts',cell:function(p){return p.clock==='purchase'?'When bought':'First class';}},
-      {label:'On sale',cell:function(p){return p.active===false?chip('Off'):chip('On','ok');}}],
+      {label:'On sale',cell:function(p){return p.active===false?chip('Off'):chip('On','ok');}},
+      featOn('package_sales')?{label:'Sold',num:true,cell:function(p){ var n=pkgSold(p).length; return n?linkBtn(n+' sold',function(){ pkgSales(p); }):'0'; }}:null].filter(Boolean),
       sortBy(S.packages,'name'),'No packages yet. Add your first package, for example a single class or a monthly pass.')];
 }
 /* grading levels (feature grading): the levels are in app_settings 'grading' ({levels:[{name,hours,months}]}). Classes ticked
