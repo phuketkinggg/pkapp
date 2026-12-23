@@ -1217,7 +1217,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=257; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=258; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3450,8 +3450,9 @@ function srcClass(st){
 /* a second guest in the room: add them as a customer (or find them) and link them to the stay, so they can check in under their own
    name and buy on the room's bill. Group training bought for the second guest moves to their name (stay_share). */
 function stayAddGuest(st){
-  openForm({title:'Add a guest to '+nameOf('rooms',st.room_id),note:'For the other person staying in the room. They get their own name in the app, can check in for training (when it was bought for them, it moves to their name), and what they buy can go on this room\u2019s bill.',saveLabel:'Add guest',
-    fields:[{key:'name',label:'Full name',required:true},{key:'email',label:'Email',type:'email'},{key:'phone',label:'Phone or WhatsApp'}],
+  var mainNm=nameOf('customers',st.customer_id)||'Guest', nth=(st.guest_ids||[]).length+2;
+  openForm({title:'Add a guest to '+nameOf('rooms',st.room_id),values:{name:mainNm+' '+nth},note:'For the other person staying in the room. They get their own name in the app, can check in for training (when it was bought for them, it moves to their name), and what they buy can go on this room\u2019s bill.',saveLabel:'Add guest',
+    fields:[{key:'name',label:'Name',required:true,hint:'The main guest\u2019s name and a number, so you always know whose room they are in. Change it to their own name if you like.'},{key:'email',label:'Email',type:'email'},{key:'phone',label:'Phone or WhatsApp'}],
     onSave:function(v){ var em=String(v.email||'').trim().toLowerCase(), ph=String(v.phone||'').trim(), nm=String(v.name||'').trim();
       if(em&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return 'That email does not look right.';
       return ncSave({row:{name:nm,email:em||null,phone:ph||null,tier:'train',price_group:'standard'}}).then(function(cid){
