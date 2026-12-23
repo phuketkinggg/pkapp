@@ -927,6 +927,21 @@ window.PK_TEXTS=[{
 "label": "Text: Yes. Pangea Resort has lakeside bungalows...",
 "text": "Yes. Pangea Resort has lakeside bungalows one minute from the gym, for short and long stays, with special 6 month DTV packages. Message us for details.",
 "multi": true},{
+"id": "dtv_t58",
+"page": "DTV",
+"label": "Title: Can I pay a deposit?",
+"text": "Can I pay a deposit?",
+"multi": false},{
+"id": "dtv_t59",
+"page": "DTV",
+"label": "Text: We do not release any paperwork...",
+"text": "We do not release any paperwork until your course is paid in full. The outcome of your DTV application has no bearing on buying a Muay Thai course: we sell Muay Thai courses, not paperwork.",
+"multi": true},{
+"id": "dtv_t60",
+"page": "DTV",
+"label": "Text: Please do not ask for deals...",
+"text": "Please do not ask for deals, discounts or offers other than the ones shown on this page. We keep our prices reasonable and fair so that you can get your DTV visa. We understand there is a small risk, so we created the Lite courses to keep it low. Once your visa is approved, you can upgrade to the Unlimited course by paying the difference.",
+"multi": true},{
 "id": "blog_t01",
 "page": "Blog",
 "label": "Small label: Blog",
