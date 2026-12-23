@@ -1041,6 +1041,7 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'private_repeat',g:'Privates',n:'Repeat a private every day',d:'When you book a private you can choose Repeat every day until, and leave out Saturdays or Sundays. It books the same coach and time on every day, checks the coach is free on all of them and that a pack has enough sessions.',tabs:[],def:true,spa:true},
   {k:'package_sales',g:'Customers',n:'Package sales history',d:'In Packages, a Sold column shows how many of each package were sold. Tap it to see every sale: who bought it, when, the price, whether it is paid and whether it is still running, with dates to choose (this month, last month, last 90 days, all time or your own dates).',tabs:[],def:true,spa:true},
   {k:'active_by_package',g:'Customers',n:'Active members by package',d:'In Customers, Show: Active lists every package with how many people are on it right now (10 group classes, 1 month, DTV and so on). Tap a package to see who is on it.',tabs:[],def:true,spa:true},
   {k:'rental_hours',g:'Selling',n:'Rentals by the hour',d:'Rentals have a pick up time and a drop off time, and the price is worked out from the hours: at least 1 day, then each extra hour is a share of the day price, never more than one more day. 12:00 to 12:00 the next day is 1 day. Off: rentals are by whole days, the last day included.',tabs:[],def:true,spa:true},
@@ -1216,7 +1217,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=258; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=259; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1982,6 +1983,8 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
     {key:'minutes',label:'Blocks the coach for',type:'select',def:'60',options:[['60','1 hour (standard)'],['90','1 hour 30 minutes'],['120','2 hours'],['150','2 hours 30 minutes'],['180','3 hours'],['240','4 hours'],['300','5 hours']],
       hint:'Make it longer when the private includes transport or runs over. The coach cannot be booked for anything else in that time.',onChange:freeNow},
     {key:'free_note',label:'Coach availability',type:'info'},
+    {key:'x_rep_to',label:'Repeat every day until',type:'date',hide:!!p.id||!featOn('private_repeat'),hint:'Optional. Books the same coach and time every day from the date above to this day, for example a private every day for 2 weeks.'},
+    {key:'x_rep_skip',label:'Days to leave out',type:'checks',hide:!!p.id||!featOn('private_repeat'),options:[['0','Sunday'],['6','Saturday']],def:[]},
     {key:'purchase_id',label:'Paid with',type:'select',options:packOpts(cid0,p),def:'',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
     {key:'source_id',label:'Where the booking came from',type:'select',options:opts(src,'Other'),def:first?first.id:'',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
     {key:'x_gross',label:'Total received (THB)',type:'number',hide:!exOn||!!p.purchase_id,hint:'Everything paid for this booking, after any agency fee. Type it, and the private amount is the total minus the extras.',onChange:function(v,set,get,o,show){ set('price_thb',Math.max(0,(Number(v)||0)-adds.sum())); px.re(set,get,show); }},
@@ -1998,6 +2001,15 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
       var today=ymd(new Date());
       if(v.date<today&&(!p.id||p.date!==v.date)&&me.role!=='manager') return 'Only a manager can add a private on a past date.';
       if(!p.id&&v.date<today&&v.status==='confirmed') v.status='done';
+      /* repeat every day (feature private_repeat): every date from the first day to the last, leaving out the days ticked */
+      var repDays=[v.date];
+      if(!p.id&&featOn('private_repeat')&&v.x_rep_to){ if(v.x_rep_to<v.date) return 'Repeat until is before the first day.';
+        var skip=(v.x_rep_skip||[]).map(Number); repDays=[]; for(var rd=v.date;rd<=v.x_rep_to;rd=addDays(rd,1)){ if(skip.indexOf(parseYmd(rd).getDay())<0) repDays.push(rd); }
+        if(repDays.length>62) return 'Repeat for at most 2 months at a time.'; if(!repDays.length) return 'No days left to book. Check the days left out.';
+        if(v.status==='confirmed'||v.status==='done'){ var clash=repDays.filter(function(d){ return coachBusy(v.coach_id,d,v.time,null,v.minutes); });
+          if(clash.length) return nameOf('staff',v.coach_id)+' is not free at '+v.time+' on '+clash.slice(0,6).map(fmtDate).join(', ')+(clash.length>6?' and '+(clash.length-6)+' more':'')+'. Choose another time or coach, or leave those days out.'; }
+        if(v.purchase_id){ var rpk=byId('purchases',v.purchase_id); if(rpk){ var lft=rpk.class_limit-packUsed(rpk,null); if(lft<repDays.length) return 'That pack has '+lft+' sessions left, and this books '+repDays.length+'. Choose fewer days or another way to pay.';
+          if(rpk.expires_on&&repDays[repDays.length-1]>rpk.expires_on) return 'That pack expires on '+fmtDate(rpk.expires_on)+'. Repeat until then at the latest.'; } } }
       if(v.status==='confirmed'||v.status==='done'){ var busy=coachBusy(v.coach_id,v.date,v.time,p.id?[p.id].concat(S.privates.filter(function(x){ return x.lead_id===p.id; }).map(function(x){ return x.id; })):null,v.minutes); if(busy) return busy+' See the times above.'; }
       var xc=featOn('private_team')?(v.x_coaches||[]).filter(function(i){ return i!==v.coach_id; }):null, xp=featOn('private_team')?peoplePick.ids().filter(function(i){ return i!==v.customer_id; }):null;
       var grp=p.id?[p.id].concat(S.privates.filter(function(x){ return x.lead_id===p.id; }).map(function(x){ return x.id; })):[];
@@ -2008,7 +2020,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
         if(!pack||pack.customer_id!==v.customer_id) return 'That pack belongs to a different customer.';
         if(v.status!=='cancelled'&&pack.class_limit-packUsed(pack,p.id)<=0) return 'That pack has no sessions left.';
         if(v.status!=='cancelled'&&pack.expires_on&&v.date>pack.expires_on) return 'That pack expired on '+fmtDate(pack.expires_on)+'. Book a date before then.'; }
-      var coach=byId('staff',v.coach_id), body=Object.assign({},p,v); body.coach_share_thb=v.coach_share_thb===''||v.coach_share_thb==null?null:Math.round(Number(v.coach_share_thb)); delete body.pack_note; delete body.free_note; delete body.rate_note; delete body.x_coaches; delete body.x_share; delete body.x_people; delete body.x_gross; delete body.x_adds; delete body.x_adds_sum; delete body.lead_id; if(xp) body.also_customers=xp; body.minutes=Number(v.minutes)||60;
+      var coach=byId('staff',v.coach_id), body=Object.assign({},p,v); body.coach_share_thb=v.coach_share_thb===''||v.coach_share_thb==null?null:Math.round(Number(v.coach_share_thb)); delete body.pack_note; delete body.free_note; delete body.rate_note; delete body.x_coaches; delete body.x_share; delete body.x_people; delete body.x_rep_to; delete body.x_rep_skip; delete body.x_gross; delete body.x_adds; delete body.x_adds_sum; delete body.lead_id; if(xp) body.also_customers=xp; body.minutes=Number(v.minutes)||60;
       var x=v.purchase_id?{fee:0,tax:0}:pxOf(v); body.fee_thb=x.fee; body.tax_thb=x.tax; body.price_thb=Math.round(Number(v.price_thb)||0)+x.fee+x.tax;
       var ad=exOn&&!v.purchase_id?adds.list():[]; body.adds=ad; body.price_thb+=ad.reduce(function(t,a){ return t+a.thb; },0);
       if(v.purchase_id){ body.paid=true; var pk=byId('purchases',v.purchase_id); if(pk) body.price_thb=perSession(pk); }
@@ -2019,7 +2031,12 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
       var roomPack=v.method==='room'&&v.purchase_id?byId('purchases',v.purchase_id):null; if(roomPack&&(Number(roomPack.paid_thb)||0)>=(Number(roomPack.price_thb)||0)) roomPack=null;
       /* an extra coach who is now the main coach comes off the extra list first, so the times do not clash */
       var pre=p.id&&xc&&S.privates.some(function(x){ return x.lead_id===p.id&&x.coach_id===v.coach_id; })?teamSet(p.id):null;
-      return Promise.resolve(pre).then(function(){ return save('privates',p.id,body); }).then(function(nid){ return Promise.resolve(teamSet(p.id||nid)).then(function(){ return nid; }); }).then(function(r){
+      var more=repDays.slice(1);
+      return Promise.resolve(pre).then(function(){ return save('privates',p.id,body); }).then(function(nid){ return Promise.resolve(teamSet(p.id||nid)).then(function(){ return nid; }); })
+        .then(function(nid){ if(!more.length) return nid;
+          /* the other days of a repeat, one after another */
+          var chain=Promise.resolve(); more.forEach(function(d){ chain=chain.then(function(){ var b=Object.assign({},body,{date:d}); delete b.id; return save('privates',null,b).then(function(id2){ return teamSet(id2); }); }); });
+          return chain.then(function(){ setTimeout(function(){ toast('Booked '+repDays.length+' privates, '+fmtDate(repDays[0])+' to '+fmtDate(repDays[repDays.length-1])+'.'); },80); return nid; }); }).then(function(r){
         /* a pack that is not paid yet, with Charge to room: the pack price goes on the room bill */
         if(roomPack) return sb.rpc('package_to_room',{p_id:roomPack.id}).then(must).then(function(){ return reload('purchases'); }).then(function(){ return Promise.all([reload('charges'),reload('stays')]); }).then(function(){ setTimeout(function(){ toast(roomPack.package_name+', '+thb(roomPack.price_thb)+', is on the room bill.'); },60); return r; });
         if(v.method==='room'&&!v.purchase_id) setTimeout(function(){ reload('charges'); },400); return r; }); },
