@@ -1042,6 +1042,7 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'active_by_package',g:'Customers',n:'Active members by package',d:'In Customers, Show: Active lists every package with how many people are on it right now (10 group classes, 1 month, DTV and so on). Tap a package to see who is on it.',tabs:[],def:true,spa:true},
   {k:'rental_hours',g:'Selling',n:'Rentals by the hour',d:'Rentals have a pick up time and a drop off time, and the price is worked out from the hours: at least 1 day, then each extra hour is a share of the day price, never more than one more day. 12:00 to 12:00 the next day is 1 day. Off: rentals are by whole days, the last day included.',tabs:[],def:true,spa:true},
   {k:'rentals',g:'Selling',n:'Rentals',d:'Rent out motorbikes, cars, bicycles or anything by the day, week or month. A calendar so nothing is rented twice, hand over with a contract the customer signs on the screen, passport, licence, km and deposit, return with the deposit given back or kept, rent in the money taken, a GPS tracker link, and a service and repair log with service, insurance and tax reminders on Today.',tabs:['rentals'],def:false},
   {k:'rentals_web',g:'Selling',n:'Rentals online',d:'Customers book and pay for a rental on your website: they choose dates, see what is free and the price, and pay by card or PromptPay. The vehicle is held for 30 minutes while they pay, then it is booked, the customer is added, the rent is in the money taken and the desk gets a notice. The deposit is paid at hand over. Needs Rentals.',tabs:[],def:true},
@@ -1215,7 +1216,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=254; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=255; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -11564,13 +11565,16 @@ function vCustomers(){
   loadCStats();
   var q=ui.cq.trim().toLowerCase(), show=ui.cshow||'all', mgr=me&&me.role==='manager', staffish=me&&(me.role==='manager'||me.role==='front_desk');
   var out=runningOut(day), outIds=Object.keys(out), since=memberSince();
-  var activePk={}; S.purchases.forEach(function(p){ if(p.customer_id&&!activePk[p.customer_id]&&!(p.covers&&!p.covers.length)&&stateOf(p,day).ok) activePk[p.customer_id]=p; });
+  var activePk={}, activeAll={}; S.purchases.forEach(function(p){ if(p.customer_id&&!(p.covers&&!p.covers.length)&&!p.cancelled&&!p.refunded_at&&stateOf(p,day).ok){ if(!activePk[p.customer_id]) activePk[p.customer_id]=p; (activeAll[p.customer_id]=activeAll[p.customer_id]||[]).push(p); } });
+  /* active members by package (feature active_by_package): how many people are on each package right now, tap one to see who */
+  var BYPK=featOn('active_by_package'), pkCount={}; if(BYPK) Object.keys(activeAll).forEach(function(cid){ var cu=byId('customers',cid); if(!cu||cu.is_agency) return; var seen={}; activeAll[cid].forEach(function(p){ var n=p.package_name||'Package'; if(!seen[n]){ seen[n]=1; pkCount[n]=(pkCount[n]||0)+1; } }); });
+  if(ui.cpk&&!pkCount[ui.cpk]) ui.cpk='';
   var localVisits={}; S.checkin_days.forEach(function(d){ (d.entries||[]).forEach(function(e){ if(e.customer_id) localVisits[e.customer_id]=(localVisits[e.customer_id]||0)+1; }); });
   function visitsOf(x){ var st=cStat(x.id); return st?st.visits:(localVisits[x.id]||0); }
   function spentOf(x){ var st=cStat(x.id); return st?st.spent:0; }
   var list=brShow(S.customers,'home_branch').filter(function(x){ return !q||[x.name,x.email,x.phone].join(' ').toLowerCase().indexOf(q)>=0; });
   if(show!=='all') list=list.filter(function(x){ return !x.is_agency; });
-  if(show==='active') list=list.filter(function(x){ return activePk[x.id]; });
+  if(show==='active') list=list.filter(function(x){ return activePk[x.id]&&(!BYPK||!ui.cpk||(activeAll[x.id]||[]).some(function(p){ return p.package_name===ui.cpk; })); });
   if(show==='fighters'){ list=list.filter(function(x){ return x.is_fighter; }); if(!FIGHTS&&!ui.fightsBusy) loadFights(); }
   if(show==='out') list=list.filter(function(x){ return out[x.id]; });
   if(show==='newest'||show==='oldest') list=list.filter(function(x){ return since[x.id]; });
@@ -11600,7 +11604,7 @@ function vCustomers(){
       list,'No fighters yet. Open a customer, tap Edit and tick Fighter.')];
   var cols=[
       {label:'Name',cell:function(x){return [linkBtn(x.name,function(){ openCustomer(x.id); }),newTag(x),exChip(x),x.is_fighter?[' ',chip('Fighter'+(x.fighter_name?': '+x.fighter_name:''))]:null,x.is_agency?[' ',chip('Agency')]:null,out[x.id]&&show!=='out'?[' ',chip('Running out','warn')]:null];}},
-      {label:'Package',cell:function(x){ if(out[x.id]) return [out[x.id].p.package_name,' ',chip(out[x.id].why,'warn')]; var a=activePk[x.id]; return a?a.package_name:chip('None active'); }},
+      {label:'Package',cell:function(x){ if(out[x.id]) return [out[x.id].p.package_name,' ',chip(out[x.id].why,'warn')]; var a=activePk[x.id]; if(BYPK&&activeAll[x.id]&&activeAll[x.id].length>1) return activeAll[x.id].map(function(p){ return p.package_name; }).filter(function(n,i,arr){ return arr.indexOf(n)===i; }).join(', '); return a?a.package_name:chip('None active'); }},
       {label:'With us since',cell:function(x){ return since[x.id]?fmtDate(since[x.id]):''; }},
       {label:'Visits',num:true,cell:function(x){ var st=cStat(x.id); return st?(st.visits+(st.visits_30?' ('+st.visits_30+' this month)':'')):String(localVisits[x.id]||0); }},
       {label:'Last visit',cell:function(x){ var st=cStat(x.id); return st&&st.last_visit?fmtDate(st.last_visit):''; }},
@@ -11618,6 +11622,8 @@ function vCustomers(){
     (function(){ var due=q?[]:reviewDue(); return due.length?h('div',{class:'panel pad'},h('b',null,'Ask for a Google review'),h('p',{class:'sub'},'These people are a week or two in, or just checked out. One tap opens WhatsApp with the review link ready to send.',me&&me.role==='manager'?[' ',linkBtn('Change the message',editReviewMsg)]:null),
       h('div',{class:'row',style:'flex-wrap:wrap'},due.map(function(d){ return btn(d.c.name+' ('+d.why+')',function(){ reviewAsk(d.c); },'small'); }))):null; })(),
     h('div',{class:'row wrap'},h('input',{id:'cq',class:'search',type:'search',placeholder:'Search customers',value:ui.cq,'aria-label':'Search customers',oninput:function(ev){ ui.cq=ev.target.value; schedule(); }}),showSel,show!=='all'?h('span',{class:'sub'},list.length+' '+(list.length===1?'person':'people')):null),
+    show==='active'&&BYPK&&Object.keys(pkCount).length?h('div',{class:'panel pad'},h('small',null,'Active members by package. Tap one to see who.'),h('div',{class:'row wrap',style:'margin-top:8px'},
+      [btn('All ('+Object.keys(activeAll).filter(function(cid){ var cu=byId('customers',cid); return cu&&!cu.is_agency; }).length+')',function(){ ui.cpk=''; schedule(); },!ui.cpk?'primary small':'small')].concat(Object.keys(pkCount).sort(function(a,b){ return pkCount[b]-pkCount[a]||(a<b?-1:1); }).map(function(n){ return btn(n+' ('+pkCount[n]+')',function(){ ui.cpk=ui.cpk===n?'':n; schedule(); },ui.cpk===n?'primary small':'small'); })))):null,
     show==='out'?h('p',{class:'sub'},'Remind on WhatsApp opens a message about renewing. You can change it before you send.',mgr?[' ',linkBtn('Change the message',editRenewMsg)]:null):null,
     table(cols,list,q?'No customer matches that search.':show!=='all'?'Nobody in '+label.toLowerCase()+' right now.':'No customers yet. Add your first customer to start selling packages and checking people in.')
   ];
