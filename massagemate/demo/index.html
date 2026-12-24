@@ -4763,7 +4763,7 @@ function chatRefresh(){
   },function(){ CHAT.busy=false; });
 }
 /* the unread count on the tab is checked every 30 seconds, and the list every 10 seconds while it is on screen */
-setInterval(function(){ if(chatOn()&&!CHAT.open&&(ui.tab==='chat'||Date.now()-(CHAT.at||0)>30000)){ CHAT.at=Date.now(); chatRefresh(); } },10000);
+setInterval(function(){ if(document.visibilityState==='hidden') return; if(chatOn()&&!CHAT.open&&(ui.tab==='chat'?Date.now()-(CHAT.at||0)>15000:Date.now()-(CHAT.at||0)>60000)){ CHAT.at=Date.now(); chatRefresh(); } },10000);
 function chatTime(at){
   var d=new Date(at), now=new Date();
   return d.toDateString()===now.toDateString()?d.toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}):d.toLocaleDateString(LOC(),{day:'numeric',month:'short'})+' '+d.toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'});
@@ -14504,7 +14504,7 @@ function enterKiosk(){
   TABS=[]; ui.tab='kiosk'; ui.kq=''; ui.kc=null; ui.kdone=null; ui.kerr='';
   try{ history.replaceState(null,'','#'); history.pushState({kiosk:1},'','#desk'); }catch(e){}
   try{ if(document.documentElement.requestFullscreen&&!document.fullscreenElement) document.documentElement.requestFullscreen().catch(function(){}); }catch(e){}
-  clearInterval(kRefresh); kRefresh=setInterval(function(){ if(ui.tab==='kiosk'&&!ui.kc&&!ui.kdone) loadAll().catch(function(){}); },60000);
+  clearInterval(kRefresh); kRefresh=setInterval(function(){ if(ui.tab==='kiosk'&&!ui.kc&&!ui.kdone&&document.visibilityState!=='hidden') loadAll().catch(function(){}); },300000); /* every 5 minutes: a full reload every minute on a tablet left on all day was the heaviest load on the server */
   schedule();
 }
 /* desk mode stays put: a back swipe on a trackpad or phone, or the Back key, does not leave it (only Leave desk mode with the password does) */
