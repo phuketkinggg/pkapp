@@ -18,7 +18,7 @@ APP = "https://app.phuketking.com/"
 DOMAIN = "https://www.phuketking.com" if LIVE else "https://new.phuketking.com"
 # app pages merged into a full page: not drawn any more, their address forwards to the full page
 MERGED = {"muay-thai-for-beginners-phuket": "beginners-muay-thai"}
-PAGES = ["index.html", "about.html", "prices.html", "dtv.html", "shop.html", "blog.html", "post.html", "wellness.html", "beginners-muay-thai.html", "muay-thai-phuket.html", "train.html", "partners.html", "fighters.html", "education.html", "muay-thai-basics.html", "course.html", "technique.html", "page.html", "privacy.html", "terms.html", "th.html", "404.html", "around-pangea.html", "rentals.html", "tickets.html"]
+PAGES = ["index.html", "about.html", "prices.html", "raffle.html", "dtv.html", "shop.html", "blog.html", "post.html", "wellness.html", "beginners-muay-thai.html", "muay-thai-phuket.html", "train.html", "partners.html", "fighters.html", "education.html", "muay-thai-basics.html", "course.html", "technique.html", "page.html", "privacy.html", "terms.html", "th.html", "404.html", "around-pangea.html", "rentals.html", "tickets.html"]
 ASSETS = ["site.css", "site.js", "chat.js", "reviews.js", "qrcode.js", "checkout.js", "privpick.js", "photos.js", "texts.js", "tour.js", "pano.js", "vendor", "img"]
 
 def fix_pk(html):
