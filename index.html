@@ -1175,6 +1175,8 @@ var FEATURES=[
   {k:'phone_whatsapp',g:'Customers',n:'Phone numbers are WhatsApp numbers',d:'The customer phone is their WhatsApp number, always saved with the country code (+66, +44 and so on), so WhatsApp messages and reminders reach them. Type it with a + or choose the country.',def:true,spa:true},
   {k:'private_new_cust',g:'Customers',n:'Add a new customer while booking a private',d:'In Book a private, choose + New customer at the top of the customer list to type their name, email and WhatsApp number, without leaving the booking.',def:true,spa:true},
   {k:'auto_msgs',g:'Messages',n:'Automatic messages by group',d:'Customers go into groups by tag, by themselves (room guests, one private, package members, agency guests) or by hand. Each group gets its own messages, in your own words: a welcome when they book, a note before they come, and a thank you after. By WhatsApp, email or both. Messages, Automatic messages.',def:false,spa:false},
+  {k:'store_owned',g:'Training',n:'Courses people have open in the phone apps',d:'In the iPhone and Android apps, courses are not sold, but a course someone already has (bought on your website, given by the team, or free with a package) opens in full, with no prices. Only their own courses show.',def:true,spa:true},
+  {k:'course_restart',g:'Training',n:'Start a course again',d:'Customers can start a course again from the beginning: the ticks come off and lessons that open day by day open again from that day.',def:true,spa:true},
   {k:'wa_reminders',g:'Messages',n:'WhatsApp reminders before bookings',d:'A set time before a private (and an agency group class), the customer gets a WhatsApp reminder from your business number, and it shows in their WhatsApp chat. Needs WhatsApp connected and the reminder message approved by WhatsApp. Messages, Reminders.',def:false,spa:false},
   {k:'booking_push',g:'Messages',n:'Notifications for new bookings',d:'Staff phones get a notification for every new booking that did not come from the team: a private, a room, a package bought online, or a group class guest from an agency. Choose who gets them and for what in Messages, Booking notifications. Each person turns notifications on once on their own phone.',def:true,spa:true},
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
@@ -1259,7 +1261,7 @@ document.addEventListener('visibilitychange',function(){ try{ if(typeof sb==='un
    The website, the web app and Android keep them. */
 var IOS_DIGITAL=['courses','course_offer'];
 function iosStore(){ try{ return inStoreApp()&&window.Capacitor.getPlatform&&window.Capacitor.getPlatform()==='ios'; }catch(e){ return false; } }
-function featOn(k){ if(IOS_DIGITAL.indexOf(k)>=0&&FEAT.ios_digital!==true&&iosStore()&&!(k==='courses'&&FEAT.ios_iap===true)) return false; var f=FEATURES.filter(function(x){ return x.k===k; })[0]; if(platLocked(k)) return platCfg().lock[k]; if(typeof FEAT[k]==='boolean') return FEAT[k]; return f?featDef(f):true; }
+function featOn(k){ if(IOS_DIGITAL.indexOf(k)>=0&&FEAT.ios_digital!==true&&iosStore()&&!(k==='courses'&&(FEAT.ios_iap===true||FEAT.store_owned!==false))) return false; var f=FEATURES.filter(function(x){ return x.k===k; })[0]; if(platLocked(k)) return platCfg().lock[k]; if(typeof FEAT[k]==='boolean') return FEAT[k]; return f?featDef(f):true; }
 /* Settings, Languages: see how any text reads in Thai and Myanmar and fix it. Fixes are kept in app_settings i18n_fix and win over the built-in words */
 var LANGED={q:'',th:null,my:null,ru:null,ko:null,fix:null};
 function langLoadAll(){ ['th','my','ru','ko'].forEach(function(l){ if(LANGED[l]||!featOn('lang_'+l)) return; LANGED[l]={}; if(window['I18N_'+l]){ LANGED[l]=window['I18N_'+l].d; return; }
@@ -1286,7 +1288,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=268; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=269; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5994,7 +5996,7 @@ function cofDetails(o){
 function cmNone(){
   if(!COF.list&&!COF.busy) cofLoad();
   if(featOn('courses')&&!CRS.list&&!CRS.busy) crsLoad();
-  var offers=COF.list||[], buy=noCrs()?[]:(CRS.list||[]).filter(function(c){ return !c.open; });
+  var offers=COF.list||[], buy=noCrs()||crsOwnedOnly()?[]:(CRS.list||[]).filter(function(c){ return !c.open; });
   var ask=btn('Chat with reception',function(){ cmAsk(''); },'primary');
   return [pageHead('Coaching',''),
     h('div',{class:'panel pad cmnone'},h('b',null,'No coaching added yet'),h('p',{class:'sub'},'With coaching you get a coach who follows you: weekly steps, workouts, food and weight, all in this tab.'),h('div',{class:'row'},ask)),
@@ -6016,14 +6018,14 @@ function vLearn(){
   if((CRS.sec==='tech'||noCrs())&&featOn('techniques')) return [pageHead('Learn','Technique videos from the coaches. Watch one before class, then practise it on the bags.'),eduTabs(),tecMember()];
   if(noCrs()) return [pageHead('Learn',''),h('div',{class:'panel empty'},'Technique videos are coming soon.')];
   if(!CRS.list){ if(!CRS.busy) crsLoad(); return [pageHead('Learn',''),eduTabs(),h('div',{class:'panel empty'},CRS.err||'Loading.')]; }
-  var list=CRS.list.filter(function(c){ return mgr||true; });
-  return [pageHead('Learn','Video lessons and guides from the '+BIZ_MAIN+' coaches. Watch anywhere, then practise in class.'),eduTabs(),
+  var own=crsOwnedOnly(), list=CRS.list.filter(function(c){ return !own||c.open; });
+  return [pageHead('Learn',own?'Your courses from the '+BIZ_MAIN+' coaches. Watch anywhere, then practise in class.':'Video lessons and guides from the '+BIZ_MAIN+' coaches. Watch anywhere, then practise in class.'),eduTabs(),
     list.length?h('div',{class:'crsgrid'},(featOn('course_days')?list.slice().sort(function(a,b){ return (b.open?1:0)-(a.open?1:0); }):list).map(function(c){
       return h('button',{type:'button',class:'crscard pvok'+(featOn('course_days')?' mine'+(c.open?'':' notmine'):''),onclick:function(){ crsOpen(c.id); }},
         c.cover?h('img',{src:c.cover,alt:'',loading:'lazy'}):h('div',{class:'crsnoimg'},'▶'),
         h('div',{class:'in'},h('span',{class:'crseye'},'Course'),h('b',null,c.title),c.summary?h('span',{class:'sub'},c.summary):null,
           h('div',{class:'row'},chip(c.count+' lesson'+(c.count===1?'':'s')),c.open?(c.count&&c.done>=c.count?chip('Completed ✓','ok'):c.done?chip(c.done+' of '+c.count+' done','ok'):chip('Open','ok')):chip('Locked','warn'))));
-    })):h('div',{class:'panel empty'},'No courses yet. Check back soon.')];
+    })):h('div',{class:'panel empty'},own?'Your courses show here. If you have one and it is not here, sign in with the same email you used for it, or ask the team.':'No courses yet. Check back soon.')];
 }
 function crsCourseView(asMgr){
   var c=CRS.view, L=c.lessons||[], cur=CRS.lesson?L.filter(function(l){ return l.id===CRS.lesson; })[0]:null;
@@ -6041,12 +6043,17 @@ function crsCourseView(asMgr){
     c.cover?h('img',{class:'crscover',src:c.cover,alt:''}):null,
     c.about?h('div',{class:'panel pad'},lessonText(c.about)):null,
     (c.groups||[]).length?h('div',{class:'panel pad'},h('b',null,'Coaching included: '+c.groups.map(function(g){ return g.name; }).join(', ')),h('p',{class:'sub'},c.open?'Your weekly steps are in the Coaching tab.':'Unlocks with the course: weekly steps in your Coaching tab.'),c.open&&me.role==='customer'?btn('Open Coaching',function(){ CRS.view=null; ui.tab='c_coach'; COACHM.tab='today'; schedule(); },'small'):null):null,
-    c.open?(me.role==='customer'&&L.length?h('p',{class:'sub'},done+' of '+L.length+' lessons done.'):null):crsLocked(c),
+    c.open?(me.role==='customer'&&L.length?h('p',{class:'sub'},done+' of '+L.length+' lessons done. ',crsRestartBtn(c)):null):crsLocked(c),
     section('Lessons',null,L.length?h('div',{class:'panel lessonlist'},L.map(function(l,i){
       return h('button',{type:'button',class:'lrow pvok'+(l.open?'':' locked'),onclick:function(){ CRS.lesson=l.id; schedule(); window.scrollTo(0,0); }},
         h('span',{class:'lnum'},l.done?'✓':String(i+1)),h('span',{class:'lt'},h('b',null,l.title),h('small',{class:'sub'},[l.has_video?'Video':null,l.n_files?l.n_files+' file'+(l.n_files===1?'':'s'):null,l.minutes?l.minutes+' min':null].filter(Boolean).join(' · '))),
         l.opens?chip('Opens '+lessonOpens(l.opens)):l.open?(l.free&&!c.open?chip('Free preview','ok'):null):chip('Locked','warn')); })):h('div',{class:'panel empty'},'No lessons yet.'))];
 }
+/* start a course again (feature course_restart): clears their done marks, and lessons that open by day open again from today */
+function crsRestartBtn(c){ if(!featOn('course_restart')||PV||!me||me.role!=='customer'||!c.open) return null;
+  return linkBtn('Start again from the beginning',function(){
+    openForm({title:'Start the course again?',note:'Your ticks come off every lesson and you start again at lesson 1. Lessons that open day by day open again from today. Your notes and everything else stay.',saveLabel:'Start again',doneMsg:'Started again. Enjoy it.',fields:[],
+      onSave:function(){ return sb.rpc('course_restart',{p_course:c.id}).then(must).then(function(){ CRS.lesson=null; return crsOpen(c.id); }); }}); }); }
 /* member: the course on its own, apart from Coaching. Every step in order: to do (highlighted), coming up (with the day it opens), done (greyed, folded away).
    Steps are the course's weekly steps (Courses, Groups in this course) when it has them, plus any lessons they do not already point to, else the lessons. */
 function crsGroupsFor(c){ var d=COACHM.data, ids=(c.groups||[]).map(function(g){ return g.id; });
@@ -6097,6 +6104,7 @@ function crsDays(c,back,steps){
         h('div',{class:'crsbar',role:'progressbar','aria-valuenow':String(pct),'aria-valuemin':'0','aria-valuemax':'100'},h('i',{style:'width:'+pct+'%'})),
         h('p',null,n?done+' of '+n+' complete'+(finished?'. Everything stays here to watch again.':nextLater&&!steps.some(function(x){ return x.state==='todo'; })?'. Next opens '+nextLater.when+'.':''):'No lessons yet.'))),
     crsPaceBox(c),
+    done?h('div',{class:'row'},crsRestartBtn(c)):null,
     days.length>1?bar:null,
     h('div',{class:'crsdayhead'},h('h2',null,word+' '+sel),dayState==='done'?chip('Completed','ok'):dayState==='later'?chip('Coming up'):null),
     list.length?h('div',{class:'hlist'},list.map(row)):h('div',{class:'panel empty'},'Nothing on this day.'),
@@ -6143,7 +6151,7 @@ function crsSteps(c,back){
   return [h('div',{class:'row'},back),
     h('div',{class:'crshead'},h('div',{class:'crseye'},'Course'),h('h1',null,c.title),
       h('div',{class:'crsbar',role:'progressbar','aria-valuenow':String(pct),'aria-valuemin':'0','aria-valuemax':'100'},h('i',{style:'width:'+pct+'%'})),
-      h('p',{class:'sub'},n?done.length+' of '+n+' steps done'+(todo.length?', '+todo.length+' to do now':later.length?'. The next step opens '+later[0].when+'.':'. Course complete, well done.'):'No steps yet.')),
+      h('p',{class:'sub'},n?done.length+' of '+n+' steps done'+(todo.length?', '+todo.length+' to do now':later.length?'. The next step opens '+later[0].when+'.':'. Course complete, well done.'):'No steps yet.'),done.length?crsRestartBtn(c):null),
     c.about||c.cover?(done.length&&!showAbout?linkBtn('About this course',function(){ COACHM.open[k+'about']=true; schedule(); }):h('div',{class:'panel pad'},c.cover?h('img',{class:'crscover',src:c.cover,alt:''}):null,c.about?lessonText(c.about):null)):null,
     section('To do'+(todo.length?' ('+todo.length+')':''),null,todo.length?h('div',{class:'hlist'},todo.map(function(x,i){ return row(x,num[x.key],i===0); })):h('div',{class:'panel empty'},later.length?'All caught up. New steps open soon.':'All done.')),
     later.length?section('Coming up',null,h('div',{class:'hlist'},later.map(function(x){ return row(x,num[x.key],false); }))):null,
@@ -6153,7 +6161,11 @@ function crsSteps(c,back){
 function lessonOpens(ts){ var d=new Date(ts), days=Math.round((Date.parse(cDayOf(d.toISOString()))-Date.parse(cDayOf(new Date().toISOString())))/864e5); return days<=0?'today':days===1?'tomorrow':d.toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short',timeZone:TZ()}); }
 function lessonWhen(l){ return [l.open_day?'Opens day '+l.open_day:null,l.open_on?'from '+fmtDate(l.open_on):null].filter(Boolean).join(', '); }
 /* store apps (feature store_courses_hide): customers see no courses, only the technique library */
-function noCrs(){ if(!featOn('courses')) return true; return featOn('store_courses_hide')&&!!(window.pkNative&&window.pkNative())&&!!me&&me.role==='customer'; }
+function noCrs(){ if(!featOn('courses')) return true; return featOn('store_courses_hide')&&!!(window.pkNative&&window.pkNative())&&!!me&&me.role==='customer'&&!featOn('store_owned'); }
+/* the phone apps (feature store_owned): courses are not sold there, but a course someone already has (bought on the website, given by the team,
+   or free with a package) opens in full. Only their own courses show, with no prices. */
+function crsOwnedOnly(){ if(!featOn('store_owned')||!(window.pkNative&&window.pkNative())||!me||me.role!=='customer'||PV) return false;
+  return featOn('store_courses_hide')||(iosStore()&&FEAT.ios_digital!==true&&FEAT.ios_iap!==true); }
 /* Apple In-App Purchase for courses in the iPhone app (feature ios_iap): StoreKit through the NativePurchases plugin,
    checked by the iap-apple function, which unlocks the course on the account */
 var IAP={map:null,prices:{},busy:false};
