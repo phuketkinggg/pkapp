@@ -29,7 +29,7 @@ begin
     ig_name = case when p ? 'ig_name' then nullif(p->>'ig_name','') else ig_name end,
     pages = case when p ? 'pages' then case when jsonb_typeof(p->'pages') = 'array' then p->'pages' end else pages end,
     connected_at = case when p ? 'page_id' and nullif(p->>'page_id','') is not null then now() when p ? 'page_id' then null else connected_at end,
-    updated_at = now();
+    updated_at = now() where id;
 end $f$;
 revoke all on function public.meta_link_get() from public, anon, authenticated;
 revoke all on function public.meta_link_set(jsonb) from public, anon, authenticated;

@@ -2012,8 +2012,15 @@ function pWho1(p){
   return g?g+' ('+(c.name||'')+')':(c.name||'Removed');
 }
 function lastPrivatePrice(sourceId,exceptId){
-  var hit=null; S.privates.forEach(function(x){ if(x.source_id===sourceId&&x.id!==exceptId&&x.status!=='cancelled'&&!x.purchase_id&&(!hit||x.date>=hit.date)) hit=x; });
-  return hit?hit.price_thb:null;
+  /* the price of the last private booked from this source: the one booked most recently, for one person, not a far off group booking */
+  var today=ymd(new Date()), best=null, any=null;
+  function newer(a,b){ return !b||String(a.created_at||a.date||'')>String(b.created_at||b.date||''); }
+  S.privates.forEach(function(x){
+    if(x.source_id!==sourceId||x.id===exceptId||x.status==='cancelled'||x.purchase_id||x.lead_id||(x.also_customers||[]).length||!(Number(x.price_thb)>0)) return;
+    if(newer(x,any)) any=x;
+    if(x.date<=today&&newer(x,best)) best=x;
+  });
+  var hit=best||any; return hit?netPrice(hit):null;
 }
 function coachCell(p){ var t=p.lead_id?[]:pCoaches(p).slice(1); return p.coach_id?nameOf('staff',p.coach_id)+(t.length?' + '+t.map(function(x){ return nameOf('staff',x.coach_id)+' ('+thb(pShare(x))+')'; }).join(', '):''):h('span',{class:'sub'},p.preferred_coach_id?'Asked for '+nameOf('staff',p.preferred_coach_id):'No preference'); }
 /* a member's request: the manager chooses the coach and the time when approving */

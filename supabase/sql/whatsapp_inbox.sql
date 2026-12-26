@@ -82,7 +82,7 @@ begin
     token = case when p ? 'token' then nullif(p->>'token','') else token end,
     coexist = case when p ? 'coexist' then coalesce((p->>'coexist')::boolean, false) else coexist end,
     synced = case when p ? 'synced' then synced || coalesce(p->'synced','{}'::jsonb) else synced end,
-    connected_at = case when p ? 'phone_id' and nullif(p->>'phone_id','') is not null then now() when p ? 'phone_id' then null else connected_at end;
+    connected_at = case when p ? 'phone_id' and nullif(p->>'phone_id','') is not null then now() when p ? 'phone_id' then null else connected_at end where id;
 end $f$;
 revoke all on function public.wa_get() from public, anon, authenticated;
 revoke all on function public.wa_set(jsonb) from public, anon, authenticated;
