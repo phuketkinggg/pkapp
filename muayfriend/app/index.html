@@ -1181,6 +1181,7 @@ var FEATURES=[
   {k:'package_pause',g:'Selling',n:'Pause a package',d:'The owner can pause a member\'s package, for example for an injury, with a reason, who authorised it and their password. While paused it cannot be used to check in, and the days are added to the end date.'},
   {k:'desk_sell',g:'Customers',n:'New customer at the desk',d:'Check in shows New customer and, on every customer, Sell or book: one simple form for full name, email and phone, then a private lesson, a group class or anything else, and the payment. The coach of a private can stay empty and be added later. Agency guests keep their own button.',def:true,spa:false},
   {k:'app_search',g:'Team',n:'Search',d:'A Search button at the top of the menu (or Ctrl K, or the / key) finds pages, settings and features, customers by name, email or phone, staff, packages, rooms, stays and shop or menu items. Tap a result to open it.',def:true,spa:true},
+  {k:'wa_reminders',g:'Messages',n:'WhatsApp reminders before bookings',d:'A set time before a private (and an agency group class), the customer gets a WhatsApp reminder from your business number, and it shows in their WhatsApp chat. Needs WhatsApp connected and the reminder message approved by WhatsApp. Messages, Reminders.',def:false,spa:false},
   {k:'booking_push',g:'Messages',n:'Notifications for new bookings',d:'Staff phones get a notification for every new booking that did not come from the team: a private, a room, a package bought online, or a group class guest from an agency. Choose who gets them and for what in Messages, Booking notifications. Each person turns notifications on once on their own phone.',def:true,spa:true},
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
   {k:'meta_connect',g:'Messages',n:'Connect Facebook and Instagram',d:'A manager connects your Facebook page and Instagram from the app, with a Meta sign in, in Messages or Social media. Their messages come into Messages and Social media posts to them. Off: the page is connected for you by the team that runs your app.',def:true,spa:true},
@@ -1291,7 +1292,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=265; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=266; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5424,7 +5425,32 @@ function waBox(){
       featOn('ai_reply')?btn('AI replies',aiReplyForm,'small'):null,
       featOn('ai_learn')?btn('AI learning',aiLearnDlg,'small'):null,
       featOn('booking_push')?btn('Notifications',bookPushForm,'small'):null,
+      featOn('wa_reminders')&&featOn('whatsapp_inbox')?btn('Reminders',waRemindForm,'small'):null,
       featOn('social_who')&&(featOn('meta_connect')||featOn('whatsapp_inbox'))?btn('Who sees these messages',socialWhoForm,'small'):null):null);
+}
+/* WhatsApp reminders before bookings (feature wa_reminders): the time before, which bookings, and the message WhatsApp must approve */
+function waRemindForm(){
+  if(!WA||!WA.connected) return toast('Connect WhatsApp first.');
+  Promise.all([sb.rpc('wa_remind_info').then(must),sb.functions.invoke('wa-remind',{body:{mode:'status'}}).then(function(r){ return r.data||{}; }).catch(function(){ return {}; })]).then(function(a){
+    var c=(a[0]||{}).cfg||{}, last=(a[0]||{}).last||[], st=a[1]||{}, s=String(st.status||'');
+    var stTxt=st.error?'Could not check: '+st.error:s==='APPROVED'?'Approved. Reminders can go out.':s==='PENDING'||s==='IN_REVIEW'?'Waiting for WhatsApp to approve it. This usually takes minutes, at most a day.':s==='REJECTED'?'WhatsApp said no'+(st.reason&&st.reason!=='NONE'?': '+st.reason:'')+'. Change the message name below and create it again.':'Not created yet. Tap Create the message, then wait for WhatsApp to approve it.';
+    var sent=last.filter(function(x){ return x.status==='sent'; }).length, nonum=last.filter(function(x){ return x.status==='no_number'; }).length, bad=last.filter(function(x){ return x.status==='failed'; });
+    openForm({title:'WhatsApp reminders',saveLabel:'Save',doneMsg:'Saved.',
+      note:'Customers get a WhatsApp from your business number before their booking: "Hi Sam, a reminder of your '+(c.what||'private lesson')+' with Kru Max at '+(BIZ_MAIN||'')+' today at 16:00. See you soon. If you need to change anything, just reply here." It goes to their WhatsApp chat, or the phone number on the customer or the agency booking.',
+      fields:[{key:'status',label:'Reminder message',type:'info',def:stTxt},
+        last.length?{key:'last',label:'Last reminders',type:'info',def:sent+' sent'+(nonum?', '+nonum+' had no phone number':'')+(bad.length?', '+bad.length+' failed: '+bad[0].error:'')+'.'}:null,
+        {key:'minutes',label:'Send it',type:'select',def:String(c.minutes||60),options:[['30','30 minutes before'],['60','1 hour before'],['90','1 and a half hours before'],['120','2 hours before'],['180','3 hours before']]},
+        {key:'kinds',label:'For',type:'checks',def:c.kinds||['private','class'],options:[['private','Privates'],['class','Group class guests from agencies']]},
+        {key:'what',label:'Word for a private',type:'text',def:c.what||'private lesson',hint:'For example private lesson, massage or appointment.'},
+        {key:'cc',label:'Country code for local numbers',type:'text',def:c.cc||'66',hint:'Added to phone numbers that start with 0.'},
+        {key:'template',label:'Message name in WhatsApp',type:'text',def:c.template||'booking_reminder',hint:'Small letters and _ only. Only change it if WhatsApp said no.'},
+        {key:'test',label:'Send a test to',type:'text',def:'',hint:'Optional. A WhatsApp number, sent when you save. Works once the message is approved.'}].filter(Boolean),
+      extraBtn:s==='APPROVED'?null:['Create the message',function(){ $dlg.close(); run(sb.functions.invoke('wa-remind',{body:{mode:'template'}}).then(function(r){ var d=r.data||{}; if(d.error||r.error) throw new Error(d.error||'Could not create it'); }),'Sent to WhatsApp to approve. Check back here later.'); }],
+      onSave:function(v){ var tpl=String(v.template||'').trim().toLowerCase(); if(!/^[a-z0-9_]{3,60}$/.test(tpl)) return 'The message name: small letters, numbers and _ only.';
+        return sb.rpc('wa_remind_set',{p:{minutes:+v.minutes,kinds:v.kinds||[],what:v.what,cc:v.cc,template:tpl,lang:c.lang||'en'}}).then(must).then(function(){
+          if(!String(v.test||'').trim()) return;
+          return sb.functions.invoke('wa-remind',{body:{mode:'test',to:v.test}}).then(function(r){ var d=r.data||{}; toast(d.ok?'Test reminder sent.':'Test not sent: '+(d.error||'try again')); }); }); }});
+  }).catch(function(e){ toast(errText(e)); });
 }
 /* who sees Instagram, Facebook and WhatsApp chats (feature social_who): the owner picks people per channel */
 function socialWhoForm(){
