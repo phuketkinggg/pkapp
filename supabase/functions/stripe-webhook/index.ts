@@ -28,6 +28,20 @@ Deno.serve(async (req) => {
   const ev = JSON.parse(raw);
   if (ev.type !== "checkout.session.completed" && ev.type !== "checkout.session.async_payment_succeeded") return new Response("ignored");
   const s = ev.data?.object ?? {};
+  // a card saved for later (online check in, a bike deposit): nothing is paid, we keep the card to charge with the guest's agreement
+  if (s.mode === "setup" && s.metadata?.kind === "card_file") {
+    const acc = String(s.metadata.account ?? "main");
+    const key = (acc === "th" ? Deno.env.get("STRIPE_TH_SECRET_KEY") : Deno.env.get("STRIPE_SECRET_KEY"))?.trim() || (Deno.env.get("STRIPE_SECRET_KEY") ?? "").trim();
+    const get = async (path: string) => (await fetch(`https://api.stripe.com/v1/${path}`, { headers: { Authorization: `Bearer ${key}`, "Stripe-Version": "2024-06-20" } })).json();
+    const si = await get(`setup_intents/${s.setup_intent}`);
+    if (si?.status !== "succeeded" || !si.payment_method) return new Response("card not saved yet");
+    const pm = typeof si.payment_method === "string" ? await get(`payment_methods/${si.payment_method}`) : si.payment_method;
+    const { data: consent } = await admin.rpc("checkin_consent");
+    const { error } = await admin.rpc("card_saved", { p_customer: s.metadata.customer_id, p: { account: acc, stripe_customer: s.customer, payment_method: pm.id,
+      brand: pm.card?.brand ?? null, last4: pm.card?.last4 ?? null, exp_month: pm.card?.exp_month ?? null, exp_year: pm.card?.exp_year ?? null, consent } });
+    if (error) return new Response(`could not record the card: ${error.message}`, { status: 500 });
+    return new Response("card saved");
+  }
   if (s.payment_status !== "paid") return new Response("waiting for payment");
   const md = s.metadata ?? {};
   if (!md.kind || !md.id || md.kind === "test") return new Response("no app payment");

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Check in online</title>
+<meta name="theme-color" content="#1a3325">
+<link rel="icon" href="icons/icon-192.png">
+<style>
+:root{--g:#1a3325;--gold:#c9a84c;--bg:#f5f0e8;--card:#fff;--ink:#22201c;--mut:#6b665c;--line:#e5e1d8;--err:#b3261e;--ok:#1f6b3a;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Helvetica,Arial,system-ui,sans-serif}
+header{background:var(--g);color:#fff;padding:26px max(16px,env(safe-area-inset-right)) 28px max(16px,env(safe-area-inset-left))}
+header .in,main{max-width:600px;margin:0 auto}
+.kick{color:var(--gold);font-size:12px;letter-spacing:.16em;text-transform:uppercase;font-weight:700}
+h1{font-size:28px;line-height:1.15;margin:8px 0 6px;text-wrap:balance}
+header p{margin:0;opacity:.92}
+main{padding:16px max(16px,env(safe-area-inset-right)) 60px max(16px,env(safe-area-inset-left))}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 14px}
+.card.done{border-color:#b9e0c6;background:#f3fbf5}
+h2{font-size:19px;margin:0 0 4px;color:var(--g);display:flex;gap:8px;align-items:center}
+.n{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--g);color:#fff;font-size:14px;align-items:center;justify-content:center;flex:none}
+.done .n{background:var(--ok)}
+label.f{display:block;font-weight:600;font-size:14px;margin:12px 0 6px}
+input[type=text],input[type=date],textarea{font:inherit;color:inherit;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 12px;width:100%;min-height:46px}
+textarea{min-height:72px;resize:vertical}
+input:focus,textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.two{grid-template-columns:1fr}}
+.btn{font:700 16px Helvetica,Arial,sans-serif;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:12px;padding:12px 18px;min-height:48px;cursor:pointer}
+.btn.main{background:var(--gold);border-color:var(--gold);color:var(--g);width:100%;font-size:17px}
+.btn.dark{background:var(--g);border-color:var(--g);color:#fff;width:100%}
+.btn:disabled{opacity:.6}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.err{color:var(--err);font-weight:600}
+.note{color:var(--mut);font-size:14px;margin:6px 0 0}
+.ok{color:var(--ok);font-weight:700}
+.stay{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:15px}
+.stay span{color:var(--mut)}
+.consent{background:#faf6ee;border-left:3px solid var(--gold);padding:10px 12px;border-radius:6px;font-size:14px;color:var(--ink);margin:12px 0 0}
+.check{display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:15px}
+.check input{width:22px;height:22px;margin:2px 0 0;flex:none}
+.shot{display:block;max-width:100%;max-height:200px;border-radius:10px;margin-top:10px;border:1px solid var(--line)}
+.final{text-align:center;padding:26px 18px}
+.final .big{font-size:24px;font-weight:700;color:var(--g);margin:0 0 6px}
+</style>
+</head>
+<body>
+<header><div class="in"><div class="kick" id="biz">Online check in</div><h1 id="hi">Check in online</h1><p id="sub">About 2 minutes. Your passport and a card for the deposit, and your check in is done before you arrive.</p></div></header>
+<main id="main"><div class="card note" id="loading">Loading your booking.</div></main>
+<script>
+(function(){
+'use strict';
+var FN='https://jijnshwduhgegacfvpkh.supabase.co/functions/v1/checkin', KEY='sb_publishable_Y-ecbe3vlPAa6QipGHD1zQ_W-sh8V4i';
+var Q=new URLSearchParams(location.search), T=Q.get('t')||'', D=null, F={}, SHOT=null, EDIT=false, MSG='', main=document.getElementById('main');
+function el(tag,attrs){ var e=document.createElement(tag); if(attrs) for(var k in attrs){ var v=attrs[k]; if(v==null||v===false) continue; if(k==='text') e.textContent=v; else if(k==='cls') e.className=v; else if(k.slice(0,2)==='on') e.addEventListener(k.slice(2),v); else e.setAttribute(k,v===true?'':v); }
+  (function add(c){ if(c==null||c===false) return; if(Array.isArray(c)) c.forEach(add); else e.appendChild(typeof c==='string'?document.createTextNode(c):c); })(Array.prototype.slice.call(arguments,2)); return e; }
+function call(body){ body.t=T; return fetch(FN,{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:JSON.stringify(body)}).then(function(r){ return r.json(); }).then(function(d){ if(d&&d.error) throw new Error(d.error); return d; }); }
+function fmt(d){ return new Date(d+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}); }
+function thb(n){ return Math.round(n).toLocaleString('en-US')+' THB'; }
+function first(n){ return String(n||'').trim().split(/\s+/)[0]||''; }
+function fail(msg){ main.innerHTML=''; main.appendChild(el('div',{cls:'card'},el('p',{cls:'err',text:msg}))); }
+// a phone photo is big: make it about 1600 px wide as a JPEG before it is sent
+function shrink(file){ return new Promise(function(ok,no){ var img=new Image(), u=URL.createObjectURL(file);
+  img.onload=function(){ var s=Math.min(1,1600/Math.max(img.width,img.height)), c=document.createElement('canvas'); c.width=Math.round(img.width*s); c.height=Math.round(img.height*s);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg',0.85)); };
+  img.onerror=function(){ no(new Error('That photo could not be opened. Try another one.')); }; img.src=u; }); }
+function idDone(){ return D.guest&&D.guest.has_passport&&D.guest.nationality&&D.guest.home_address; }
+
+function field(key,label,opts){ opts=opts||{}; var inp=el(opts.area?'textarea':'input',{type:opts.type||'text',id:'f-'+key,autocomplete:opts.ac||null,placeholder:opts.ph||null,oninput:function(e){ F[key]=e.target.value; }});
+  inp.value=F[key]||''; return el('div',null,el('label',{cls:'f',for:'f-'+key,text:label}),inp,opts.hint?el('p',{cls:'note',text:opts.hint}):null); }
+
+function idCard(){
+  var g=D.guest||{};
+  if(idDone()&&!EDIT) return el('div',{cls:'card done'},el('h2',null,el('span',{cls:'n',text:'\u2713'}),'Your passport'),
+    el('p',null,(g.full_name||D.name)+', '+g.nationality+'. Passport ending '+g.passport_end+'.'),
+    el('div',{cls:'row'},el('button',{cls:'btn',type:'button',text:'Change my details',onclick:function(){ EDIT=true; F={full_name:g.full_name||'',nationality:g.nationality||'',birth_date:g.birth_date||'',home_address:g.home_address||''}; draw(); }})));
+  if(!F._i){ F._i=1; F.full_name=F.full_name||g.full_name||D.name||''; ['nationality','birth_date','home_address'].forEach(function(k){ if(g[k]&&!F[k]) F[k]=g[k]; }); }
+  var err=el('p',{cls:'err',role:'alert',hidden:true}), scanB, saveB, cam=el('input',{type:'file',accept:'image/*',capture:'environment',hidden:true});
+  cam.addEventListener('change',function(){ var f=cam.files&&cam.files[0]; cam.value=''; if(!f) return; scanB.disabled=true; scanB.textContent='Reading your passport...'; err.hidden=true;
+    shrink(f).then(function(data){ SHOT=data; return call({mode:'scan',image:data}); }).then(function(r){
+      ['full_name','passport_no','nationality','birth_date'].forEach(function(k){ if(r[k]) F[k]=r[k]; }); MSG='Read from your passport. Check it is right, add your home address, then save.'; draw(); })
+    .catch(function(e){ MSG=''; scanB.disabled=false; scanB.textContent='Scan your passport'; err.textContent=e.message; err.hidden=false; }); });
+  scanB=el('button',{cls:'btn dark',type:'button',text:SHOT?'Scan it again':'Scan your passport',onclick:function(){ cam.click(); }});
+  saveB=el('button',{cls:'btn main',type:'button',text:'Save my details',onclick:function(){
+    var need=[['full_name','your full name'],['passport_no','your passport number'],['nationality','your nationality'],['home_address','your home address']].filter(function(x){ return !(String(F[x[0]]||'').trim())&&!(x[0]==='passport_no'&&g.has_passport); });
+    if(need.length){ err.textContent='Add '+need.map(function(x){ return x[1]; }).join(', ')+'.'; err.hidden=false; return; }
+    saveB.disabled=true; err.hidden=true;
+    call({mode:'save',full_name:F.full_name,passport_no:F.passport_no,nationality:F.nationality,birth_date:F.birth_date,home_address:F.home_address})
+      .then(function(d){ D=d; EDIT=false; MSG=''; draw(); }).catch(function(e){ saveB.disabled=false; err.textContent=e.message; err.hidden=false; }); }});
+  return el('div',{cls:'card'},el('h2',null,el('span',{cls:'n',text:'1'}),'Your passport'),
+    el('p',{cls:'note',text:'Take a photo of the page with your photo on it and we fill in the rest. We need it for the guest register, as the law asks. Only our managers can see the photo, and it is deleted after your stay.'}),
+    el('div',{cls:'row'},scanB),cam,SHOT?el('img',{cls:'shot',src:SHOT,alt:'Your passport photo'}):null,
+    MSG?el('p',{cls:'ok',text:MSG}):null,
+    field('full_name','Full name, as on your passport',{ac:'name'}),
+    el('div',{cls:'two'},field('passport_no','Passport number',{ph:g.has_passport?'Saved, ending '+g.passport_end:''}),field('nationality','Nationality',{ac:'country-name'})),
+    field('birth_date','Date of birth',{type:'date',ac:'bday'}),
+    field('home_address','Home address',{area:true,ac:'street-address',hint:'Your address at home, not in Thailand.'}),
+    err,el('div',{cls:'row'},saveB));
+}
+
+function cardCard(){
+  var c=D.card, cfg=D.cfg||{}, err=el('p',{cls:'err',role:'alert',hidden:true});
+  var deps=el('p',{cls:'note',text:'Nothing is charged now. The card stands in for the '+(cfg.room_deposit>0?thb(cfg.room_deposit)+' room deposit':'room deposit')+(cfg.bike_deposit>0?', and the '+thb(cfg.bike_deposit)+' deposit if you rent a motorbike from us':'')+', so you do not leave cash. It is only charged for damage, missing items or bills you have not paid.'});
+  if(c){
+    var weekly=cfg.weekly?el('label',{cls:'check'},el('input',{type:'checkbox',checked:!!c.auto_weekly,onchange:function(e){ var on=e.target.checked; e.target.disabled=true;
+        call({mode:'save',auto_weekly:on}).then(function(d){ D=d; draw(); }).catch(function(x){ e.target.disabled=false; e.target.checked=!on; err.textContent=x.message; err.hidden=false; }); }}),
+      el('span',null,el('b',null,'Pay my bill automatically every '+(cfg.weekday||'Friday')),el('br'),el('span',{cls:'note',text:'Staying a while? Your room, cafe and anything else on your bill is paid from this card once a week, with a receipt by email. Turn it off any time.'}))):null;
+    return el('div',{cls:'card done'},el('h2',null,el('span',{cls:'n',text:'\u2713'}),'Card saved'),
+      el('p',null,(c.brand?c.brand.charAt(0).toUpperCase()+c.brand.slice(1):'Card')+' ending '+c.last4+'.'),deps,weekly,err,
+      el('div',{cls:'row'},el('button',{cls:'btn',type:'button',text:'Use a different card',onclick:goCard})));
+  }
+  var b=el('button',{cls:'btn main',type:'button',text:'Save a card',onclick:goCard});
+  function goCard(ev){ var x=ev.currentTarget; x.disabled=true; err.hidden=true;
+    call({mode:'card'}).then(function(r){ location.href=r.url; }).catch(function(e){ x.disabled=false; err.textContent=e.message; err.hidden=false; }); }
+  return el('div',{cls:'card'},el('h2',null,el('span',{cls:'n',text:'2'}),'A card for the deposit'),deps,
+    el('div',{cls:'consent',text:D.consent||''}),
+    el('p',{cls:'note',text:'You enter your card on Stripe\'s secure page. We never see your card number.'}),err,el('div',{cls:'row'},b));
+}
+
+function draw(){
+  main.innerHTML='';
+  var cfg=D.cfg||{};
+  document.getElementById('biz').textContent=cfg.biz||'Online check in';
+  document.getElementById('hi').textContent='Check in online, '+first(D.name);
+  document.title='Check in online | '+(cfg.biz||'');
+  main.appendChild(el('div',{cls:'card'},el('div',{cls:'stay'},el('span',{text:'Room'}),el('b',{text:D.room||'We confirm it on arrival'}),
+    el('span',{text:'Arrive'}),el('b',{text:fmt(D.check_in)+', from 2pm'}),el('span',{text:'Leave'}),el('b',{text:fmt(D.check_out)+', by 11am'}))));
+  main.appendChild(idCard());
+  main.appendChild(cardCard());
+  if(idDone()&&D.card) main.appendChild(el('div',{cls:'card final'},el('p',{cls:'big',text:'You are checked in online'}),
+    el('p',{text:'See you on '+fmt(D.check_in)+'. At the front desk we print your form, you show your passport and sign, and you get your key.'})));
+}
+
+function load(tries){
+  return call({mode:'get'}).then(function(d){ D=d;
+    // just back from saving a card: Stripe tells us in a few seconds
+    if(Q.get('card')==='1'&&!D.card&&tries<8){ main.innerHTML=''; main.appendChild(el('div',{cls:'card note',text:'Saving your card...'})); return new Promise(function(r){ setTimeout(r,1500); }).then(function(){ return load(tries+1); }); }
+    if(Q.get('card')) history.replaceState(null,'',location.pathname+'?t='+encodeURIComponent(T));
+    draw(); });
+}
+if(!/^[0-9a-f-]{36}$/i.test(T)) fail('This link is not right. Ask us for a new one on WhatsApp.');
+else load(0).catch(function(e){ fail(e.message); });
+})();
+</script>
+</body>
+</html>

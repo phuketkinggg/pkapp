@@ -1047,6 +1047,8 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'guest_checkin',g:'Rooms',n:'Online check in',d:'Room guests get a link in their booking emails to check in online: they scan their passport (the AI reads it), check their details and save a card on Stripe. Nothing is charged; the card stands in for the room deposit and the bike deposit, and staff can charge it for damage or the bill. Passport photos only managers can see, deleted 30 days after the stay. Online check in button on each stay.',tabs:[],def:true,spa:false},
+  {k:'card_weekly',g:'Rooms',n:'Weekly card payments',d:'Guests who saved a card can have their whole bill (room, cafe, privates, rentals) paid from it once a week, on the day in Settings, Welcome email, with an email receipt. Off for each guest until they or you switch it on. A failed payment shows on Today to collect at the desk.',tabs:[],def:true,spa:false},
   {k:'checkin_form',g:'Rooms',n:'Check in form',d:'On a room booking, Print check in form prints one page filled in from the booking: the guest, room, dates, what is still to pay, the security deposit and your house rules, with lines for passport number and signature. Set the deposit and the rules in Settings, Welcome email.',tabs:[],def:true,spa:false},
   {k:'web_fz_addon',g:'Selling',n:'Fitness Zone as an extra',d:'When someone buys a package online or in the app, and the package has a Fitness Zone add-on price, the matching Fitness Zone package is offered as an extra at that price: 1 time for a single session or day pass, the same visits for a visit pack, the closest length for weeks and months. Never more than the Fitness Zone package costs on its own.',tabs:[],def:true,spa:false},
   {k:'private_repeat',g:'Privates',n:'Repeat a private every day',d:'When you book a private you can choose Repeat every day until, and leave out Saturdays or Sundays. It books the same coach and time on every day, checks the coach is free on all of them and that a pack has enough sessions.',tabs:[],def:true,spa:true},
@@ -1225,7 +1227,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=261; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=262; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3366,6 +3368,51 @@ var FPSTAY={}, FPSTAYK='';
 function loadFpStays(list){ if(!featOn('food_plans')) return; var ids=list.map(function(x){ return x.id; }).sort(), k=ids.join(',');
   if(!ids.length||k===FPSTAYK) return; FPSTAYK=k;
   sb.rpc('food_plans_stays',{p_ids:ids}).then(function(r){ if(r.error) return; var m={}, mi={}; (r.data||[]).forEach(function(x){ m[x.stay_id]=x.plans; mi[x.stay_id]=x.items||[]; }); FPSTAY=m; FPSTAYI=mi; schedule(); }); }
+/* online check in (feature guest_checkin): the passport details and a saved card on each stay, weekly card payments (feature card_weekly) */
+var CISTAT={}, CISTATK='';
+function gciLoad(list){ if(!featOn('guest_checkin')) return; var ids=list.map(function(x){ return x.id; }).sort(), k=ids.join(',');
+  if(!ids.length||k===CISTATK) return; CISTATK=k;
+  sb.rpc('checkin_status',{p_stays:ids}).then(function(r){ if(r.error) return; CISTAT=r.data||{}; schedule(); }); }
+function ciChips(st){ var x=featOn('guest_checkin')&&CISTAT[st.id]; if(!x) return []; return [x.id?chip('Passport','ok'):null,x.card?chip('Card '+x.card+(x.weekly?', weekly':''),'ok'):null].filter(Boolean); }
+function ciCall(body){ return sb.functions.invoke('checkin',{body:body}).then(function(res){ var d=res.data||{}; if(d.error) throw {message:d.error}; if(res.error) throw {message:'The server could not be reached. Check the connection.'}; return d; }); }
+function ciLink(tok){ return location.origin+location.pathname.replace(/[^/]*$/,'')+'checkin.html?t='+tok; }
+function ciBrand(b){ b=String(b||'card'); return b.charAt(0).toUpperCase()+b.slice(1); }
+// the guest enters their card on Stripe's page on this tablet or phone; nothing is charged
+function ciSaveCard(cid){ toast('Opening the card page.'); ciCall({mode:'card',customer_id:cid,back:appHere()}).then(function(d){ var w=window.open(d.url,'_blank','noopener'); if(!w) location.href=d.url; else toast('The guest enters their card on the new page. It shows here when saved.'); }).catch(function(e){ toast(errText(e)); }); }
+function ciCharge(cid,o){ o=o||{}; var nonce=cRand();
+  openForm({title:'Charge the saved card',note:'The guest agreed to this when they saved the card. They get an email receipt from Stripe with what you write below.',values:{amount:o.amount>0?String(o.amount):'',note:o.note||''},saveLabel:'Charge the card',doneMsg:'Charged and recorded.',
+    fields:[{key:'amount',label:'Amount (THB)',type:'number',required:true},{key:'note',label:'What it is for',required:true,hint:'For example: Room bill to 12 Jan, or Broken lamp in the room.'}],
+    onSave:function(v){ var a=Math.round(Number(v.amount)); if(!(a>=20)) return 'At least 20 THB.';
+      return ciCall({mode:'charge',customer_id:cid,amount:a,note:v.note,stay_id:o.stay_id||null,nonce:nonce}).then(function(){ CISTATK=''; return reloadMoney(); }); }}); }
+function ciDlg(st){
+  var g=byId('customers',st.customer_id)||{}, mgr=me&&me.role==='manager';
+  Promise.all([sb.rpc('card_info',{p_customer:st.customer_id}),sb.rpc('stay_ci_token',{p_stay:st.id})]).then(function(r){
+    var info=must(r[0]), link=ciLink(must(r[1])), gi=info.guest||{}, c=info.card, cfg=info.cfg||{}, sure=false;
+    var row=function(a,b){ return h('div',{class:'hit'},h('div',{class:'who'},h('b',null,a),h('small',{class:'notr'},b||'Not given yet'))); };
+    var msg='Hi '+String(g.name||'').split(' ')[0]+', you can check in online before you arrive: scan your passport and save a card for the deposit (nothing is charged now). '+link;
+    var rm=btn('Remove the card',function(ev){ if(!sure){ sure=true; ev.currentTarget.textContent='Tap again to remove it'; return; }
+      run(ciCall({mode:'remove',customer_id:st.customer_id}).then(function(){ $dlg.close(); CISTATK=''; gciLoad(S.stays||[]); }),'Card removed.'); },'small');
+    shopDlg(h('div',{class:'billbox'},h('h2',null,'Online check in: '+(g.name||'Guest')),
+      h('p',{class:'sub'},'Send the guest their link. They scan their passport and save a card, and it shows here. The link is in their booking emails too.'),
+      h('div',{class:'row wrap'},btn('Copy the link',function(){ copyText(link,'Link copied.'); },'small'),
+        g.phone?h('a',{class:'btn small',href:'https://wa.me/'+String(g.phone).replace(/\D/g,'')+'?text='+encodeURIComponent(msg),target:'_blank',rel:'noopener'},'Send on WhatsApp'):null,
+        h('a',{class:'btn small',href:link,target:'_blank',rel:'noopener'},'Open it on this screen')),
+      h('h3',{class:'billh'},'Passport'),
+      h('div',{class:'panel'},row('Name on passport',gi.full_name),row('Passport number',gi.passport_no),row('Nationality',gi.nationality),row('Date of birth',gi.birth_date?fmtDate(gi.birth_date):''),row('Home address',gi.home_address)),
+      mgr&&gi.photo_path?btn('See the passport photo',function(){ sb.storage.from('guest-docs').createSignedUrl(gi.photo_path,300).then(function(x){ if(x.error||!x.data) return toast('The photo could not be opened.'); window.open(x.data.signedUrl,'_blank','noopener'); }); },'small')
+        :gi.has_photo?h('p',{class:'sub'},'A manager can see the passport photo. It is deleted 30 days after the stay.'):null,
+      h('h3',{class:'billh'},'Saved card'),
+      c?h('div',null,h('p',null,ciBrand(c.brand)+' ending '+c.last4+', expires '+c.exp+'. Saved '+fmtDate(String(c.saved_at).slice(0,10))+'. It covers the room deposit'+(cfg.room_deposit?' of '+thb(cfg.room_deposit):'')+' and a bike deposit'+(cfg.bike_deposit?' of '+thb(cfg.bike_deposit):'')+'. Nothing has been taken for them.'),
+          featOn('card_weekly')?h('label',{class:'row'},h('input',{type:'checkbox',checked:c.auto_weekly?'':null,onchange:function(e){ var on=e.target.checked;
+            run(sb.rpc('card_auto_set',{p_customer:st.customer_id,p_on:on}).then(must).then(function(){ CISTATK=''; gciLoad(S.stays||[]); }),on?'Weekly payments on. Their bill is paid every '+(cfg.weekday||'Friday')+'.':'Weekly payments off.'); }}),
+            h('span',null,'Pay their whole bill from this card every '+(cfg.weekday||'Friday'))):null,
+          h('div',{class:'row wrap'},btn('Charge the card',function(){ $dlg.close(); setTimeout(function(){ ciCharge(st.customer_id,{stay_id:st.id,amount:Math.max(0,billTotal(st))}); },60); },'small'),rm))
+        :h('div',null,h('p',{class:'sub'},'No card saved yet.'),btn('Save a card here at the desk',function(){ ciSaveCard(st.customer_id); },'small')),
+      (info.charges||[]).length?h('div',{class:'panel'},info.charges.map(function(x){ return h('div',{class:'hit'},h('div',{class:'who'},h('b',null,thb(x.amount+(x.fee||0))+(x.ok?'':', failed')),
+        h('small',null,new Date(x.at).toLocaleString(LOC())+'. '+(x.note||x.kind)+(x.error?'. '+x.error:'')))); })):null,
+      h('div',{class:'factions'},h('span'),btn('Close',function(){ $dlg.close(); },'primary'))));
+  }).catch(function(e){ toast(errText(e)); });
+}
 /* the food on a stay, made clear: each food plan (meal plan, breakfast, protein shake with milk or water) as a chip, and a box on the stay */
 var FPSTAYI={};
 function fpLine(f){ return f.name+(f.per_day&&!/ a day/i.test(f.name)?', '+f.per_day+' a day':''); }
@@ -3421,6 +3468,7 @@ function stayCard(st,day){
   if(st.status==='in') acts.push(btn('Check out',function(){ checkOutStay(st); },'small'));
   if(st.status==='booked'||st.status==='in'||(st.status==='out'&&st.check_out>=addDays(ymd(new Date()),-1))) acts.push(btn('Extend',function(){ extendStay(st); },'small'));
   acts.push(btn('Edit',function(){ editStay(st); },'small'));
+  if(featOn('guest_checkin')&&g.id&&(st.status==='booked'||st.status==='in')) acts.push(btn('Online check in',function(){ ciDlg(st); },'small'));
   if(featOn('checkin_form')&&(st.status==='booked'||st.status==='in')) acts.push(btn('Print check in form',function(){ printCheckinForm(st); },'small'));
   if(featOn('stay_share')&&(st.status==='booked'||st.status==='in')) acts.push(btn((st.guest_ids||[]).length?'Add another guest':'Add second guest',function(){ stayAddGuest(st); },'small'));
   if(st.status==='booked'||st.status==='in') acts.push(btn(st.welcome_sent_at?'Email again':'Welcome email',function(){ welcomeEmail(st); },'small'));
@@ -3440,7 +3488,7 @@ function stayCard(st,day){
   if(featOn('stay_refund')&&st.status!=='out') acts.push(btn(st.status==='cancelled'?'Refund':'Cancel and refund',function(){ stayRefundDlg(st); },'small'));
   if(st.status!=='out'&&st.status!=='cancelled') acts.push(btn(tr?'Remove training':'Add training',function(){ setStay(st,{training_included:!tr},tr?'Training taken off this stay.':'Group Muay Thai added to this stay.'); setTimeout(function(){ reload('purchases'); },700); },'small'));
   var food=st.status!=='out'?stayFoodChips(st):[];
-  var tags=food.concat([food.length?null:meal||adds.some(isMealOnly)?chip('Meals','ok'):null,adds.some(function(p){ return !isMealOnly(p); })?chip('Extras','ok'):null]).filter(Boolean);
+  var tags=food.concat(st.status!=='out'&&st.status!=='cancelled'?ciChips(st):[]).concat([food.length?null:meal||adds.some(isMealOnly)?chip('Meals','ok'):null,adds.some(function(p){ return !isMealOnly(p); })?chip('Extras','ok'):null]).filter(Boolean);
   return {when:nameOf('rooms',st.room_id),right:tags.length?h('span',{class:'row wrap',style:'gap:4px;justify-content:flex-end'},tags,status):status,title:g.id?linkBtn(g.name||'Guest',function(){ openCustomer(g.id); }):'Guest',note:bits.join('. '),act:acts};
 }
 var MPSYNC=null;
@@ -3529,38 +3577,42 @@ var CI_RULES='Check in from 2pm, check out by 11am.\nNo smoking inside the rooms
 /* the check in form for a room guest (feature checkin_form): everything filled in from the booking, printed at the front desk
    for the guest to sign with their passport, with the security deposit and the house rules from Settings, Welcome email */
 function printCheckinForm(st){
-  var go=function(){
+  var CI=null, go=function(){
     var c=WELCOME||{}, cu=byId('customers',st.customer_id)||{}, dep=c.ci_deposit!=null?Number(c.ci_deposit):1000, rules=String(c.ci_rules!=null?c.ci_rules:CI_RULES).split(/\n+/).map(function(x){ return x.trim(); }).filter(Boolean);
     var n=Math.max(1,Math.round((parseYmd(st.check_out)-parseYmd(st.check_in))/864e5)), due=Math.max(0,billTotal(st));
     var others=(st.guest_ids||[]).map(function(id){ return nameOf('customers',id); }).filter(Boolean);
     var row=function(a,b){ return h('div',{class:'pcrow'},h('span',null,a),h('b',null,b||'')); };
     var line=function(a){ return h('div',{class:'pcrow'},h('span',null,a),h('b',{class:'ciline'},'\u00a0')); };
+    var gi=(CI&&CI.guest)||{}, kc=CI&&CI.card, fill=function(a,v){ return v?row(a,v):line(a); };
     var old=document.getElementById('printcard'); if(old) old.remove();
     var card=h('div',{id:'printcard',class:'notr cicard'},
       h('h1',null,BIZ_STAY||BIZ_MAIN),h('p',{class:'pc1'},'Guest registration and check in'),
       h('h2',null,'Guest'),
       row('Name',cu.name),row('Email',cu.email),row('Phone',cu.phone),others.length?row('Also staying',others.join(', ')):null,
-      line('Passport number'),line('Nationality'),line('Home address'),
+      gi.full_name&&gi.full_name!==cu.name?row('Name on passport',gi.full_name):null,
+      fill('Passport number',gi.passport_no),fill('Nationality',gi.nationality),gi.birth_date?row('Date of birth',fmtDate(gi.birth_date)):null,fill('Home address',gi.home_address),
       h('h2',null,'Stay'),
       row('Room',nameOf('rooms',st.room_id)),row('Arrive',fmtDate(st.check_in)+', from 2pm'),row('Leave',fmtDate(st.check_out)+', by 11am'),
       row('Nights',String(n)),st.guests?row('Guests',st.guests):null,
       row('Still to pay',due>0?thb(due):'Nothing, paid in full'),
       dep>0?h('h2',null,'Security deposit: '+thb(dep)):null,
       dep>0?h('p',null,'A refundable deposit of '+thb(dep)+' is held during the stay and given back at check out, less the cost of any damage, missing items, lost keys or unpaid bills.'):null,
-      dep>0?h('p',{class:'cibox'},'\u2610  Cash deposit received: '+thb(dep)+'          \u2610  Card: I authorise '+(BIZ_STAY||BIZ_MAIN)+' to charge my card for the cost of any damage, missing items, lost keys or unpaid bills during my stay, up to that cost.'):null,
-      dep>0?line('Card (last 4 digits only)'):null,
+      dep>0&&kc?h('p',{class:'cibox'},'\u2611  Card saved online: '+ciBrand(kc.brand)+' ending '+kc.last4+', instead of a cash deposit. '+(CI.consent||'')+(kc.auto_weekly?' Weekly payments are on.':'')):null,
+      dep>0&&!kc?h('p',{class:'cibox'},'\u2610  Cash deposit received: '+thb(dep)+'          \u2610  Card: I authorise '+(BIZ_STAY||BIZ_MAIN)+' to charge my card for the cost of any damage, missing items, lost keys or unpaid bills during my stay, up to that cost.'):null,
+      dep>0&&!kc?line('Card (last 4 digits only)'):null,
       h('h2',null,'House rules'),
       h('ol',{class:'cirules'},rules.map(function(r){ return h('li',null,r); })),
       h('p',null,'I confirm the details above are correct, I have shown my passport, and I agree to the house rules'+(dep>0?' and the deposit terms':'')+'.'),
       line('Guest signature'),line('Date'),line('Checked in by (staff)'));
     document.body.appendChild(card); document.body.classList.add('print-card'); window.print(); };
-  if(WELCOME) go(); else loadWelcome().then(go,go);
+  var info=featOn('guest_checkin')?sb.rpc('card_info',{p_customer:st.customer_id}).then(function(r){ if(!r.error) CI=r.data; },function(){}):Promise.resolve();
+  Promise.all([info,WELCOME?null:loadWelcome().catch(function(){})]).then(go,go);
 }
 function loadWelcome(){ return sb.from('app_settings').select('value').eq('key','welcome_email').maybeSingle().then(function(res){ var d=res.data; try{ WELCOME=d&&d.value?JSON.parse(d.value):{}; }catch(e){ WELCOME={}; } schedule(); }); }
 function saveWelcome(cfg){ return sb.from('app_settings').upsert({key:'welcome_email',value:JSON.stringify(cfg),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; WELCOME=cfg; schedule(); }); }
 var WE_INFO=6, WE_UPS=6;
 function editWelcome(){
-  var c=WELCOME||{}, info=c.info||[], ups=c.upsells||[], vals={ci_deposit:String(c.ci_deposit!=null?c.ci_deposit:1000),ci_rules:c.ci_rules!=null?c.ci_rules:CI_RULES,before:!!c.before,before_hour:String(c.before_hour!=null?c.before_hour:10),before_subject:c.before_subject||'See you tomorrow',before_intro:c.before_intro||'We can\'t wait to see you tomorrow. Your room is ready from 2pm. Before you arrive, join our community WhatsApp group to meet everyone.',before_sources:c.before_sources||'all',group_link:c.group_link||'',group_title:c.group_title||'Join our community on WhatsApp',group_text:c.group_text||'Meet the other guests and members, and hear about classes, events and trips.',from:c.from,reply_to:c.reply_to,subject:c.subject,intro:c.intro,whatsapp:c.whatsapp,footer:c.footer,auto:!!c.auto,auto_sources:c.auto_sources||'direct',arrival:!!c.arrival,arrival_hour:String(c.arrival_hour!=null?c.arrival_hour:9),arrival_subject:c.arrival_subject||'Today is the day, see you soon',arrival_intro:c.arrival_intro||'Today is the day. Your room is ready from 2pm. Come to the front desk when you arrive and we will show you around. Here is everything you need for your first day.',arrival_sources:c.arrival_sources||'all'}, fields=[
+  var c=WELCOME||{}, info=c.info||[], ups=c.upsells||[], vals={ci_deposit:String(c.ci_deposit!=null?c.ci_deposit:1000),ci_bike_deposit:String(c.ci_bike_deposit!=null?c.ci_bike_deposit:3000),ci_weekday:c.ci_weekday||'Friday',ci_rules:c.ci_rules!=null?c.ci_rules:CI_RULES,before:!!c.before,before_hour:String(c.before_hour!=null?c.before_hour:10),before_subject:c.before_subject||'See you tomorrow',before_intro:c.before_intro||'We can\'t wait to see you tomorrow. Your room is ready from 2pm. Before you arrive, join our community WhatsApp group to meet everyone.',before_sources:c.before_sources||'all',group_link:c.group_link||'',group_title:c.group_title||'Join our community on WhatsApp',group_text:c.group_text||'Meet the other guests and members, and hear about classes, events and trips.',from:c.from,reply_to:c.reply_to,subject:c.subject,intro:c.intro,whatsapp:c.whatsapp,footer:c.footer,auto:!!c.auto,auto_sources:c.auto_sources||'direct',arrival:!!c.arrival,arrival_hour:String(c.arrival_hour!=null?c.arrival_hour:9),arrival_subject:c.arrival_subject||'Today is the day, see you soon',arrival_intro:c.arrival_intro||'Today is the day. Your room is ready from 2pm. Come to the front desk when you arrive and we will show you around. Here is everything you need for your first day.',arrival_sources:c.arrival_sources||'all'}, fields=[
     {key:'subject',label:'Subject',required:true},
     {key:'intro',label:'Welcome text at the top',type:'textarea'}];
   for(var i=0;i<WE_INFO;i++){ var a=info[i]||{}; vals['it'+i]=a.title; vals['ix'+i]=a.text;
@@ -3587,6 +3639,8 @@ function editWelcome(){
     {key:'before_subject',label:'Day before email, subject'},
     {key:'before_intro',label:'Day before email, text at the top',type:'textarea'},
     {key:'ci_deposit',label:'Check in form: security deposit (THB)',type:'number',hint:'Printed on the check in form. 0 for no deposit.'},
+    {key:'ci_bike_deposit',label:'Motorbike deposit on a saved card (THB)',type:'number',hint:'Online check in: shown to the guest, and the deposit at bike hand over when they have a saved card.'},
+    {key:'ci_weekday',label:'Weekly card payments are taken on',type:'select',options:['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map(function(d){ return [d,d]; })},
     {key:'ci_rules',label:'Check in form: house rules',type:'textarea',rows:6,hint:'One rule per line. Printed on the check in form the guest signs.'},
     {key:'before_sources',label:'Which bookings get the day before email',type:'select',options:[['all','All bookings that have an email'],['direct','Website and direct only (not Booking.com, Airbnb, Agoda)']]});
   openForm({title:'Welcome email',note:'Sent when you book a stay in the app (you see it first), from the Welcome email button on a stay, and by itself if you switch that on.',values:vals,fields:fields,doneMsg:'Welcome email saved.',
@@ -3595,7 +3649,7 @@ function editWelcome(){
       var n={from:v.from||'Massage Mate Demo Spa <hello@massagemate.app>',reply_to:v.reply_to||'',subject:v.subject,intro:v.intro,whatsapp:String(v.whatsapp||'').replace(/\D/g,''),footer:v.footer,
         auto:!!v.auto,auto_sources:v.auto_sources,auto_since:v.auto?(c.auto&&c.auto_since?c.auto_since:new Date().toISOString()):null,
         arrival:!!v.arrival,arrival_hour:Number(v.arrival_hour)||9,arrival_subject:v.arrival_subject||'',arrival_intro:v.arrival_intro||'',arrival_sources:v.arrival_sources||'all',
-        ci_deposit:Math.max(0,Number(v.ci_deposit)||0),ci_rules:String(v.ci_rules||''),
+        ci_deposit:Math.max(0,Number(v.ci_deposit)||0),ci_bike_deposit:Math.max(0,Number(v.ci_bike_deposit)||0),ci_weekday:v.ci_weekday||'Friday',ci_rules:String(v.ci_rules||''),
         before:!!v.before,before_hour:Number(v.before_hour)||10,before_subject:v.before_subject||'',before_intro:v.before_intro||'',before_sources:v.before_sources||'all',group_link:String(v.group_link||'').trim(),group_title:v.group_title||'',group_text:v.group_text||'',info:[],upsells:[]};
       if(n.group_link&&!/^https:\/\//.test(n.group_link)) return 'The community group link must start with https://';
       for(var i=0;i<WE_INFO;i++) if(v['it'+i]||v['ix'+i]) n.info.push({title:v['it'+i],text:v['ix'+i]});
@@ -3938,7 +3992,7 @@ function affMeCard(){
 /* Stays, Meals and extras: everyone staying now and arriving in the next 7 days, with their food plan, meals and extras */
 function vStayExtras(here,day){
   var wk=addDays(day,7), list=here.concat(sortBy(S.stays.filter(function(st){ return st.status==='booked'&&st.check_in>day&&st.check_in<=wk; }),'check_in'));
-  loadFpStays(list);
+  loadFpStays(list); gciLoad(list);
   var rows=list.map(function(st){ var meal=mealPlanOf(st.customer_id,day), adds=stayAddOns(st); if(meal&&!adds.some(function(p){ return p.id===meal.id; })) adds.unshift(meal);
     return {st:st,g:byId('customers',st.customer_id)||{},fp:FPSTAY[st.id]||'',meals:adds.filter(isMealOnly),other:adds.filter(function(p){ return !isMealOnly(p); })}; });
   var withAny=rows.filter(function(r){ return r.fp||r.meals.length||r.other.length; });
@@ -4140,21 +4194,33 @@ function rentOut(r){ var it=rentItem(r.item_id), pad=sigPad(), owe=rentOwe(r), e
     pay:h('input',{type:'number',value:String(owe)}),paym:rentPaySel(r)};
   var lab=function(t,el){ return h('label',{class:'field'},h('span',null,t),el); }, txt=h('div',{class:'notr rentcontract'},rentTplText(r,r.deposit_thb||0));
   f.dep.addEventListener('input',function(){ txt.textContent=rentTplText(r,Math.round(Number(f.dep.value)||0)); });
+  /* online check in: a saved card holds the deposit, nothing is taken (feature guest_checkin) */
+  var cardNote=h('p',{class:'sub',hidden:true});
+  if(featOn('guest_checkin')&&r.customer_id) sb.rpc('card_info',{p_customer:r.customer_id}).then(function(x){ if(x.error) return; var c=x.data&&x.data.card, cfg=(x.data&&x.data.cfg)||{};
+    if(c){ f.depm.insertBefore(h('option',{value:'card_file'},'Saved card '+c.last4+', nothing taken'),f.depm.firstChild); f.depm.value='card_file';
+      if(!(Number(f.dep.value)>0)&&cfg.bike_deposit){ f.dep.value=String(cfg.bike_deposit); f.dep.dispatchEvent(new Event('input')); }
+      cardNote.textContent='The deposit is held on their saved '+ciBrand(c.brand)+' ending '+c.last4+'. Nothing is taken unless the bike comes back damaged.'; }
+    else { cardNote.textContent='No saved card. '; cardNote.appendChild(linkBtn('Save a card for the deposit',function(){ ciSaveCard(r.customer_id); })); cardNote.appendChild(document.createTextNode(' Then open Hand over again.')); }
+    cardNote.hidden=false; });
   shopDlg(h('div',{class:'billbox'},h('h2',null,'Hand over: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+', '+fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on)+'. Rent '+thb(r.price_thb)+'.'),
-    h('div',{class:'formgrid'},lab('Km now',f.km),lab('Passport number',f.passport),lab('Driving licence number',f.licence),lab('Deposit (THB)',f.dep),lab('Deposit paid by',f.depm),lab('Rent paid now (THB)',f.pay),lab('Rent paid by',f.paym)),
+    h('div',{class:'formgrid'},lab('Km now',f.km),lab('Passport number',f.passport),lab('Driving licence number',f.licence),lab('Deposit (THB)',f.dep),lab('Deposit paid by',f.depm),lab('Rent paid now (THB)',f.pay),lab('Rent paid by',f.paym)),cardNote,
     h('h3',{class:'billh'},'Contract'),txt,h('p',{class:'sub'},'The customer reads it and signs below.'),pad.el,h('div',{class:'row'},btn('Clear the signature',pad.clear,'small')),err,
     h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('Hand over',function(){ var sig=pad.data(); if(!sig){ err.textContent='The customer has to sign first.'; err.hidden=false; return; }
       sb.rpc('rental_out',{p_id:r.id,p:{km_out:f.km.value,passport:f.passport.value,licence:f.licence.value,deposit_thb:Math.round(Number(f.dep.value)||0),deposit_method:f.depm.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value,signature:sig}})
         .then(must).then(function(){ $dlg.close(); toast('Handed over. Contract signed and kept.'); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
-function rentBack(r){ var it=rentItem(r.item_id), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true});
-  var f={km:h('input',{type:'number',inputmode:'numeric',value:''}),dep:h('select',null,[h('option',{value:'returned'},'Given back in full'),h('option',{value:'kept'},'Kept, or part kept (say why)')]),note:h('input',{type:'text',placeholder:'For example: scratch on the left side, 1,000 THB kept'}),
+function rentBack(r){ var it=rentItem(r.item_id), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true}), onCard=r.deposit_method==='card_file'&&r.deposit_state==='held', nonce=cRand();
+  var camt=h('input',{type:'number',inputmode:'numeric',value:String(r.deposit_thb||'')});
+  var f={km:h('input',{type:'number',inputmode:'numeric',value:''}),dep:h('select',null,onCard?[h('option',{value:'returned'},'All fine, nothing to charge'),h('option',{value:'kept'},'Charge the saved card (say why)')]:[h('option',{value:'returned'},'Given back in full'),h('option',{value:'kept'},'Kept, or part kept (say why)')]),note:h('input',{type:'text',placeholder:'For example: scratch on the left side, 1,000 THB kept'}),
     pay:h('input',{type:'number',value:String(owe)}),paym:rentPaySel(r)};
   var lab=function(t,el){ return h('label',{class:'field'},h('span',null,t),el); };
   shopDlg(h('div',{class:'billbox'},h('h2',null,'Back: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+'. Out with '+(r.km_out!=null?r.km_out+' km':'no km noted')+'. '+(r.ends_on<ymd(new Date())?'Late: was due back '+fmtDate(r.ends_on)+'. Charge the extra days below.':'')),
-    h('div',{class:'formgrid'},lab('Km now',f.km),r.deposit_state==='held'?lab('Deposit of '+thb(r.deposit_thb),f.dep):null,r.deposit_state==='held'?lab('Why kept',f.note):null,lab('Rent still to pay (THB)',f.pay),lab('Paid by',f.paym)),err,
+    h('div',{class:'formgrid'},lab('Km now',f.km),r.deposit_state==='held'?lab('Deposit of '+thb(r.deposit_thb),f.dep):null,r.deposit_state==='held'?lab(onCard?'Why charged':'Why kept',f.note):null,onCard?lab('Charge to the card (THB)',camt):null,lab('Rent still to pay (THB)',f.pay),lab('Paid by',f.paym)),err,
     h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('It is back',function(){
-      sb.rpc('rental_back',{p_id:r.id,p:{km_back:f.km.value,deposit:f.dep.value,note:f.note.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value}})
-        .then(must).then(function(){ $dlg.close(); toast('Back. '+(r.deposit_state==='held'?(f.dep.value==='kept'?'Deposit kept and recorded.':'Give the deposit back now.'):'')); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
+      var charge=onCard&&f.dep.value==='kept';
+      if(charge&&!(Number(camt.value)>=20)){ err.textContent='Type how much to charge to the card.'; err.hidden=false; return; }
+      if(charge&&!f.note.value.trim()){ err.textContent='Say why. The customer sees it on their receipt.'; err.hidden=false; return; }
+      (charge?ciCall({mode:'charge',kind:'rental',customer_id:r.customer_id,rental_id:r.id,amount:Math.round(Number(camt.value)),note:'Rental damage, '+f.note.value.trim(),nonce:nonce}):Promise.resolve()).then(function(){ return sb.rpc('rental_back',{p_id:r.id,p:{km_back:f.km.value,deposit:f.dep.value,note:f.note.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value}})
+        ; }).then(must).then(function(){ $dlg.close(); toast('Back. '+(r.deposit_state==='held'?(onCard?(charge?'The card is charged and it is recorded.':'Nothing taken from the card.'):f.dep.value==='kept'?'Deposit kept and recorded.':'Give the deposit back now.'):'')); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
 function rentContract(r){ shopDlg(h('div',{class:'billbox'},h('h2',null,'Signed contract'),h('div',{class:'notr rentcontract'},r.contract_text||''),
   r.signature?h('img',{src:r.signature,alt:'Signature',style:'max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff'}):null,
   h('p',{class:'sub'},'Signed '+(r.signed_at?new Date(r.signed_at).toLocaleString(LOC()):'')+(r.passport?'. Passport '+r.passport:'')+(r.licence?'. Licence '+r.licence:'')+'.'),
@@ -4507,7 +4573,7 @@ function vStays(){
   var here=S.stays.filter(function(st){ return stayOn(st,day); }).sort(roomSort);
   var tonight=here.filter(function(st){ return st.check_out>day; }).length;
   var coming=sortBy(S.stays.filter(function(st){ return st.status==='booked'&&st.check_in>day&&st.check_in<=soon; }),'check_in');
-  loadFpStays(here.concat(coming));
+  loadFpStays(here.concat(coming)); gciLoad(here.concat(coming));
   var open=sortBy(S.stays.filter(function(st){ return !st.settled&&(st.status==='out'||(st.status!=='cancelled'&&st.check_out<day))&&billTotal(st)>0; }),'check_out');
   var free=rooms.filter(function(r){ return !here.some(function(st){ return st.room_id===r.id&&st.check_out>day; }); });
   var view=ui.stayView||'calendar';

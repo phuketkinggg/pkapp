@@ -24,7 +24,7 @@ type Data = {
   settings: { from?: string; reply_to?: string; subject?: string; intro?: string; info?: Item[]; upsells?: Item[]; whatsapp?: string; footer?: string; auto?: boolean; auto_sources?: string; auto_since?: string | null;
     arrival?: boolean; arrival_hour?: number; arrival_subject?: string; arrival_intro?: string; arrival_sources?: string;
     before?: boolean; before_hour?: number; before_subject?: string; before_intro?: string; before_sources?: string; group_link?: string; group_title?: string; group_text?: string };
-  map?: string | null; today?: Cls[]; tomorrow?: Cls[];
+  map?: string | null; today?: Cls[]; tomorrow?: Cls[]; ci?: string | null;
 };
 type Cls = { t: string; title: string };
 type Kind = "welcome" | "arrival" | "before";
@@ -100,6 +100,13 @@ function render(d: Data, kind: Kind = "welcome") {
       <div style="color:${INK};font-size:14px;line-height:1.5;margin:0 0 12px">${nl(s.group_text || "Meet the other guests and members, and hear about classes, events and trips.")}</div>
       <a href="${esc(glink)}" style="display:inline-block;background:#1f8a4c;color:#ffffff;text-decoration:none;font-weight:bold;font-size:14px;padding:10px 16px;border-radius:8px">Join the WhatsApp group</a>
     </td></tr></table>` : "";
+  // online check in (feature guest_checkin): passport and a saved card before they arrive
+  const ciBox = d.ci ? `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:2px solid ${GOLD};border-radius:10px;margin:0 0 24px"><tr><td style="padding:16px">
+      <div style="color:${G};font-size:16px;font-weight:bold;margin:0 0 4px">Check in online, 2 minutes</div>
+      <div style="color:${INK};font-size:14px;line-height:1.5;margin:0 0 12px">Scan your passport and save a card for the deposit, and your check in is done before you arrive. Nothing is charged now.</div>
+      <a href="${esc(d.ci)}" style="display:inline-block;background:${GOLD};color:${G};text-decoration:none;font-weight:bold;font-size:14px;padding:10px 16px;border-radius:8px">Check in online</a>
+    </td></tr></table>` : "";
   const receipt = arr || bef ? (d.owed > 0 ? `<p style="margin:0 0 24px;color:#9a3b1b;font-size:15px;font-weight:bold">Still to pay: ${thb(d.owed)}. You can pay at the desk by cash, card or PromptPay, or in the app.</p>` : "") : `
     <div style="color:${G};font-size:18px;font-weight:bold;margin:0 0 6px">Your receipt</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;margin:0 0 4px">${rows}${money}</table>
@@ -120,6 +127,7 @@ function render(d: Data, kind: Kind = "welcome") {
       <div style="color:${G};font-size:22px;font-weight:bold;margin:2px 0 6px">${esc(d.room || "We will confirm your room on arrival")}</div>
       <div style="color:${INK};font-size:15px">${esc(when)}</div>
     </td></tr></table>
+    ${ciBox}
     ${groupBox}
     ${receipt}
     ${mapBox}
@@ -139,6 +147,7 @@ function render(d: Data, kind: Kind = "welcome") {
     `${bef ? "See you tomorrow" : arr ? "Welcome today" : "Welcome"}, ${first(d.guest)}!`, "", (bef ? s.before_intro : arr ? s.arrival_intro : s.intro) || "", "",
     ...((bef || arr) && glink ? [`${s.group_title || "Join our community on WhatsApp"}: ${glink}`, ""] : []),
     `Your room: ${d.room || "we will confirm on arrival"}`, when, "",
+    ...(d.ci ? [`Check in online (passport and a card for the deposit, nothing charged now): ${d.ci}`, ""] : []),
     ...(bef ? [d.owed > 0 ? `Still to pay: ${thb(d.owed)}` : "", ""] : arr ? [d.owed > 0 ? `Still to pay: ${thb(d.owed)}` : "", d.map ? `Map of the area: ${d.map}` : "",
       ...((d.today || []).length ? ["This afternoon and evening:", ...(d.today || []).map((c) => `- ${c.t} ${c.title}`)] : []),
       ...((d.tomorrow || []).length ? ["Tomorrow morning:", ...(d.tomorrow || []).map((c) => `- ${c.t} ${c.title}`)] : []), ""] : [
@@ -151,8 +160,18 @@ function render(d: Data, kind: Kind = "welcome") {
   return { subject, html, text };
 }
 
+// the guest's own check in page, when the business has it on (Settings, Features, Online check in)
+async function ciLink(stay: string): Promise<string | null> {
+  const { data: f } = await admin.from("app_settings").select("value").eq("key", "features").maybeSingle();
+  let feats: Record<string, unknown> = {}; try { feats = JSON.parse(f?.value ?? "{}"); } catch { /* defaults */ }
+  if (feats.guest_checkin === false) return null;
+  const { data: st } = await admin.from("stays").select("ci_token").eq("id", stay).maybeSingle();
+  return st?.ci_token ? `${APP}checkin.html?t=${st.ci_token}` : null;
+}
+
 async function send(d: Data, to: string, by: string | null, auto: boolean, kind: Kind = "welcome") {
   const s = d.settings || {};
+  if (d.ci === undefined) d.ci = await ciLink(d.stay_id);
   const m = render(d, kind);
   let ok = false, err: string | null = null, pid: string | null = null;
   try {
