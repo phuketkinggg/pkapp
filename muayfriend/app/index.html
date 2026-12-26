@@ -1291,7 +1291,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=264; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=265; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4956,7 +4956,8 @@ var CN_CH={wa:['WhatsApp','#25D366','<path fill="#fff" d="M6 2.5h2.6l1.2 3.7-1.9
   web:['Website','#7F77DD','<circle cx="10" cy="10" r="7" fill="none" stroke="#fff" stroke-width="1.8"/><ellipse cx="10" cy="10" rx="3" ry="7" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M3 10h14" stroke="#fff" stroke-width="1.6"/>'],
   team:['Team','#B88A44','<circle cx="7" cy="7.5" r="2.6" fill="#fff"/><circle cx="13.5" cy="7.5" r="2.6" fill="#fff"/><path fill="#fff" d="M2.5 16c0-2.8 2-4.6 4.5-4.6s4.5 1.8 4.5 4.6zM9.5 16c.3-2.6 2-4.6 4-4.6 2.5 0 4 1.8 4 4.6z"/>']};
 var CN_PAL=[['#F6E3D3','#7A3E17'],['#E3EED8','#2F5214'],['#DDEAF5','#16406B'],['#EEE3F3','#57286B'],['#F5E6C8','#6B4A0B'],['#DCEFEA','#0E5347'],['#F6DDE3','#7A1F37']];
-function cnAv(c,small){ var t=String(c.title||'?').trim(), w=t.split(/\s+/).filter(Boolean), ini=((w[0]||'?').charAt(0)+(w.length>1?w[w.length-1].charAt(0):'')).toUpperCase(), hsh=0;
+function cnName(c){ return String(c.title||'Chat').replace(/^(Website|Instagram|Facebook|Messenger|WhatsApp)\s*:\s*/i,'').trim()||String(c.title||'Chat'); }
+function cnAv(c,small){ var t=cnName(c), w=t.split(/\s+/).filter(Boolean), ini=((w[0]||'?').charAt(0)+(w.length>1?w[w.length-1].charAt(0):'')).toUpperCase(), hsh=0;
   for(var i=0;i<t.length;i++) hsh=(hsh*31+t.charCodeAt(i))>>>0;
   var pal=CN_PAL[hsh%CN_PAL.length], ch=CN_CH[cnChan(c)], av=h('span',{class:'cn-av'+(small?' sm':''),style:'background:'+pal[0]+';color:'+pal[1],'aria-hidden':'true'},ini);
   if(me&&me.role!=='customer'){ var b=h('span',{class:'cn-ch',style:'background:'+ch[1],title:ch[0]}); b.innerHTML='<svg viewBox="0 0 20 20">'+ch[2]+'</svg>'; av.appendChild(b); }
@@ -4968,7 +4969,7 @@ function cnRow(c){ var un=c.in_chat&&Number(c.unread)>0, l=c.last;
   var prev=l?((l.mine?'You: ':c.kind==='group'&&l.who?l.who+': ':'')+(l.body||'')):M('empty');
   return h('button',{type:'button',class:'cn-row'+(un?' unread':'')+(ui.cnOpen===c.id?' on':''),'data-s':(String(c.title||'')+' '+(l?l.body||'':'')+' '+(l?l.who||'':'')).toLowerCase(),onclick:function(){ openChat(c); }},
     cnAv(c),h('span',{class:'cn-mid'},
-      h('span',{class:'cn-l1'},h('span',{class:'cn-name notr'},c.title||'Chat',c.kind==='web'&&c.visitor&&c.visitor.here?h('span',{class:'cn-here'},'Online now'):null),h('span',{class:'cn-time'},l?cnTime(l.at):'')),
+      h('span',{class:'cn-l1'},h('span',{class:'cn-name notr'},cnName(c),c.kind==='web'&&c.visitor&&c.visitor.here?h('span',{class:'cn-here'},'Online now'):null),h('span',{class:'cn-time'},l?cnTime(l.at):'')),
       h('span',{class:'cn-l2'},h('span',{class:'cn-prev notr'},prev),un?h('span',{class:'cn-un'},String(c.unread)):null))); }
 function cnNew(){ var cust=me.role==='customer', mgr=me.role==='manager';
   var pick=function(fn){ return function(){ $dlg.close(); setTimeout(fn,60); }; };
@@ -4993,19 +4994,22 @@ function vChatNew(){
   var mine=CHAT.list.filter(function(c){ return c.in_chat; }), others=CHAT.list.filter(function(c){ return !c.in_chat; });
   var order=['all','wa','ig','fb','web','team'], counts={}, unread={};
   mine.forEach(function(c){ var k=cnChan(c); counts[k]=(counts[k]||0)+1; unread[k]=(unread[k]||0)+(Number(c.unread)||0); unread.all=(unread.all||0)+(Number(c.unread)||0); });
+  if(!cust&&typeof WA!=='undefined'&&WA&&WA.connected&&!counts.wa) counts.wa=0.5;
   if(!ui.cnCh||(ui.cnCh!=='all'&&!counts[ui.cnCh])) ui.cnCh='all';
   var show=mine.filter(function(c){ return ui.cnCh==='all'||cnChan(c)===ui.cnCh; });
   var pills=cust||Object.keys(counts).length<2?null:h('div',{class:'cn-pills',role:'group','aria-label':'Show chats from'},order.filter(function(k){ return k==='all'||counts[k]; }).map(function(k){
     return h('button',{type:'button',class:'cn-pill','aria-pressed':ui.cnCh===k?'true':'false',onclick:function(){ ui.cnCh=k; schedule(); }},k==='all'?'All':CN_CH[k][0],unread[k]?h('span',{class:'cn-un'},String(unread[k])):null); }));
   var search=h('input',{type:'search',class:'cn-search',placeholder:'Search names and messages','aria-label':'Search names and messages',value:ui.cnQ||'',oninput:function(e){ cnFilter(e.target.value); }});
-  var list=show.length?h('div',{class:'cn-list'},show.map(cnRow)):h('div',{class:'panel empty'},M('none'));
+  var list=show.length?h('div',{class:'cn-list'},show.map(cnRow)):h('div',{class:'panel empty'},ui.cnCh==='wa'?'WhatsApp is connected. New WhatsApp messages show here.':M('none'));
+  var unr=ui.cnCh==='all'?unread.all:unread[ui.cnCh];
+  var markAll=unr?h('div',{class:'row',style:'justify-content:flex-end;margin:-6px 0 -4px'},linkBtn('Mark all read',function(){ run(sb.rpc('chat_read_all',{p_kind:ui.cnCh}).then(must).then(function(){ CHAT.list=null; return chatRefresh(); }),'Marked as read.'); })):null;
   if(ui.cnQ) setTimeout(function(){ cnFilter(ui.cnQ); },0);
   var setup=[h('div',{class:'row wrap',style:'gap:8px'},isDeskRole()&&WEBCHAT?null:pushBtn(),chatNotifyBtn()),webChatBox(),waBox()].filter(Boolean);
   var col=h('div',{class:'cn-col'},
     h('div',{class:'cn-top'},h('h1',null,M('tab')),btn(M('newMsg'),cnNew,'primary small')),
     cust?h('p',{class:'sub',style:'margin:0'},'Talk to the front desk, your private coach and your groups. The team can see these chats.'):null,
     cust?null:aiDraftsBox(),
-    mine.length>6?search:null, pills, list,
+    mine.length>6?search:null, pills, markAll, list,
     mgr&&others.length?h('details',{class:'cn-more'},h('summary',null,'Other chats you can read ('+others.length+')'),h('div',{class:'cn-list'},others.map(cnRow))):null,
     setup.length?h('details',{class:'cn-more'},h('summary',null,cust?'Notifications':'Channels and settings'),h('div',{style:'display:flex;flex-direction:column;gap:12px'},setup)):null);
   if(ui.openChatId){ var oc=CHAT.list.filter(function(x){ return x.id===ui.openChatId; })[0]; ui.openChatId=null; if(oc) setTimeout(function(){ openChat(oc); },30); }
