@@ -36,7 +36,7 @@ create or replace function public.wa_remind_due() returns jsonb language sql sta
       case when coalesce(cu.is_agency, false) then coalesce(nullif(p.guest_name, ''), ab.guest_name, '')
         else coalesce(nullif(cu.name, ''), p.guest_name, ab.guest_name) end as name,
       coalesce(
-        (select ch.social_id from public.chats ch where ch.kind = 'wa' and ch.customer_id = p.customer_id and p.customer_id is not null order by ch.last_in_at desc nulls last limit 1),
+        (select ch.social_id from public.chats ch where ch.kind = 'wa' and ch.customer_id = p.customer_id and p.customer_id is not null order by ch.last_at desc nulls last limit 1),
         private.wa_number(case when coalesce(cu.is_agency, false) then null else cu.phone end, (select c->>'cc' from cfg)),
         private.wa_number(ab.phone, (select c->>'cc' from cfg))) as num,
       coalesce(nullif((select c->>'what' from cfg), ''), 'private lesson') || coalesce(' with ' || (select st.name from public.staff st where st.id = p.coach_id), '') as what,
