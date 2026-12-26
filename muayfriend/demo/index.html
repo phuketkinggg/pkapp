@@ -453,6 +453,11 @@ body.till #view{max-width:none}
   body.print-card>*:not(#printcard){display:none!important}
   body.print-card{background:#fff}
   body.print-card #printcard{display:block;color:#000;font-size:5mm;max-width:150mm;margin:0 auto;padding-top:8mm}
+  body.print-card #printcard.cicard{font-size:3.6mm;max-width:180mm;padding-top:4mm}
+  #printcard.cicard h2{font-size:4.2mm;margin:4mm 0 1.5mm;border-bottom:.3mm solid #000;padding-bottom:1mm}
+  #printcard.cicard .ciline{display:inline-block;min-width:95mm;border-bottom:.3mm solid #000}
+  #printcard.cicard .cibox{border:.3mm solid #000;padding:2mm;white-space:pre-wrap}
+  #printcard.cicard .cirules{margin:0 0 2mm 5mm;padding:0}
   #printcard h1{font-size:10mm;margin:0 0 2mm}#printcard h2{font-size:6.5mm;margin:7mm 0 2mm}#printcard .qr{width:45mm;padding:0}#printcard .storeqrs{justify-content:flex-start;gap:10mm}
   #printcard .pcrow{display:flex;justify-content:space-between;gap:6mm;border-bottom:0.3mm solid #999;padding:2.5mm 0}#printcard .pwbig{font-size:7mm;letter-spacing:0.5mm}#printcard .sub{color:#333}
   body.print-poster{background:#fff}
@@ -1042,6 +1047,7 @@ var FEATURES=[
   {k:'courses',g:'Training',n:'Courses',d:'Courses people buy and learn from in the app.',tabs:['courses','c_learn'],spa:false},
   {k:'web_private_qty',g:'Training',n:'Several single privates on the website',d:'On your website, a single private can be bought 1 to 10 times in one go. One package holds all the sessions.',spa:false},
   {k:'today_replies',g:'Messages',n:'Replies to check on Today',d:'Reply drafts the AI wrote for emails, Facebook, Instagram and WhatsApp wait on Today for the owner and admins: who wrote, what they asked and the drafted reply, with Open, Copy and Done. Nothing is sent and nothing is marked as read.'},
+  {k:'checkin_form',g:'Rooms',n:'Check in form',d:'On a room booking, Print check in form prints one page filled in from the booking: the guest, room, dates, what is still to pay, the security deposit and your house rules, with lines for passport number and signature. Set the deposit and the rules in Settings, Welcome email.',tabs:[],def:true,spa:false},
   {k:'web_fz_addon',g:'Selling',n:'Fitness Zone as an extra',d:'When someone buys a package online or in the app, and the package has a Fitness Zone add-on price, the matching Fitness Zone package is offered as an extra at that price: 1 time for a single session or day pass, the same visits for a visit pack, the closest length for weeks and months. Never more than the Fitness Zone package costs on its own.',tabs:[],def:true,spa:false},
   {k:'private_repeat',g:'Privates',n:'Repeat a private every day',d:'When you book a private you can choose Repeat every day until, and leave out Saturdays or Sundays. It books the same coach and time on every day, checks the coach is free on all of them and that a pack has enough sessions.',tabs:[],def:true,spa:true},
   {k:'package_sales',g:'Customers',n:'Package sales history',d:'In Packages, a Sold column shows how many of each package were sold. Tap it to see every sale: who bought it, when, the price, whether it is paid and whether it is still running, with dates to choose (this month, last month, last 90 days, all time or your own dates).',tabs:[],def:true,spa:true},
@@ -1219,7 +1225,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=260; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=261; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -3415,6 +3421,7 @@ function stayCard(st,day){
   if(st.status==='in') acts.push(btn('Check out',function(){ checkOutStay(st); },'small'));
   if(st.status==='booked'||st.status==='in'||(st.status==='out'&&st.check_out>=addDays(ymd(new Date()),-1))) acts.push(btn('Extend',function(){ extendStay(st); },'small'));
   acts.push(btn('Edit',function(){ editStay(st); },'small'));
+  if(featOn('checkin_form')&&(st.status==='booked'||st.status==='in')) acts.push(btn('Print check in form',function(){ printCheckinForm(st); },'small'));
   if(featOn('stay_share')&&(st.status==='booked'||st.status==='in')) acts.push(btn((st.guest_ids||[]).length?'Add another guest':'Add second guest',function(){ stayAddGuest(st); },'small'));
   if(st.status==='booked'||st.status==='in') acts.push(btn(st.welcome_sent_at?'Email again':'Welcome email',function(){ welcomeEmail(st); },'small'));
   var bits=[fmtDate(st.check_in)+' to '+fmtDate(st.check_out)+', '+nights(st)+' night'+(nights(st)===1?'':'s'),(st.room_price_thb!=null?'Room '+thb(st.room_price_thb)+(Number(st.room_paid_thb)>0?', '+thb(st.room_paid_thb)+' paid':'')+'. ':'No room price. ')+(st.settled?'Settled':'To pay '+(thb(Math.max(0,total))||'0 THB'))];
@@ -3518,11 +3525,42 @@ function welcomeEmail(st,first){
   },function(){ toast('Could not make the email. Check the connection.'); });
 }
 var WELCOME=null;
+var CI_RULES='Check in from 2pm, check out by 11am.\nNo smoking inside the rooms.\nQuiet time from 10pm to 7am.\nNo overnight visitors without asking the front desk first.\nLeave the room as you found it. Damage, missing items and lost keys are charged at cost.\nPlease turn off the air con and lights when you go out.';
+/* the check in form for a room guest (feature checkin_form): everything filled in from the booking, printed at the front desk
+   for the guest to sign with their passport, with the security deposit and the house rules from Settings, Welcome email */
+function printCheckinForm(st){
+  var go=function(){
+    var c=WELCOME||{}, cu=byId('customers',st.customer_id)||{}, dep=c.ci_deposit!=null?Number(c.ci_deposit):1000, rules=String(c.ci_rules!=null?c.ci_rules:CI_RULES).split(/\n+/).map(function(x){ return x.trim(); }).filter(Boolean);
+    var n=Math.max(1,Math.round((parseYmd(st.check_out)-parseYmd(st.check_in))/864e5)), due=Math.max(0,billTotal(st));
+    var others=(st.guest_ids||[]).map(function(id){ return nameOf('customers',id); }).filter(Boolean);
+    var row=function(a,b){ return h('div',{class:'pcrow'},h('span',null,a),h('b',null,b||'')); };
+    var line=function(a){ return h('div',{class:'pcrow'},h('span',null,a),h('b',{class:'ciline'},'\u00a0')); };
+    var old=document.getElementById('printcard'); if(old) old.remove();
+    var card=h('div',{id:'printcard',class:'notr cicard'},
+      h('h1',null,BIZ_STAY||BIZ_MAIN),h('p',{class:'pc1'},'Guest registration and check in'),
+      h('h2',null,'Guest'),
+      row('Name',cu.name),row('Email',cu.email),row('Phone',cu.phone),others.length?row('Also staying',others.join(', ')):null,
+      line('Passport number'),line('Nationality'),line('Home address'),
+      h('h2',null,'Stay'),
+      row('Room',nameOf('rooms',st.room_id)),row('Arrive',fmtDate(st.check_in)+', from 2pm'),row('Leave',fmtDate(st.check_out)+', by 11am'),
+      row('Nights',String(n)),st.guests?row('Guests',st.guests):null,
+      row('Still to pay',due>0?thb(due):'Nothing, paid in full'),
+      dep>0?h('h2',null,'Security deposit: '+thb(dep)):null,
+      dep>0?h('p',null,'A refundable deposit of '+thb(dep)+' is held during the stay and given back at check out, less the cost of any damage, missing items, lost keys or unpaid bills.'):null,
+      dep>0?h('p',{class:'cibox'},'\u2610  Cash deposit received: '+thb(dep)+'          \u2610  Card: I authorise '+(BIZ_STAY||BIZ_MAIN)+' to charge my card for the cost of any damage, missing items, lost keys or unpaid bills during my stay, up to that cost.'):null,
+      dep>0?line('Card (last 4 digits only)'):null,
+      h('h2',null,'House rules'),
+      h('ol',{class:'cirules'},rules.map(function(r){ return h('li',null,r); })),
+      h('p',null,'I confirm the details above are correct, I have shown my passport, and I agree to the house rules'+(dep>0?' and the deposit terms':'')+'.'),
+      line('Guest signature'),line('Date'),line('Checked in by (staff)'));
+    document.body.appendChild(card); document.body.classList.add('print-card'); window.print(); };
+  if(WELCOME) go(); else loadWelcome().then(go,go);
+}
 function loadWelcome(){ return sb.from('app_settings').select('value').eq('key','welcome_email').maybeSingle().then(function(res){ var d=res.data; try{ WELCOME=d&&d.value?JSON.parse(d.value):{}; }catch(e){ WELCOME={}; } schedule(); }); }
 function saveWelcome(cfg){ return sb.from('app_settings').upsert({key:'welcome_email',value:JSON.stringify(cfg),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; WELCOME=cfg; schedule(); }); }
 var WE_INFO=6, WE_UPS=6;
 function editWelcome(){
-  var c=WELCOME||{}, info=c.info||[], ups=c.upsells||[], vals={before:!!c.before,before_hour:String(c.before_hour!=null?c.before_hour:10),before_subject:c.before_subject||'See you tomorrow',before_intro:c.before_intro||'We can\'t wait to see you tomorrow. Your room is ready from 2pm. Before you arrive, join our community WhatsApp group to meet everyone.',before_sources:c.before_sources||'all',group_link:c.group_link||'',group_title:c.group_title||'Join our community on WhatsApp',group_text:c.group_text||'Meet the other guests and members, and hear about classes, events and trips.',from:c.from,reply_to:c.reply_to,subject:c.subject,intro:c.intro,whatsapp:c.whatsapp,footer:c.footer,auto:!!c.auto,auto_sources:c.auto_sources||'direct',arrival:!!c.arrival,arrival_hour:String(c.arrival_hour!=null?c.arrival_hour:9),arrival_subject:c.arrival_subject||'Today is the day, see you soon',arrival_intro:c.arrival_intro||'Today is the day. Your room is ready from 2pm. Come to the front desk when you arrive and we will show you around. Here is everything you need for your first day.',arrival_sources:c.arrival_sources||'all'}, fields=[
+  var c=WELCOME||{}, info=c.info||[], ups=c.upsells||[], vals={ci_deposit:String(c.ci_deposit!=null?c.ci_deposit:1000),ci_rules:c.ci_rules!=null?c.ci_rules:CI_RULES,before:!!c.before,before_hour:String(c.before_hour!=null?c.before_hour:10),before_subject:c.before_subject||'See you tomorrow',before_intro:c.before_intro||'We can\'t wait to see you tomorrow. Your room is ready from 2pm. Before you arrive, join our community WhatsApp group to meet everyone.',before_sources:c.before_sources||'all',group_link:c.group_link||'',group_title:c.group_title||'Join our community on WhatsApp',group_text:c.group_text||'Meet the other guests and members, and hear about classes, events and trips.',from:c.from,reply_to:c.reply_to,subject:c.subject,intro:c.intro,whatsapp:c.whatsapp,footer:c.footer,auto:!!c.auto,auto_sources:c.auto_sources||'direct',arrival:!!c.arrival,arrival_hour:String(c.arrival_hour!=null?c.arrival_hour:9),arrival_subject:c.arrival_subject||'Today is the day, see you soon',arrival_intro:c.arrival_intro||'Today is the day. Your room is ready from 2pm. Come to the front desk when you arrive and we will show you around. Here is everything you need for your first day.',arrival_sources:c.arrival_sources||'all'}, fields=[
     {key:'subject',label:'Subject',required:true},
     {key:'intro',label:'Welcome text at the top',type:'textarea'}];
   for(var i=0;i<WE_INFO;i++){ var a=info[i]||{}; vals['it'+i]=a.title; vals['ix'+i]=a.text;
@@ -3548,6 +3586,8 @@ function editWelcome(){
     {key:'before_hour',label:'Day before email, sent from',type:'select',options:[['8','8am'],['9','9am'],['10','10am'],['11','11am'],['12','12 noon'],['14','2pm'],['16','4pm'],['18','6pm']]},
     {key:'before_subject',label:'Day before email, subject'},
     {key:'before_intro',label:'Day before email, text at the top',type:'textarea'},
+    {key:'ci_deposit',label:'Check in form: security deposit (THB)',type:'number',hint:'Printed on the check in form. 0 for no deposit.'},
+    {key:'ci_rules',label:'Check in form: house rules',type:'textarea',rows:6,hint:'One rule per line. Printed on the check in form the guest signs.'},
     {key:'before_sources',label:'Which bookings get the day before email',type:'select',options:[['all','All bookings that have an email'],['direct','Website and direct only (not Booking.com, Airbnb, Agoda)']]});
   openForm({title:'Welcome email',note:'Sent when you book a stay in the app (you see it first), from the Welcome email button on a stay, and by itself if you switch that on.',values:vals,fields:fields,doneMsg:'Welcome email saved.',
     onSave:function(v){
@@ -3555,6 +3595,7 @@ function editWelcome(){
       var n={from:v.from||'Muay Fight Gym <hello@muayfriend.com>',reply_to:v.reply_to||'',subject:v.subject,intro:v.intro,whatsapp:String(v.whatsapp||'').replace(/\D/g,''),footer:v.footer,
         auto:!!v.auto,auto_sources:v.auto_sources,auto_since:v.auto?(c.auto&&c.auto_since?c.auto_since:new Date().toISOString()):null,
         arrival:!!v.arrival,arrival_hour:Number(v.arrival_hour)||9,arrival_subject:v.arrival_subject||'',arrival_intro:v.arrival_intro||'',arrival_sources:v.arrival_sources||'all',
+        ci_deposit:Math.max(0,Number(v.ci_deposit)||0),ci_rules:String(v.ci_rules||''),
         before:!!v.before,before_hour:Number(v.before_hour)||10,before_subject:v.before_subject||'',before_intro:v.before_intro||'',before_sources:v.before_sources||'all',group_link:String(v.group_link||'').trim(),group_title:v.group_title||'',group_text:v.group_text||'',info:[],upsells:[]};
       if(n.group_link&&!/^https:\/\//.test(n.group_link)) return 'The community group link must start with https://';
       for(var i=0;i<WE_INFO;i++) if(v['it'+i]||v['ix'+i]) n.info.push({title:v['it'+i],text:v['ix'+i]});
