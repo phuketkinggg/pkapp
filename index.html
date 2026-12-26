@@ -1178,6 +1178,7 @@ var FEATURES=[
   {k:'store_owned',g:'Training',n:'Courses people have open in the phone apps',d:'In the iPhone and Android apps, courses are not sold, but a course someone already has (bought on your website, given by the team, or free with a package) opens in full, with no prices. Only their own courses show.',def:true,spa:true},
   {k:'course_restart',g:'Training',n:'Start a course again',d:'Customers can start a course again from the beginning: the ticks come off and lessons that open day by day open again from that day.',def:true,spa:true},
   {k:'learn_one',g:'Training',n:'Learn on one page',d:'Learn shows everything on one page: the customer\'s own courses first, then free technique videos, then the whole technique library. Courses they do not have show below their own, except in the phone apps.',def:true,spa:true},
+  {k:'course_delete',g:'Training',n:'Delete courses',d:'A manager can delete a course nobody has yet (Courses, edit the course, Delete). A course people already have is set to Draft instead, so it stays open for them.',def:true,spa:true},
   {k:'wa_reminders',g:'Messages',n:'WhatsApp reminders before bookings',d:'A set time before a private (and an agency group class), the customer gets a WhatsApp reminder from your business number, and it shows in their WhatsApp chat. Needs WhatsApp connected and the reminder message approved by WhatsApp. Messages, Reminders.',def:false,spa:false},
   {k:'booking_push',g:'Messages',n:'Notifications for new bookings',d:'Staff phones get a notification for every new booking that did not come from the team: a private, a room, a package bought online, or a group class guest from an agency. Choose who gets them and for what in Messages, Booking notifications. Each person turns notifications on once on their own phone.',def:true,spa:true},
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
@@ -1289,7 +1290,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=270; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=271; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -6272,7 +6273,8 @@ function editCourse(c){ c=c||{status:'draft',members_free:true};
       {key:'apple',label:'Apple product id (iPhone app)',hide:!featOn('ios_iap'),hint:'To sell it in the iPhone app: make a Non-Consumable In-App Purchase for it in App Store Connect and paste its Product ID here, for example course.kicking. Leave empty to not sell it there.'},
       {key:'status',label:'Show it',type:'select',options:[['draft','Draft (only managers see it)'],['published','On the website and in the app']]},
       {key:'sort',label:'Order',type:'number'}],
-    onSave:function(v){ var sl=crsSlug(v.slug); if(!sl) return 'Add a short name for the web address.';
+    onDelete:c.id&&featOn('course_delete')?function(){ return sb.rpc('course_delete',{p_course:c.id}).then(must).then(function(){ CRS.edit=null; CRS.list=null; toast('Course deleted.'); return crsLoad(); }); }:null,
+      onSave:function(v){ var sl=crsSlug(v.slug); if(!sl) return 'Add a short name for the web address.';
       return sb.rpc('course_save',{p:{id:c.id||null,title:v.title,slug:sl,summary:v.summary,about:v.about,price:v.price,stay_price:featOn('course_stay_price')?(v.stay_price==null?'':v.stay_price):undefined,members_free:v.members_free,status:v.status,sort:v.sort,cover_url:cover}}).then(must)
         .then(function(id){ var ap=String(v.apple||'').trim(); return (featOn('ios_iap')&&ap!==apl?sb.rpc('course_apple_set',{p_course:id,p_product:ap}).then(must).then(function(){ if(APPLEIDS){ if(ap) APPLEIDS[id]=ap; else delete APPLEIDS[id]; } }):Promise.resolve()).then(function(){ return id; }); })
         .then(function(id){ CRS.list=null; return crsEdit(id); }); }});
