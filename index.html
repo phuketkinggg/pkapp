@@ -1174,6 +1174,7 @@ var FEATURES=[
   {k:'app_search',g:'Team',n:'Search',d:'A Search button at the top of the menu (or Ctrl K, or the / key) finds pages, settings and features, customers by name, email or phone, staff, packages, rooms, stays and shop or menu items. Tap a result to open it.',def:true,spa:true},
   {k:'phone_whatsapp',g:'Customers',n:'Phone numbers are WhatsApp numbers',d:'The customer phone is their WhatsApp number, always saved with the country code (+66, +44 and so on), so WhatsApp messages and reminders reach them. Type it with a + or choose the country.',def:true,spa:true},
   {k:'private_new_cust',g:'Customers',n:'Add a new customer while booking a private',d:'In Book a private, choose + New customer at the top of the customer list to type their name, email and WhatsApp number, without leaving the booking.',def:true,spa:true},
+  {k:'auto_msgs',g:'Messages',n:'Automatic messages by group',d:'Customers go into groups by tag, by themselves (room guests, one private, package members, agency guests) or by hand. Each group gets its own messages, in your own words: a welcome when they book, a note before they come, and a thank you after. By WhatsApp, email or both. Messages, Automatic messages.',def:false,spa:false},
   {k:'wa_reminders',g:'Messages',n:'WhatsApp reminders before bookings',d:'A set time before a private (and an agency group class), the customer gets a WhatsApp reminder from your business number, and it shows in their WhatsApp chat. Needs WhatsApp connected and the reminder message approved by WhatsApp. Messages, Reminders.',def:false,spa:false},
   {k:'booking_push',g:'Messages',n:'Notifications for new bookings',d:'Staff phones get a notification for every new booking that did not come from the team: a private, a room, a package bought online, or a group class guest from an agency. Choose who gets them and for what in Messages, Booking notifications. Each person turns notifications on once on their own phone.',def:true,spa:true},
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
@@ -1285,7 +1286,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=267; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=268; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5439,6 +5440,7 @@ function waBox(){
       featOn('ai_learn')?btn('AI learning',aiLearnDlg,'small'):null,
       featOn('booking_push')?btn('Notifications',bookPushForm,'small'):null,
       featOn('wa_reminders')&&featOn('whatsapp_inbox')?btn('Reminders',waRemindForm,'small'):null,
+      featOn('auto_msgs')?btn('Automatic messages',autoDlg,'small'):null,
       featOn('social_who')&&(featOn('meta_connect')||featOn('whatsapp_inbox'))?btn('Who sees these messages',socialWhoForm,'small'):null):null);
 }
 /* WhatsApp reminders before bookings (feature wa_reminders): the time before, which bookings, and the message WhatsApp must approve */
@@ -5464,6 +5466,76 @@ function waRemindForm(){
           if(!String(v.test||'').trim()) return;
           return sb.functions.invoke('wa-remind',{body:{mode:'test',to:v.test}}).then(function(r){ var d=r.data||{}; toast(d.ok?'Test reminder sent.':'Test not sent: '+(d.error||'try again')); }); }); }});
   }).catch(function(e){ toast(errText(e)); });
+}
+/* automatic messages by group (feature auto_msgs): groups are customer tags; each group has a welcome, a note before and a thank you after */
+var AUTO_STEPS=[['booked','Welcome, soon after they book'],['before','Before they come'],['after','Thank you, after']];
+var AUTO_KINDS=[['stay','Room stays'],['private','Privates'],['package','Packages'],['agency','Agency bookings']];
+var AUTO_CH=[['wa_else_email','WhatsApp, or email when there is no WhatsApp'],['wa','WhatsApp only'],['email','Email only'],['both','WhatsApp and email']];
+function autoStarters(){ var B='{business}';
+  return [
+    {name:'Room guests',tag:'pangea',kind:'stay',steps:[
+      {trigger:'booked',hours:0,subject:'We are looking forward to having you',body:'Hi {name}, thank you so much for booking with us. We are really looking forward to having you stay.\n\nIf there is anything we can do to make your trip easier, a pick up from the airport, a scooter, or just a question about the area, message us here any time.'},
+      {trigger:'before',hours:24,subject:'See you on {date}',body:'Hi {name}, just a little hello before you arrive on {date}. Your room will be ready from 2pm.\n\nHave a safe trip, and message us here if your plans change or you need anything on the way.'},
+      {trigger:'after',hours:24,subject:'Thank you for staying with us',body:'Hi {name}, thank you for staying with us. It was lovely having you here.\n\nIf you have a moment, a few words in a Google review would mean a lot to our small team. Either way, we hope to see you again one day.'}]},
+    {name:'One private',tag:'1p',kind:'private',steps:[
+      {trigger:'booked',hours:0,subject:'Your {what}',body:'Hi {name}, thank you for booking your {what} on {date} at {time}. We are looking forward to training with you.\n\nJust bring water and a towel. If anything changes, message us here.'},
+      {trigger:'after',hours:3,subject:'Thank you for training with us',body:'Hi {name}, thank you for training with us today. We hope you enjoyed it.\n\nIf you have a moment, a short Google review helps our small gym a lot. And if you would like to train again, just reply here and we will find a time that suits you.'}]},
+    {name:'Package members',tag:'member',kind:'package',steps:[
+      {trigger:'booked',hours:0,subject:'Welcome to '+B,body:'Hi {name}, welcome, and thank you for joining us. We are happy to have you.\n\nIf you have any questions about classes, the timetable or anything else, just message us here. See you soon.'},
+      {trigger:'after',hours:24,subject:'Thank you',body:'Hi {name}, thank you for training with us. It has been great having you.\n\nIf you have a moment, a few words in a Google review would mean a lot to us. We hope to see you again.'}]},
+    {name:'Agency guests',tag:'agency',kind:'agency',steps:[
+      {trigger:'booked',hours:0,subject:'See you on {date}',body:'Hi {name}, thank you for booking with us. We are looking forward to seeing you on {date} at {time}.\n\nIf you need directions or anything else, message us here.'},
+      {trigger:'after',hours:4,subject:'Thank you for coming',body:'Hi {name}, thank you for coming today. We hope you had a great time.\n\nIf you have a moment, a short Google review would mean a lot to our small team.'}]}]; }
+function autoDlg(){
+  Promise.all([sb.rpc('auto_get').then(must),sb.functions.invoke('auto-msg',{body:{mode:'status'}}).then(function(r){ return (r.data&&r.data.list)||{}; }).catch(function(){ return {}; })]).then(function(a){
+    var d=a[0]||{}, st=a[1]||{}, flows=d.flows||[], tags=d.tags||{};
+    var needWa=flows.some(function(f){ return f.active&&f.channel!=='email'&&(f.steps||[]).some(function(x){ return x.active&&!x.wa_template; }); });
+    var pend=0, ok=0, no=0; flows.forEach(function(f){ (f.steps||[]).forEach(function(x){ if(!x.wa_template) return; var v=String(st[x.wa_template]||''); if(/^APPROVED/.test(v)) ok++; else if(/^REJECTED/.test(v)) no++; else pend++; }); });
+    var body=h('div',null,
+      h('p',{class:'sub'},'Each group gets its own messages, in your own words. Customers join a group by its tag, put on by the app or by you in their file. Only new bookings get messages, so switching a group on never writes to old customers.'),
+      flows.length?h('div',null,flows.map(function(f){ return h('div',{class:'chatrow',style:'padding:8px 0;border-bottom:1px solid var(--line)'},
+        h('div',null,h('b',null,f.name),' ',chip(f.active?'On':'Off',f.active?'ok':''),h('div',{class:'sub'},'Tag '+f.tag+', '+(AUTO_KINDS.filter(function(k){ return k[0]===f.kind; })[0]||['',''])[1].toLowerCase()+', '+(f.steps||[]).filter(function(x){ return x.active; }).length+' messages, '+(f.sent||0)+' sent')),
+        btn('Edit',function(){ $dlg.close(); autoEdit(f); },'small')); })):h('p',null,'No groups yet. Add the starter groups, then read and change the words so they sound like you.'),
+      (ok||pend||no)?h('p',{class:'sub'},'WhatsApp messages: '+ok+' approved'+(pend?', '+pend+' waiting':'')+(no?', '+no+' not approved (change the words and send again)':'')+'.'):null,
+      (d.last||[]).length?h('p',{class:'sub'},'Last sent: '+(d.last||[]).slice(0,5).map(function(x){ return (x.name||'')+' ('+x.flow+', '+(x.status==='sent'?x.channel:'not sent')+')'; }).join(', ')+'.'):null);
+    openForm({title:'Automatic messages',saveLabel:'Close',fields:[{key:'b',label:'',type:'info',def:body}],
+      extraBtn:flows.length?(needWa?['Send to WhatsApp to approve',function(){ $dlg.close(); run(sb.functions.invoke('auto-msg',{body:{mode:'templates'}}).then(function(r){ var x=r.data||{}; if(x.error||r.error) throw new Error(x.error||'Could not send'); if((x.errors||[]).length) throw new Error(x.errors[0]); }),'Sent to WhatsApp. Approval usually takes minutes, at most a day.'); }]:null):['Add the starter groups',function(){ $dlg.close();
+        var ch=Promise.resolve(); autoStarters().forEach(function(f){ ch=ch.then(function(){ return sb.rpc('auto_save',{p:Object.assign({channel:'wa_else_email',active:false},f)}).then(must); }); });
+        run(ch.then(function(){ setTimeout(autoDlg,300); }),'Starter groups added, switched off. Read the words, change them, then switch each on.'); }],
+      onSave:function(){ return Promise.resolve(); }});
+    var row=h('div',{class:'row',style:'margin-top:8px'},btn('+ New group',function(){ $dlg.close(); autoEdit({}); },'small'),btn('Group tags',function(){ $dlg.close(); autoTags(tags); },'small'));
+    var f=document.querySelector('#dlg form'); if(f) f.insertBefore(row,f.querySelector('.ferr'));
+  }).catch(function(e){ toast(errText(e)); });
+}
+function autoTags(t){
+  openForm({title:'Group tags',saveLabel:'Save',doneMsg:'Saved.',note:'The app puts these tags on customers by itself when they book. Leave one empty to stop it. You can also add any tag by hand in a customer\'s file.',
+    fields:[{key:'stay',label:'Room guests',def:t.stay||''},{key:'one_private',label:'One private, no package',def:t.one_private||''},{key:'package',label:'Bought a package',def:t.package||''},{key:'agency',label:'Booked through an agency',def:t.agency||''}],
+    onSave:function(v){ return sb.rpc('auto_tags_set',{p:v}).then(must).then(function(){ setTimeout(autoDlg,200); }); }});
+}
+function autoEdit(f){ f=f||{}; var by={}; (f.steps||[]).forEach(function(x){ by[x.trigger]=x; });
+  var vals={name:f.name||'',tag:f.tag||'',kind:f.kind||'stay',channel:f.channel||'wa_else_email',active:!!f.active}, fields=[
+    {key:'name',label:'Group name',required:true,hint:'For example Room guests.'},
+    {key:'tag',label:'Customers with this tag',required:true,hint:'For example pangea or 1p. Set the tags the app adds in Group tags.'},
+    {key:'kind',label:'Dates from',type:'select',options:AUTO_KINDS,hint:'Before and after go by these bookings: the check in and check out of a stay, the time of a private, and so on.'},
+    {key:'channel',label:'Send by',type:'select',options:AUTO_CH},
+    {key:'active',label:'On',type:'checkbox'},
+    {key:'help',label:'',type:'info',def:'Write as you would to a friend. You can use {name} (first name), {business}, {date}, {time} and {what} (the room, the private or the package). Changing the words of a WhatsApp message sends it to WhatsApp to approve again.'}];
+  AUTO_STEPS.forEach(function(a){ var x=by[a[0]]||{}, k=a[0];
+    vals['on_'+k]=x.id?x.active!==false:false; vals['h_'+k]=String(x.hours!=null?x.hours:(k==='before'?24:k==='after'?24:0)); vals['s_'+k]=x.subject||''; vals['b_'+k]=x.body||'';
+    fields.push({key:'on_'+k,label:a[1],type:'checkbox',onChange:function(v,set,get,o,show){ ['h_','s_','b_'].forEach(function(p){ show(p+k,v); }); }});
+    if(k!=='booked') fields.push({key:'h_'+k,label:k==='before'?'Hours before':'Hours after',type:'number',hide:!vals['on_'+k]});
+    fields.push({key:'s_'+k,label:'Email subject',hide:!vals['on_'+k]},{key:'b_'+k,label:'Message',type:'textarea',rows:6,hide:!vals['on_'+k]}); });
+  fields.push({key:'test',label:'Send a test to',hint:'Optional. An email, or a WhatsApp number with + (WhatsApp works once approved). Sends the first message on, when you save.'});
+  openForm({title:f.id?f.name:'New group',values:vals,saveLabel:'Save',doneMsg:'Saved.',fields:fields,
+    extraBtn:f.id?['Delete group',function(){ $dlg.close(); run(sb.rpc('auto_save',{p:{id:f.id,delete:true}}).then(must).then(function(){ setTimeout(autoDlg,200); }),'Group deleted.'); }]:null,
+    onSave:function(v){ var steps=[], tag=String(v.tag||'').trim().toLowerCase();
+      if(!/^[a-z0-9 _-]{1,30}$/.test(tag)) return 'The tag: letters and numbers, up to 30.';
+      AUTO_STEPS.forEach(function(a){ var k=a[0], x=by[k]||{}; if(!v['on_'+k]&&!x.id) return; if(v['on_'+k]&&!String(v['b_'+k]||'').trim()) throw new Error('Write the message for '+a[1].toLowerCase()+'.');
+        steps.push({id:x.id||null,trigger:k,hours:k==='booked'?0:Math.max(0,Math.round(Number(v['h_'+k])||0)),subject:v['s_'+k],body:String(v['b_'+k]||'').trim(),active:!!v['on_'+k]}); });
+      return sb.rpc('auto_save',{p:{id:f.id||null,name:v.name,tag:tag,kind:v.kind,channel:v.channel,active:!!v.active,steps:steps}}).then(must).then(function(id){
+        var to=String(v.test||'').trim(); if(!to) return;
+        return sb.rpc('auto_get').then(must).then(function(d){ var fl=(d.flows||[]).filter(function(x){ return x.id===id; })[0], s1=fl&&(fl.steps||[]).filter(function(x){ return x.active; })[0];
+          if(!s1) return; return sb.functions.invoke('auto-msg',{body:{mode:'test',step_id:s1.id,to:to}}).then(function(r){ var x=r.data||{}; setTimeout(function(){ toast(x.ok?'Test sent by '+x.by+'.':'Test not sent: '+(x.error||'try again')); },400); }); }); }); }});
 }
 /* who sees Instagram, Facebook and WhatsApp chats (feature social_who): the owner picks people per channel */
 function socialWhoForm(){
