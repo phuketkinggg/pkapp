@@ -38,8 +38,11 @@ revoke all on public.card_charges from anon, authenticated;
 
 -- the passport photos: a private bucket, only managers can open them (signed links), the server uploads and deletes
 insert into storage.buckets (id, name, public) values ('guest-docs', 'guest-docs', false) on conflict (id) do nothing;
-drop policy if exists "guest docs managers read" on storage.objects;
-create policy "guest docs managers read" on storage.objects for select to authenticated using (bucket_id = 'guest-docs' and private.staff_role() = 'manager');
+do $$ begin
+  if not exists (select 1 from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname = 'guest docs managers read') then
+    create policy "guest docs managers read" on storage.objects for select to authenticated using (bucket_id = 'guest-docs' and private.staff_role() = 'manager');
+  end if;
+end $$;
 
 -- settings for the page: deposits, the authorisation text, the business name
 create or replace function private.ci_cfg() returns jsonb language sql stable security definer set search_path = '' as $f$
