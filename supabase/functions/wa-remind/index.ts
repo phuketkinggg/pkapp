@@ -87,7 +87,10 @@ Deno.serve(async (req) => {
           if (chat && d.customer_id) await admin.from("chats").update({ customer_id: d.customer_id }).eq("id", chat).is("customer_id", null);
           out.sent++;
         } catch (e) {
-          await admin.rpc("wa_remind_done", { p_kind: d.kind, p_id: d.id, p_status: "failed", p_error: (e as Error).message, p_to: d.to });
+          const m = (e as Error).message;
+          // the reminder message is not approved yet (or was renamed): keep the booking for the next run instead of giving up on it
+          if (/template|132001|132000|132005|132007|132015|132016/i.test(m)) { out.failed++; return json({ ok: true, waiting_for_template: m, ...out }); }
+          await admin.rpc("wa_remind_done", { p_kind: d.kind, p_id: d.id, p_status: "failed", p_error: m, p_to: d.to });
           out.failed++;
         }
       }
