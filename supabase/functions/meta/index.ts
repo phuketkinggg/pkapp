@@ -659,7 +659,10 @@ Deno.serve(async (req) => {
         const tok = env("WA_TOKEN") || pageToken();
         const n = await call(phone, { fields: "display_phone_number,verified_name,status,platform_type" }, "GET", tok);
         // a new number only for the app: register it for sending (a random two step PIN), unless it is already on the Cloud API
-        let registered: string | boolean = n.platform_type === "CLOUD_API";
+        // never register a number that is already connected (for example one still used in the WhatsApp Business app on a phone):
+        // registering would move it off the phone. Only a brand new number, and only when asked (register: true), is registered.
+        let registered: string | boolean = n.platform_type === "CLOUD_API" || String(n.status || "").toUpperCase() === "CONNECTED";
+        if (!registered && b.register !== true) registered = "not registered: this number is not on the Cloud API yet. Register it in Meta first, or ask to register it.";
         if (!registered) { try { await call(`${phone}/register`, {}, "POST", tok, { messaging_product: "whatsapp", pin: String(Math.floor(100000 + Math.random() * 900000)) }); registered = true; } catch (e) { registered = "failed: " + (e as Error).message; } }
         if (/^\d{6,}$/.test(waba)) { try { await call(`${waba}/subscribed_apps`, {}, "POST", tok); } catch (e) { return json({ error: "Could not switch on messages for that account: " + (e as Error).message }); } }
         await admin.rpc("wa_set", { p: { phone_id: phone, waba_id: waba, number: n.display_phone_number, name: n.verified_name, token: "", coexist: false } });
