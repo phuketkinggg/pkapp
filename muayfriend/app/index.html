@@ -1187,6 +1187,7 @@ var FEATURES=[
   {k:'whatsapp_inbox',g:'Messages',n:'WhatsApp in Messages',d:'Connect your business WhatsApp number in Messages. WhatsApp chats come into the app next to website chat, Facebook and Instagram, the desk gets a phone notice, and staff read and reply from the app. Your number can stay on the WhatsApp Business app on your phone at the same time.',def:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
   {k:'chat_report',g:'Messages',n:'Report a message',d:'Anyone in a chat can report a message someone else wrote, with a reason if they want. Managers and the front desk get a notice that opens the chat. App stores ask for this in apps with group chats.'},
+  {k:'chat_notify_choice',g:'Messages',n:'Choose which messages notify you',d:'Each person picks which messages buzz their phone: WhatsApp, Instagram, Messenger, website chat, and team and group chats. All are on until they turn some off, in Messages, Message notifications.',tabs:[],def:true,spa:true},
   {k:'chat_new_look',g:'Messages',n:'Messages like a messaging app',d:'Messages looks like a messaging app: one clean list with photos, the last message, the time and unread counts, buttons to show only WhatsApp, Instagram, Messenger, website or team chats, search, and soft bubbles on a warm white background. On a wide screen, like the front desk computer, the list and the chat sit side by side with the guest\'s stay and bill next to the chat.',tabs:[],def:true,spa:true},
   {k:'chat_customers',g:'Messages',n:'Customers in group chats',d:'Groups can have customers as well as staff: fighters, people training or staying now, or anyone you pick. Can be announcements only.'},
   {k:'job_team',g:'Team',n:'Jobs for more than one person',d:'Give a job (Pending actions) to several people at once. It shows on each of their apps and any of them can tick it off.'},
@@ -1290,7 +1291,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=263; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=264; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4976,6 +4977,17 @@ function cnNew(){ var cust=me.role==='customer', mgr=me.role==='manager';
       :[btn(M('cust'),pick(function(){ chatPick('customer'); }),'primary'),btn(M('staff'),pick(function(){ chatPick('staff'); })),mgr?btn('New group',pick(function(){ chatGroup(); })):null]),
     h('div',{class:'factions'},h('span'),btn('Close',function(){ $dlg.close(); })))); }
 function cnFilter(q){ ui.cnQ=q; var t=String(q||'').trim().toLowerCase(); document.querySelectorAll('.cn-list .cn-row').forEach(function(r){ r.hidden=!!t&&(r.getAttribute('data-s')||'').indexOf(t)<0; }); }
+/* each person picks which messages buzz their phone (feature chat_notify_choice) */
+var CN_ALL=['team','wa','ig','fb','web'];
+function chatNotifyForm(){
+  sb.rpc('chat_notify_mine').then(must).then(function(d){ var muted=(d&&d.muted)||[];
+    openForm({title:'Message notifications',saveLabel:'Save',doneMsg:'Saved. Your phone only buzzes for what you ticked.',
+      note:'Tick the messages you want on your phone. The rest still come into Messages, without a notification. Notifications must be on for this phone first.',
+      fields:[{key:'on',label:'Notify me for',type:'checks',def:CN_ALL.filter(function(k){ return muted.indexOf(k)<0; }),
+        options:[['team','Team and group chats'],['wa','WhatsApp'],['ig','Instagram'],['fb','Facebook Messenger'],['web','Website chat']]}],
+      onSave:function(v){ var on=v.on||[]; return sb.rpc('chat_notify_set',{p_muted:CN_ALL.filter(function(k){ return on.indexOf(k)<0; })}).then(must); }});
+  }).catch(function(e){ toast(errText(e)); }); }
+function chatNotifyBtn(){ return featOn('chat_notify_choice')&&me&&me.role!=='customer'?btn('Message notifications',chatNotifyForm,'small'):null; }
 function vChatNew(){
   var cust=me.role==='customer', mgr=me.role==='manager', desk=cnDesk();
   var mine=CHAT.list.filter(function(c){ return c.in_chat; }), others=CHAT.list.filter(function(c){ return !c.in_chat; });
@@ -4988,7 +5000,7 @@ function vChatNew(){
   var search=h('input',{type:'search',class:'cn-search',placeholder:'Search names and messages','aria-label':'Search names and messages',value:ui.cnQ||'',oninput:function(e){ cnFilter(e.target.value); }});
   var list=show.length?h('div',{class:'cn-list'},show.map(cnRow)):h('div',{class:'panel empty'},M('none'));
   if(ui.cnQ) setTimeout(function(){ cnFilter(ui.cnQ); },0);
-  var setup=[webChatBox(),waBox(),isDeskRole()?null:h('div',{class:'row'},pushBtn())].filter(Boolean);
+  var setup=[h('div',{class:'row wrap',style:'gap:8px'},isDeskRole()&&WEBCHAT?null:pushBtn(),chatNotifyBtn()),webChatBox(),waBox()].filter(Boolean);
   var col=h('div',{class:'cn-col'},
     h('div',{class:'cn-top'},h('h1',null,M('tab')),btn(M('newMsg'),cnNew,'primary small')),
     cust?h('p',{class:'sub',style:'margin:0'},'Talk to the front desk, your private coach and your groups. The team can see these chats.'):null,
@@ -5034,7 +5046,7 @@ function vChat(){
     webChatBox(),
     waBox(),
     cust?null:aiDraftsBox(),
-    isDeskRole()?null:h('div',{class:'row'},pushBtn()),
+    isDeskRole()?h('div',{class:'row'},chatNotifyBtn()):h('div',{class:'row'},pushBtn(),chatNotifyBtn()),
     h('div',{class:'row'},acts),
     mine.length?h('div',{class:'panel chatlist'},mine.map(chatItem)):h('div',{class:'panel empty'},M('none')),
     mgr&&others.length?section('Other chats you can read',null,h('div',{class:'panel chatlist'},others.map(chatItem))):null];
@@ -5603,7 +5615,7 @@ function myPushForm(){
 function notifySection(){ var mgr=me&&me.role==='manager';
   return section('Phone notifications',null,h('div',{class:'panel pad'},
     h('p',{class:'sub',style:'margin:0 0 8px'},'Choose what comes to your phone: bookings, purchases, room bookings, sales at the till.'+(mgr?' As a manager you can set it for everyone.':'')),
-    h('div',{class:'row wrap',style:'gap:8px;align-items:center'},pushBtn(),featOn('notify_choice')?btn('My notifications',myPushForm,'small'):null,mgr&&featOn('booking_push')?btn('Everyone\'s notifications',bookPushForm,'small'):null))); }
+    h('div',{class:'row wrap',style:'gap:8px;align-items:center'},pushBtn(),chatNotifyBtn(),featOn('notify_choice')?btn('My notifications',myPushForm,'small'):null,mgr&&featOn('booking_push')?btn('Everyone\'s notifications',bookPushForm,'small'):null))); }
 function aiReplyForm(){
   var c=AIR||{};
   openForm({title:'AI replies',saveLabel:'Save',doneMsg:'AI replies saved.',
