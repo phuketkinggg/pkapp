@@ -1177,6 +1177,7 @@ var FEATURES=[
   {k:'auto_msgs',g:'Messages',n:'Automatic messages by group',d:'Customers go into groups by tag, by themselves (room guests, one private, package members, agency guests) or by hand. Each group gets its own messages, in your own words: a welcome when they book, a note before they come, and a thank you after. By WhatsApp, email or both. Messages, Automatic messages.',def:false,spa:false},
   {k:'store_owned',g:'Training',n:'Courses people have open in the phone apps',d:'In the iPhone and Android apps, courses are not sold, but a course someone already has (bought on your website, given by the team, or free with a package) opens in full, with no prices. Only their own courses show.',def:true,spa:true},
   {k:'course_restart',g:'Training',n:'Start a course again',d:'Customers can start a course again from the beginning: the ticks come off and lessons that open day by day open again from that day.',def:true,spa:true},
+  {k:'learn_one',g:'Training',n:'Learn on one page',d:'Learn shows everything on one page: the customer\'s own courses first, then free technique videos, then the whole technique library. Courses they do not have show below their own, except in the phone apps.',def:true,spa:true},
   {k:'wa_reminders',g:'Messages',n:'WhatsApp reminders before bookings',d:'A set time before a private (and an agency group class), the customer gets a WhatsApp reminder from your business number, and it shows in their WhatsApp chat. Needs WhatsApp connected and the reminder message approved by WhatsApp. Messages, Reminders.',def:false,spa:false},
   {k:'booking_push',g:'Messages',n:'Notifications for new bookings',d:'Staff phones get a notification for every new booking that did not come from the team: a private, a room, a package bought online, or a group class guest from an agency. Choose who gets them and for what in Messages, Booking notifications. Each person turns notifications on once on their own phone.',def:true,spa:true},
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
@@ -1288,7 +1289,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=269; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=270; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5931,6 +5932,26 @@ function tecMember(){
         img?h('img',{src:img,alt:'',loading:'lazy'}):h('div',{class:'crsnoimg'},'▶'),h('b',null,t.title),t.locked?chip('With a package','warn'):null); }))); }),
     !list.length?h('div',{class:'panel empty'},'Nothing found.'):null];
 }
+/* member: Learn on one page (feature learn_one): your courses first, then free techniques, then the whole technique library.
+   Courses they do not have show only where courses can be sold (not in the phone apps). */
+function learnOne(){
+  var crsOk=featOn('courses')&&(!noCrs()||crsOwnedOnly()), tecOk=featOn('techniques');
+  if(crsOk&&!CRS.list&&!CRS.busy) crsLoad();
+  if(tecOk&&!TEC.list&&!TEC.busy) tecLoad();
+  var all=(crsOk&&CRS.list)||[], mine=all.filter(function(c){ return c.open; }), more=crsOwnedOnly()||noCrs()?[]:all.filter(function(c){ return !c.open; });
+  function card(c){ return h('button',{type:'button',class:'crscard pvok mine',onclick:function(){ crsOpen(c.id); }},
+    c.cover?h('img',{src:c.cover,alt:'',loading:'lazy'}):h('div',{class:'crsnoimg'},'▶'),
+    h('div',{class:'in'},h('span',{class:'crseye'},'Course'),h('b',null,c.title),c.summary?h('span',{class:'sub'},c.summary):null,
+      h('div',{class:'row'},chip(c.count+' lesson'+(c.count===1?'':'s')),c.open?(c.count&&c.done>=c.count?chip('Completed ✓','ok'):c.done?chip(c.done+' of '+c.count+' done','ok'):chip('Start','ok')):chip(crsPrice(c))))); }
+  var free=tecOk&&TEC.list?TEC.list.filter(function(t){ return !t.locked&&(t.video||t.video_path); }):[], showAll=!!CRS.freeAll;
+  function tcard(t){ var img=tecThumb(t); return h('button',{type:'button',class:'teccard pvok',onclick:function(){ TEC.view=t; schedule(); window.scrollTo(0,0); }},img?h('img',{src:img,alt:'',loading:'lazy'}):h('div',{class:'crsnoimg'},'▶'),h('b',null,t.title)); }
+  return [pageHead('Learn','Your courses and technique videos from the '+BIZ_MAIN+' coaches. Watch anywhere, then practise in class.'),
+    crsOk?section('Your courses',null,!CRS.list?h('div',{class:'panel empty'},CRS.err||'Loading.'):mine.length?h('div',{class:'crsgrid'},mine.map(card))
+      :h('div',{class:'panel empty'},crsOwnedOnly()?'Your courses show here. If you have one and it is not here, sign in with the same email you used for it, or ask the team.':'No courses yet.')):null,
+    more.length?section('More courses',null,h('div',{class:'crsgrid'},more.map(card))):null,
+    free.length?section('Free techniques',free.length>8?linkBtn(showAll?'Show fewer':'See all '+free.length,function(){ CRS.freeAll=!showAll; schedule(); }):null,h('div',{class:'tecgrid'},(showAll?free:free.slice(0,8)).map(tcard))):null,
+    tecOk?section('All techniques',null,tecMember()):null];
+}
 /* Home: the newest technique videos anyone can watch (feature learn_home), a tap opens the video in Learn */
 function learnHome(){ if(!featOn('learn_home')||!featOn('techniques')||!tabOn('c_learn')) return null;
   if(!TEC.list){ if(!TEC.busy) tecLoad(); return null; }
@@ -6015,6 +6036,7 @@ function vLearn(){
   var mgr=me&&me.role==='manager';
   if(CRS.view) return crsCourseView(false);
   if(TEC.view) return tecView();
+  if(featOn('learn_one')&&(PV||me&&me.role==='customer')) return learnOne();
   if((CRS.sec==='tech'||noCrs())&&featOn('techniques')) return [pageHead('Learn','Technique videos from the coaches. Watch one before class, then practise it on the bags.'),eduTabs(),tecMember()];
   if(noCrs()) return [pageHead('Learn',''),h('div',{class:'panel empty'},'Technique videos are coming soon.')];
   if(!CRS.list){ if(!CRS.busy) crsLoad(); return [pageHead('Learn',''),eduTabs(),h('div',{class:'panel empty'},CRS.err||'Loading.')]; }
