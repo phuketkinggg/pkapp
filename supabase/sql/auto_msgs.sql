@@ -188,4 +188,3 @@ revoke all on function public.auto_tags_set(jsonb) from public, anon;
 grant execute on function public.auto_get() to authenticated;
 grant execute on function public.auto_save(jsonb) to authenticated;
 grant execute on function public.auto_tags_set(jsonb) to authenticated;
-grant select on public.auto_flows, public.auto_steps to service_role;
