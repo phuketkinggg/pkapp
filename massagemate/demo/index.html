@@ -1173,6 +1173,8 @@ var FEATURES=[
   {k:'package_pause',g:'Selling',n:'Pause a package',d:'The owner can pause a member\'s package, for example for an injury, with a reason, who authorised it and their password. While paused it cannot be used to check in, and the days are added to the end date.'},
   {k:'desk_sell',g:'Customers',n:'New customer at the desk',d:'Check in shows New customer and, on every customer, Sell or book: one simple form for full name, email and phone, then a private lesson, a group class or anything else, and the payment. The coach of a private can stay empty and be added later. Agency guests keep their own button.',def:true,spa:false},
   {k:'app_search',g:'Team',n:'Search',d:'A Search button at the top of the menu (or Ctrl K, or the / key) finds pages, settings and features, customers by name, email or phone, staff, packages, rooms, stays and shop or menu items. Tap a result to open it.',def:true,spa:true},
+  {k:'phone_whatsapp',g:'Customers',n:'Phone numbers are WhatsApp numbers',d:'The customer phone is their WhatsApp number, always saved with the country code (+66, +44 and so on), so WhatsApp messages and reminders reach them. Type it with a + or choose the country.',def:true,spa:true},
+  {k:'private_new_cust',g:'Customers',n:'Add a new customer while booking a private',d:'In Book a private, choose + New customer at the top of the customer list to type their name, email and WhatsApp number, without leaving the booking.',def:true,spa:true},
   {k:'wa_reminders',g:'Messages',n:'WhatsApp reminders before bookings',d:'A set time before a private (and an agency group class), the customer gets a WhatsApp reminder from your business number, and it shows in their WhatsApp chat. Needs WhatsApp connected and the reminder message approved by WhatsApp. Messages, Reminders.',def:false,spa:false},
   {k:'booking_push',g:'Messages',n:'Notifications for new bookings',d:'Staff phones get a notification for every new booking that did not come from the team: a private, a room, a package bought online, or a group class guest from an agency. Choose who gets them and for what in Messages, Booking notifications. Each person turns notifications on once on their own phone.',def:true,spa:true},
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
@@ -1284,7 +1286,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=266; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=267; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1712,7 +1714,9 @@ function editCustomer(c){ c=c||{};
   openForm({history:['customers',c.id],title:c.id?'Edit customer':'New customer',values:Object.assign({},c,{tags_txt:(c.tags||[]).join(', '),ok_txt:c.marketing_ok===false?'no':'yes',is_fighter:!!c.is_fighter,f_train:c.fighter_free?'free':'paid'}),fields:[
     {key:'name',label:'Name',required:true},
     {key:'email',label:'Email',type:'email'},
-    {key:'phone',label:'Phone'},
+    featOn('phone_whatsapp')?{key:'phone',label:'WhatsApp number',type:'tel',hint:'With the country code, so it works for WhatsApp messages and reminders. For example +44 7700 900123, or choose the country below and type the number.',
+      onChange:function(v,set,get,o,show){ show('phone_dial',!!String(v||'').trim()&&!/^\s*(\+|00)/.test(v)); }}:{key:'phone',label:'Phone'},
+    {key:'phone_dial',label:'Country code',type:'select',hide:!featOn('phone_whatsapp')||!c.phone||/^\s*(\+|00)/.test(c.phone),options:[['','Choose the country']].concat(DIALS.slice().sort(function(a,b){ return a[1].localeCompare(b[1]); }).map(function(x){ return [x[0],x[1]+' +'+x[0]]; }))},
     {key:'tier',label:'Level',type:'select',def:'train',options:[['train','Train: check in, timetable, privates'],['progress','Progress: adds grading'],['pangea','VIP: full care']]},
     {key:'home_branch',hide:!brOn(),label:'Home branch',type:'select',options:[['','Every branch']].concat((BR||[]).map(function(b){ return [b.id,b.name]; })),hint:'Their file works at every branch. Staff of this branch see them.'},
     {key:'price_group',label:'Pricing (only a manager sets this)',type:'select',def:'standard',options:[['standard','Standard prices'],['local','Local resident prices'],['thai','Thai prices']]},
@@ -1725,7 +1729,14 @@ function editCustomer(c){ c=c||{};
     {key:'fighter_name',label:'Fighter name (ring name)',hide:!c.is_fighter,hint:'Shows on fights, the check in screen and their app.'},
     {key:'fight_weight',label:'Fight weight',hide:!c.is_fighter,hint:'For example: 67 kg.'},
     {key:'f_train',label:'Training',type:'select',hide:!c.is_fighter,options:[['free','Free (group classes and Fitness Zone, not recovery)'],['paid','Paid (they buy packages as normal)']],hint:'Only staff see this. Free: they check in like everyone else and nothing is charged.'}],
-    onSave:function(v){ v.fighter_free=!!v.is_fighter&&v.f_train==='free'; delete v.f_train; v.is_fighter=!!v.is_fighter; v.fighter_name=v.is_fighter?(String(v.fighter_name||'').trim()||null):c.fighter_name||null; v.fight_weight=v.is_fighter?(String(v.fight_weight||'').trim()||null):c.fight_weight||null;
+    onSave:function(v){ var dial=v.phone_dial; delete v.phone_dial;
+      if(featOn('phone_whatsapp')){ var ph=String(v.phone||'').trim(), dg=ph.replace(/\D/g,'');
+        if(!ph) v.phone=null;
+        else if(/^\s*(\+|00)/.test(ph)) v.phone='+'+dg.replace(/^00/,'');
+        else if(dial) v.phone='+'+dial+dg.replace(/^0+/,'');
+        else if(ph!==String(c.phone||'').trim()) return 'Add the country code to the WhatsApp number: start it with + (for example +66 81 234 5678), or choose the country.';
+        if(v.phone&&v.phone.replace(/\D/g,'').length<8) return 'Check the WhatsApp number.'; }
+      v.fighter_free=!!v.is_fighter&&v.f_train==='free'; delete v.f_train; v.is_fighter=!!v.is_fighter; v.fighter_name=v.is_fighter?(String(v.fighter_name||'').trim()||null):c.fighter_name||null; v.fight_weight=v.is_fighter?(String(v.fight_weight||'').trim()||null):c.fight_weight||null;
       var body=Object.assign({},c,v); if(!c.id) body.created=ymd(new Date()); if(brOn()) body.home_branch=v.home_branch||null; else delete body.home_branch;
       body.tags=String(v.tags_txt||'').split(',').map(function(t){ return t.trim().toLowerCase(); }).filter(function(t,i,a){ return t&&a.indexOf(t)===i; });
       body.marketing_ok=v.ok_txt==='no'?false:(c.marketing_ok===false||c.marketing_ok===true?true:c.marketing_ok==null?null:true); body.lead_source=v.lead_source||null; body.country=v.country||null;
@@ -2034,12 +2045,16 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
   var team0={coaches:p.id?S.privates.filter(function(x){ return x.lead_id===p.id; }).map(function(x){ return x.coach_id; }):[],share:null};
   if(p.id){ var hx=S.privates.filter(function(x){ return x.lead_id===p.id; })[0]; if(hx&&hx.coach_share_thb!=null) team0.share=hx.coach_share_thb; }
   var peoplePick=pPeoplePicker(p.also_customers||[], cs.filter(function(c){ return !c.is_agency; }));
+  var newOn=!p.id&&featOn('private_new_cust');
+  var privSave=null;
   function agencySource(cid){ var c=byId('customers',cid); if(!c||!c.is_agency) return null; return S.sources.filter(function(x){ return x.name.toLowerCase()===String(c.name).toLowerCase(); })[0]||null; }
   openForm({history:['privates',p.id],title:approving?'Approve request from '+nameOf('customers',p.customer_id):p.id?'Edit private':'Book a private',note:approving?'Choose the coach and check the time. '+(p.preferred_coach_id?'They asked for '+nameOf('staff',p.preferred_coach_id)+'. '+(p.any_coach===false?'They want this coach only.':'Another coach is OK.'):'They have no preference.')+(p.alt_date?' Backup time: '+fmtDate(p.alt_date)+' '+String(p.alt_time||'').slice(0,5)+' (change the date and time below to use it).':'')+(p.coach_answer==='no'?' '+nameOf('staff',p.preferred_coach_id)+' said they cannot take it.':'')+(p.notes?' Their note: '+p.notes:''):null,saveLabel:approving?'Confirm':null,doneMsg:approving?'Private confirmed.':null,values:pv,fields:[
-    {key:'customer_id',label:'Customer',type:'select',options:cs.map(function(c){ return [c.id,c.is_agency?c.name+' guest (agency)':c.name]; }),def:(cs.filter(function(c){ return !c.is_agency; })[0]||cs[0]).id,
-      hint:'For a one time agency booking, pick the agency and type the guest name below.',
-      onChange:function(v,set,get,setOpts,show){ setOpts('purchase_id',packOpts(v,p)); set('purchase_id',firstPack(v)); var a=agencySource(v); if(a) set('source_id',a.id); reprice(set,get,show); }},
-    {key:'guest_name',label:'Guest name',hint:'Optional. The person training, if you know it. Coaches see it.'},
+    {key:'customer_id',label:'Customer',type:'select',options:(newOn?[['__new','+ New customer']]:[]).concat(cs.map(function(c){ return [c.id,c.is_agency?c.name+' guest (agency)':c.name]; })),def:(cs.filter(function(c){ return !c.is_agency; })[0]||cs[0]).id,
+      hint:newOn?'Not in the list? Choose + New customer at the top. For a one time agency booking, pick the agency and type the guest name below.':'For a one time agency booking, pick the agency and type the guest name below.',
+      onChange:function(v,set,get,setOpts,show){ if(newOn){ show('nc_name',v==='__new'); ncShow(show,v==='__new'); if(v==='__new'){ setOpts('purchase_id',[['','Pay per session']]); set('purchase_id',''); reprice(set,get,show); return; } }
+        setOpts('purchase_id',packOpts(v,p)); set('purchase_id',firstPack(v)); var a=agencySource(v); if(a) set('source_id',a.id); reprice(set,get,show); }},
+    {key:'nc_name',label:'New customer name',hide:true,hint:'Their full name.'}].concat(newOn?ncFields(true):[],[
+    {key:'guest_name',label:'Guest name',hint:'Optional. The person training, if you know it. Coaches see it.'}],[
     {key:'coach_id',label:'Coach',type:'select',required:true,options:featOn('priv_pick_coach')?opts(ch,'Choose a coach'):opts(ch),def:p.preferred_coach_id||(featOn('priv_pick_coach')?'':ch[0].id),onChange:function(v,set,get,o,show){ freeNow(v,set,get); reprice(set,get,show); }},
     {key:'rate_note',label:'Coach rate',type:'info',hide:!rl0},
     {key:'x_coaches',label:'More coaches',type:'checks',hide:!featOn('private_team'),options:ch.map(function(c){ return [c.id,c.name]; }),def:team0.coaches,hint:'Tick any other coaches teaching this private. Each is blocked for that time and sees it in their app. The main coach is the one above.'},
@@ -2057,7 +2072,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
     {key:'x_gross',label:'Total received (THB)',type:'number',hide:!exOn||!!p.purchase_id,hint:'Everything paid for this booking, after any agency fee. Type it, and the private amount is the total minus the extras.',onChange:function(v,set,get,o,show){ set('price_thb',Math.max(0,(Number(v)||0)-adds.sum())); px.re(set,get,show); }},
     {key:'price_thb',label:exOn?'Private amount (THB)':'Price you receive (THB)',type:'number',required:true,def:first?srcPrice(first,groupOf(cid0)):null,hint:exOn?'The coach share is worked out from this only. With a pack it is the pack price divided by its sessions. Coaches never see this, only their share.':'After any agency fee. With a pack it is worked out for you: the pack price divided by its sessions. Coaches never see this, only their share.',onChange:function(v,set,get,o,show){ px.re(set,get,show); if(exOn) set('x_gross',(Number(v)||0)+adds.sum()); }},
     {key:'x_adds',label:'Extras',type:'info',hide:!exOn||!!p.purchase_id,def:adds.node},
-    {key:'x_adds_sum',label:'',type:'number',hide:true,onChange:function(v,set,get){ set('x_gross',(Number(get('price_thb'))||0)+(Number(v)||0)); }}].concat(px.fields,[
+    {key:'x_adds_sum',label:'',type:'number',hide:true,onChange:function(v,set,get){ set('x_gross',(Number(get('price_thb'))||0)+(Number(v)||0)); }}]).concat(px.fields,[
     {key:'pack_note',label:'From the pack',readonly:true,def:pack0?packLine(pack0):''},
     {key:'coach_share_thb',label:'Coach gets (THB)',type:'number',hide:!featOn('private_share'),hint:'Leave empty for the coach\'s usual share. Set it when it is different, for example 2 people: the coach gets 600.'},
     {key:'status',label:'Status',type:'select',def:'confirmed',options:[['requested','Requested, waiting for approval'],['confirmed','Confirmed'],['done','Done'],['cancelled','Cancelled']]},
@@ -2065,6 +2080,13 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
     {key:'method',label:'Paid by (if paid per session)',type:'select',def:'cash',options:payList(PAYOPTS.concat([['qr','PromptPay QR'],['room','Charge to room (goes on their room bill)']])),hint:'Charge to room works when they are staying with us. If the pack above is not paid yet, the pack goes on the room bill.',onChange:function(v,set,get,o,show){ if(!get('purchase_id')) px.method(v,set,get,show); }},
     {key:'notes',label:'Notes',type:'textarea'}]),
     onSave:function(v){
+      /* + New customer: make the customer first (or find them by email or phone), then book with them */
+      if(v.customer_id==='__new'){ var nm=String(v.nc_name||'').trim(); if(!nm) return 'Type the new customer\'s name.'; var nr=ncRow(v,nm); if(nr.err) return nr.err;
+        return ncSave(nr).then(function(id){ var sel=document.getElementById('f-customer_id'); if(sel){ if(!sel.querySelector('option[value="'+id+'"]')) sel.appendChild(h('option',{value:id},nm)); sel.value=id; }
+          v.customer_id=id; var out=privSave(v); if(typeof out==='string') throw new Error(out); return out; }); }
+      delete v.nc_name; ['nc_contact','nc_email','nc_dial','nc_phone','nc_no'].forEach(function(k){ delete v[k]; });
+      return privSave(v); },
+    _save:(privSave=function(v){ ['nc_name','nc_contact','nc_email','nc_dial','nc_phone','nc_no'].forEach(function(k){ delete v[k]; });
       var today=ymd(new Date());
       if(v.date<today&&(!p.id||p.date!==v.date)&&me.role!=='manager') return 'Only a manager can add a private on a past date.';
       if(!p.id&&v.date<today&&v.status==='confirmed') v.status='done';
@@ -2106,7 +2128,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
           return chain.then(function(){ setTimeout(function(){ toast('Booked '+repDays.length+' privates, '+fmtDate(repDays[0])+' to '+fmtDate(repDays[repDays.length-1])+'.'); },80); return nid; }); }).then(function(r){
         /* a pack that is not paid yet, with Charge to room: the pack price goes on the room bill */
         if(roomPack) return sb.rpc('package_to_room',{p_id:roomPack.id}).then(must).then(function(){ return reload('purchases'); }).then(function(){ return Promise.all([reload('charges'),reload('stays')]); }).then(function(){ setTimeout(function(){ toast(roomPack.package_name+', '+thb(roomPack.price_thb)+', is on the room bill.'); },60); return r; });
-        if(v.method==='room'&&!v.purchase_id) setTimeout(function(){ reload('charges'); },400); return r; }); },
+        if(v.method==='room'&&!v.purchase_id) setTimeout(function(){ reload('charges'); },400); return r; }); }),
     onDelete:p.id?function(){ return db.doc('privates/'+p.id).delete().then(function(){ return reload('charges'); }); }:null});
   setTimeout(function(){ var t=document.getElementById('f-time'); if(t&&t.value) t.dispatchEvent(new Event('change')); },60);
 }
