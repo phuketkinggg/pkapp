@@ -1184,6 +1184,7 @@ var FEATURES=[
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
   {k:'meta_connect',g:'Messages',n:'Connect Facebook and Instagram',d:'A manager connects your Facebook page and Instagram from the app, with a Meta sign in, in Messages or Social media. Their messages come into Messages and Social media posts to them. Off: the page is connected for you by the team that runs your app.',def:true,spa:true},
   {k:'whatsapp_inbox',g:'Messages',n:'WhatsApp in Messages',d:'Connect your business WhatsApp number in Messages. WhatsApp chats come into the app next to website chat, Facebook and Instagram, the desk gets a phone notice, and staff read and reply from the app. Your number can stay on the WhatsApp Business app on your phone at the same time.',def:false},
+  {k:'web_to_wa',g:'Messages',n:'Website chats move to WhatsApp',d:'When a website visitor has left and gave a phone number, your reply in their chat moves the chat to WhatsApp and goes to their WhatsApp, and their answers come back into the same chat. Replies more than 24 hours after their last WhatsApp message go as a short approved WhatsApp message with your words inside (WhatsApp checks it once, usually within minutes), so you can always reply.',def:false},
   {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
   {k:'chat_report',g:'Messages',n:'Report a message',d:'Anyone in a chat can report a message someone else wrote, with a reason if they want. Managers and the front desk get a notice that opens the chat. App stores ask for this in apps with group chats.'},
@@ -1291,7 +1292,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=272; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=273; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5220,6 +5221,7 @@ function openChat(c){
   function send(){
     var b=input.value.trim(); if(!b) return;
     sendBtn.disabled=true;
+    if(featOn('web_to_wa')&&c.kind==='web'&&!(c.visitor||{}).here&&webPhone(c)){ chatToWa(c,b).then(function(){ input.value=''; }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }).then(function(){ sendBtn.disabled=false; }); return; }
     sb.rpc('chat_send',{p_chat:c.id,p_body:b}).then(must).then(function(){ input.value=''; input.style.height=''; return load(); })
       .catch(function(e){ err.textContent=errText(e); err.hidden=false; }).then(function(){ sendBtn.disabled=false; input.focus(); });
   }
@@ -5395,14 +5397,19 @@ function chatCustBar(c){
   draw(); return bar; }
 function metaLine(c){ var v=c.visitor||{}, ig=c.kind==='ig', wa=c.kind==='wa', hrs=v.last_in?Math.max(0,24-Math.floor((Date.now()-new Date(v.last_in).getTime())/36e5)):0;
   if(wa) return h('span',{class:'sub'},'WhatsApp message'+(v.contact?' from '+v.contact:'')+'. Your reply goes to their WhatsApp. ',
-    v.open?h('span',null,'You can reply for about '+hrs+' more hour'+(hrs===1?'':'s')+'.'):h('b',null,'More than 24 hours since their last message, so WhatsApp will not deliver a reply. Ask them to message again, or call them.'));
+    v.open?h('span',null,'You can reply for about '+hrs+' more hour'+(hrs===1?'':'s')+'.'):featOn('web_to_wa')?h('span',null,'More than 24 hours since their last message, so your reply goes as a WhatsApp follow-up message.'):h('b',null,'More than 24 hours since their last message, so WhatsApp will not deliver a reply. Ask them to message again, or call them.'));
   return h('span',{class:'sub'},(ig?'Instagram':'Facebook Messenger')+' message. Your reply goes to their '+(ig?'Instagram':'Messenger')+'. ',
     v.open?h('span',null,'You can reply for about '+hrs+' more hour'+(hrs===1?'':'s')+'.'):h('b',null,'More than 24 hours since their last message, so Meta may not deliver a reply. Ask them to message again, or contact them another way.')); }
+function webPhone(c){ var ct=String((c.visitor||{}).contact||'').trim(); return /^\+?[0-9][0-9 ()-]{6,}$/.test(ct)?ct:''; }
+function chatToWa(c,body){ return sb.rpc('chat_to_wa',{p_chat:c.id}).then(must).then(function(id){ id=id&&id.data!==undefined?id.data:id;
+  return (body?sb.rpc('chat_send',{p_chat:id,p_body:body}).then(must):Promise.resolve()).then(function(){ toast('Moved to WhatsApp.'+(body?' Your reply is going to their WhatsApp.':'')); ui.openChatId=id; CHAT.list=null; chatRefresh(); schedule(); }); }); }
 function webVisitorLine(c){
   var v=c.visitor||{}, ct=(v.contact||'').trim(), link=null;
   if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ct)) link=h('a',{href:'mailto:'+ct},ct);
   else if(/^\+?[0-9][0-9 ()-]{6,}$/.test(ct)){ var d=ct.replace(/[^0-9]/g,''); if(/^0/.test(d)) d='66'+d.slice(1); link=h('a',{href:'https://wa.me/'+d,target:'_blank',rel:'noopener'},ct+' (WhatsApp)'); }
-  return h('span',{class:'sub'},'Website visitor'+(v.page?', on '+v.page:'')+'. ',ct?h('span',null,'Contact: ',link||ct):'No contact left yet.',v.here?' On the website now.':' Left the website, reply on WhatsApp or email if they do not answer.');
+  var toWa=featOn('web_to_wa')&&!v.here&&webPhone(c);
+  return h('span',{class:'sub'},'Website visitor'+(v.page?', on '+v.page:'')+'. ',ct?h('span',null,'Contact: ',link||ct):'No contact left yet.',v.here?' On the website now.':(toWa?' Left the website: your reply moves this chat to their WhatsApp. ':' Left the website, reply on WhatsApp or email if they do not answer.'),
+    toWa?btn('Move to WhatsApp',function(){ chatToWa(c,'').catch(function(e){ toast(errText(e)); }); },'small'):null);
 }
 function loadWebChat(){ if(!isDeskRole()) return Promise.resolve(); return sb.rpc('web_chat_settings').then(function(r){ if(!r.error){ WEBCHAT=r.data; schedule(); } },function(){}); }
 function webChatBox(){

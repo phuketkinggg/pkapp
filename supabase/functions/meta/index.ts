@@ -278,9 +278,46 @@ async function waSend(to: string, text: string) {
   }
   return (j.messages?.[0]?.id ?? null) as string | null;
 }
+// feature web_to_wa: after 24 hours (or to someone who never wrote to the number, like a website visitor) WhatsApp only takes
+// an approved template, so the reply goes inside the "chat_followup" template. The first time, the template is sent to Meta to approve.
+async function featOn(key: string, def: boolean) {
+  const { data } = await admin.from("app_settings").select("value").eq("key", "features").maybeSingle();
+  try { const f = JSON.parse(data?.value ?? "{}"); return typeof f[key] === "boolean" ? f[key] : def; } catch { return def; }
+}
+const FOLLOW = "chat_followup";
+async function waFollowup(to: string, text: string) {
+  const l = await waLink();
+  if (!l.phone_id) throw new Error("WhatsApp is not connected. Connect it in Settings, WhatsApp.");
+  const who = String(l.name || "our team").slice(0, 60);
+  const body = text.replace(/\s*\n+\s*/g, " ").replace(/\s{4,}/g, "   ").slice(0, 1000);
+  const r = await fetch(`${G}/${l.phone_id}/messages`, { method: "POST", headers: { Authorization: `Bearer ${waTok(l)}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "template",
+      template: { name: FOLLOW, language: { code: "en" }, components: [{ type: "body", parameters: [{ type: "text", text: who }, { type: "text", text: body }] }] } }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok && !j.error) return (j.messages?.[0]?.id ?? null) as string | null;
+  const code = Number(j?.error?.code ?? 0), msg = String(j?.error?.error_data?.details ?? j?.error?.message ?? "");
+  if (code === 132001 || /does not exist|template name/i.test(msg)) {
+    if (l.waba_id) {
+      const c = await fetch(`${G}/${l.waba_id}/message_templates`, { method: "POST", headers: { Authorization: `Bearer ${waTok(l)}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: FOLLOW, language: "en", category: "UTILITY",
+          components: [{ type: "BODY", text: "Hello, this is {{1}} replying to your message: {{2}} Reply here any time to keep chatting.",
+            example: { body_text: [["Phuket Gym", "Yes, we have a private free tomorrow at 10:00. Shall I book it for you?"]] } }] }) });
+      const cj = await c.json().catch(() => ({}));
+      if (c.ok || /already exists|duplicate/i.test(String(cj?.error?.error_user_msg ?? cj?.error?.message ?? ""))) throw new Error("Not sent yet: WhatsApp is checking the follow-up message, usually a few minutes. Send it again after that.");
+      throw new Error("Not sent: WhatsApp would not take the follow-up message. " + String(cj?.error?.error_user_msg ?? cj?.error?.message ?? "").slice(0, 160));
+    }
+    throw new Error("Not sent: the follow-up message is not set up on WhatsApp yet.");
+  }
+  if (code === 132015 || code === 132016 || /paused|disabled|not approved|pending/i.test(msg)) throw new Error("Not sent yet: WhatsApp has not approved the follow-up message. Send it again later.");
+  throw new Error(msg || `WhatsApp said ${r.status}`);
+}
 // one reply to any chat, on the platform the chat came from
 async function sendTo(kind: string, sid: string, lastIn: string | null, text: string) {
-  if (kind === "wa") return await waSend(sid, text);
+  if (kind === "wa") {
+    const open = lastIn && Date.now() - new Date(lastIn).getTime() < 24 * 3600e3 - 120e3;
+    if (!open && await featOn("web_to_wa", false)) return await waFollowup(sid, text);
+    return await waSend(sid, text);
+  }
   const p = await thePage();
   const open = lastIn && Date.now() - new Date(lastIn).getTime() < 24 * 3600e3;
   const msg: Record<string, unknown> = { recipient: { id: sid }, message: { text } };
