@@ -1117,7 +1117,7 @@ var FEATURES=[
   {k:'stay_tidy',g:'Rooms',n:'Tidy up rooms',d:'In Stays, Tidy up rooms suggests moving future bookings between rooms of the same type (set the type on each room), so free nights join up into longer stretches for new bookings. You tick the moves you want. Guests who have arrived, arrive today or came from another site calendar are not moved.',def:false,spa:false},
   {k:'learn_home',g:'Training',n:'Technique videos on Home',d:'Customers see free technique videos on their Home page. A tap plays the video in Learn.',spa:false},
   {k:'techniques',g:'Training',n:'Technique library',d:'Single technique videos with notes, in categories, next to the courses (Education). Each video is public (website and app), app only, for members with a package, or only inside courses.',spa:false},
-  {k:'lang_th',g:'Languages',n:'Thai',d:'Everyone can switch the app to Thai: staff, coaches and customers. Phones set to Thai start in Thai.'},
+  {k:'lang_th',g:'Languages',n:'Thai',d:'Everyone can switch the app to Thai: staff, coaches and customers. Phones set to Thai start in Thai. On by itself for businesses in Thailand.',th:true},
   {k:'lang_ru',g:'Languages',n:'Russian',d:'Everyone can switch the app to Russian: customers, staff and coaches. Phones set to Russian start in Russian. The words are translated by AI and kept with your data; fix any of them in Settings, Languages.',def:false},
   {k:'lang_ko',g:'Languages',n:'Korean',d:'Everyone can switch the app to Korean: customers, staff and therapists or coaches. Phones set to Korean start in Korean. The words are translated by AI and kept with your data; fix any of them in Settings, Languages.',def:false},
   {k:'lang_my',g:'Languages',n:'Myanmar (Burmese)',d:'Everyone can switch the app to Myanmar (Burmese). Good for staff from Myanmar.',def:false},
@@ -1136,7 +1136,7 @@ var FEATURES=[
   {k:'web_langs',g:'Website',n:'Website languages',d:'Your website in more languages (Russian, Chinese, French and German), translated for you and kept up to date: a language choice in the website menu, and a bar offering visitors their own language. Off: the translated pages stay up, but the menu choice and the bar are hidden.',def:true,spa:false},
   {k:'package_extras',g:'Website',n:'Extras on packages',d:'Each package can have extras people add when they buy it on your website, for example a class with recovery added for a little more. Tick them on the package, under Extras people can add. Each extra is paid with the package and shows on the customer as its own line.',def:true,spa:false},
   {k:'private_addons',g:'Website',n:'Extras with privates',d:'When someone buys a private on the website, they can add extras you choose: water, hand wraps, lunch, recovery and anything else, as many as they want. Set them in Settings, Privates, Extras with privates.',def:true,spa:true},
-  {k:'web_residents',g:'Website',n:'Resident prices on the website',d:'A page in Thai on your website with your Local resident prices (set on each package), the timetable and how to sign up, for Thai people and residents who live nearby. The English prices page gets one line: Live here? Ask about resident memberships. Resident prices are never sold online: the desk checks ID once and sets the customer to resident prices.',def:false,spa:false},
+  {k:'web_residents',g:'Website',n:'Resident prices on the website',d:'A page in Thai on your website with your Local resident prices (set on each package), the timetable and how to sign up, for Thai people and residents who live nearby. The English prices page gets one line: Live here? Ask about resident memberships. Resident prices are never sold online: the desk checks ID once and sets the customer to resident prices.',def:false,spa:false,th:true},
   {k:'cust_info',g:'Customers',n:'Customer Info tab',d:'An Info tab on each customer: everything you know about them in one list, newest first. When they were added and made their app account, every stay they booked and how, packages and courses with where they bought them, website orders, payments, privates, shop orders, emails sent, visits and forms. Health shows only for the people allowed to see it.',def:true,spa:true},
   {k:'health_private',g:'Training',n:'Private health records',d:'Health records (member files, health numbers, blood tests and injuries from the About you form) are seen only by the owner of the health records and the people they allow, for one member or for every member. Set who in Settings, General, Health records, and on the Info tab of each customer. Turned off, the member\'s coaches and the managers see them.',def:true,spa:true},
   {k:'file_views_member',g:'Training',n:'Members see who opened their file',d:'In their app, members see every time someone in your team opened their member file, with the name and when. Builds trust: their health details are never looked at quietly.'},
@@ -1256,7 +1256,7 @@ var FEATURES=[
   {k:'site_tour',g:'Website',n:'Gym tour on the website',d:'An aerial photo of your gym with each area marked (ring, bag zone, fitness, recovery and so on). Visitors tap an area to see its photos, and a 360 view when you add one. Set it in Settings, Website, Gym tour.',def:false,spa:false},
   {k:'web_team',g:'Website',n:'Website team from Staff',d:'The team on your website comes from Staff: photo, video, title and text.'}];
 var FEAT={}; (function(){ try{ FEAT=JSON.parse(localStorage.getItem('app_features')||'{}')||{}; }catch(e){ FEAT={}; } })();
-function featDef(f){ return SPA&&f.spa!==undefined?f.spa:f.def!==false; }
+function featDef(f){ if(f.th&&!inThai()) return false; return SPA&&f.spa!==undefined?f.spa:f.def!==false; }
 /* when a tablet sleeps, its sign in can run out before it refreshes. A request sent then was refused (401) and showed
    "You are not allowed to do that". Now the sign in is refreshed and the request sent once more. */
 function sbFetch(url,opts){ return fetch(url,opts).then(function(r){
@@ -1296,11 +1296,11 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=276; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=277; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
-function LOC(){ return I18N.l==='th'?'th-TH-u-ca-gregory':I18N.l==='my'?'my-MM-u-nu-latn':I18N.l==='ru'?'ru-RU':I18N.l==='ko'?'ko-KR':'en-GB'; }
+function LOC(){ return I18N.l==='th'?'th-TH-u-ca-gregory':I18N.l==='my'?'my-MM-u-nu-latn':I18N.l==='ru'?'ru-RU':I18N.l==='ko'?'ko-KR':REGION.country==='US'?'en-US':'en-GB'; }
 function trWord(t){ if(I18N.l==='en'||!I18N.d||!t) return t; var core=t.trim(); if(!core||!/[A-Za-z]/.test(core)) return t;
   var hit=I18N.c[t]; if(hit!==undefined) return hit;
   var f=I18N.fix[core], v=f&&f[I18N.l]||I18N.d[core], out;
@@ -1438,6 +1438,11 @@ function TZ(){ return REGION.tz||'Asia/Bangkok'; }
 function TZS(){ var m=Math.round(TZO()/60000), a=Math.abs(m); return (m<0?'-':'+')+String(Math.floor(a/60)).padStart(2,'0')+':'+String(a%60).padStart(2,'0'); }
 function TZO(){ try{ var d=new Date(); d.setMilliseconds(0); var a=Date.parse(d.toLocaleString('en-US',{timeZone:TZ()})), b=Date.parse(d.toLocaleString('en-US',{timeZone:'UTC'})); return isNaN(a-b)?7*36e5:a-b; }catch(e){ return 7*36e5; } }
 function thb(n){ if(n==null||n==='') return ''; var c=REGION.cur||'THB'; return c==='THB'?Number(n).toLocaleString('en-US')+' THB':(CURSYM[c]||c+' ')+Number(n).toLocaleString('en-GB'); }
+/* the business's country (Settings, General, Country, currency and time zone): Thailand-only things (PromptPay, Thai pages) show only there,
+   and local phone numbers that start with 0 get that country's dialling code */
+function inThai(){ return (REGION.country||'TH')==='TH'; }
+var COUNTRY_DIAL={TH:'66',GB:'44',IE:'353',US:'1',CA:'1',AU:'61',NZ:'64',SG:'65',MY:'60',ID:'62',PH:'63',VN:'84',AE:'971',NL:'31',DE:'49',FR:'33',ES:'34',PT:'351',IT:'39',BE:'32',AT:'43',CH:'41',SE:'46',NO:'47',DK:'45',PL:'48',ZA:'27',JP:'81',KR:'82',HK:'852',IN:'91',MM:'95',KH:'855',LA:'856',BR:'55',MX:'52'};
+function dialCC(){ return COUNTRY_DIAL[REGION.country||'TH']||'66'; }
 function curWords(root){ var c=REGION.cur||'THB'; if(c==='THB'||!root) return; var sym=CURSYM[c]||c+' ', w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null), n, list=[];
   while((n=w.nextNode())) list.push(n);
   list.forEach(function(t){ var p=t.parentNode; if(!p||p.closest&&p.closest('script,style,textarea,input,.notr')) return; var v=t.nodeValue; if(v.indexOf('THB')<0&&!/baht/i.test(v)) return;
@@ -2360,8 +2365,8 @@ var PAYOPTS=[['cash','Cash'],['card','Card machine'],['transfer','Bank transfer 
 /* ways to pay the desk is offered (Settings, Card fee and tax, Ways to pay): a business turns off what it does not take, for example no card machine.
    Kept in app_settings pay_extras.pay_off. Past payments keep their method; only the choices offered change. */
 var PAYWAYS=[['cash','Cash'],['card','Card machine'],['transfer','Bank transfer'],['qr','PromptPay QR'],['stripe','Stripe card link (QR for their phone)'],['room','Charge to room'],['bill','Bill to customer'],['staff','Staff tab'],['agent','Paid through an agent']];
-function payOk(m){ var off=(PX&&PX.pay_off)||[]; return off.indexOf(m)<0; }
-function payList(list){ var l=list.filter(function(o){ return payOk(o[0]); }); return l.length?l:list.slice(0,1); }
+function payOk(m){ if(m==='qr'&&!inThai()) return false; var off=(PX&&PX.pay_off)||[]; return off.indexOf(m)<0; }
+function payList(list){ var l=list.filter(function(o){ return payOk(o[0]); }).map(function(o){ return !inThai()&&/ or PromptPay$/.test(o[1])?[o[0],o[1].replace(/ or PromptPay$/,'')].concat(o.slice(2)):o; }); return l.length?l:list.slice(0,1); }
 function owedOf(p){ return p.cancelled?0:Math.max(0,(Number(p.price_thb)||0)-(Number(p.paid_thb)||0)); }
 function customerOwes(cid){ var a=S.purchases.filter(function(p){ return p.customer_id===cid; }).reduce(function(t,p){ return t+owedOf(p); },0);
   var b=S.privates.filter(function(x){ return x.customer_id===cid&&!x.purchase_id&&!x.paid&&x.status!=='cancelled'&&Number(x.price_thb)>0; }).reduce(function(t,x){ return t+Number(x.price_thb); },0);
@@ -2392,7 +2397,7 @@ function deskPaidDlg(c,owe){
       $dlg.close(); toast('Paid '+thb(owe)+' by '+(m==='cash'?'cash':'PromptPay')+'. They can check in now.'); return Promise.all([reload('purchases'),reload('privates'),reload('stays')]).then(schedule);
     }).catch(function(e){ busy=false; ok.disabled=false; err.textContent=errText(e); err.hidden=false; }); },'primary');
   shopDlg(h('div',{class:'billbox'},h('h2',null,c.name+' paid at the desk'),h('p',{class:'paytotal'},thb(owe)),
-    h('div',{class:'row'},bc,bq),qr,field('dc-code','Front desk code',code,'Staff only.'),err,
+    h('div',{class:'row'},bc,inThai()?bq:null),qr,field('dc-code','Front desk code',code,'Staff only.'),err,
     h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),ok)));
   setTimeout(function(){ code.focus(); },60); }
 function deskLetIn(c){
@@ -2519,7 +2524,7 @@ function ackCustomer(id){
   c.seen_at=new Date().toISOString(); NOTI=(NOTI||[]).filter(function(n){ return !(n.customer_id===id&&(n.kind==='signup'||n.kind==='first_signin')); });
   sb.rpc('customer_ack',{p_customer:id}).then(function(){ loadNotices(); },function(){});
 }
-function ppSettings(){
+function ppSettings(){ if(!inThai()) return null;
   if(!PP){ if(!ui.ppAsked){ ui.ppAsked=true; loadPP(); } return section('PromptPay',null,h('div',{class:'panel empty'},'Loading.')); }
   var places=[{id:null,name:'Default (used everywhere)'}].concat(SHOP&&SHOP.locations?SHOP.locations:[]);
   function setFor(pl){
@@ -2724,7 +2729,7 @@ function declinePrivate(p){ if(!guard()) return;
     var offers=rows.filter(function(x){ return x.d.value&&x.t.value; }).map(function(x){ return {date:x.d.value,time:x.t.value,coach_id:x.c.value}; });
     send.disabled=true; err.hidden=true;
     sb.rpc('private_decline',{p_id:p.id,p_reason:r,p_offers:offers}).then(must).then(function(){ return reload('privates'); }).then(function(){
-      var ph=String(cust.phone||'').replace(/[^0-9]/g,''); if(/^0/.test(ph)) ph='66'+ph.slice(1);
+      var ph=String(cust.phone||'').replace(/[^0-9]/g,''); if(/^0/.test(ph)) ph=dialCC()+ph.slice(1);
       var msg='Hi '+String(cust.name||'').split(' ')[0]+', sorry, we cannot book your private on '+fmtDate(p.date)+' at '+p.time+'. '+r+'.'+(offers.length?' We can offer: '+offers.map(function(o){ return fmtDate(o.date)+' at '+o.time+' with '+nameOf('staff',o.coach_id); }).join('; ')+'. Tap one in the Massage Mate Demo Spa app, under Privates, to book it.':' Request another time in the Massage Mate Demo Spa app, under Privates.');
       $dlg.replaceChildren(h('div',{class:'billbox'},h('h2',null,'Declined'),h('p',null,cust.name+' sees the reason'+(offers.length?' and the '+offers.length+' time'+(offers.length>1?'s':'')+' you offered':'')+' in their app, under Privates.'+(offers.length?' Tapping one books it straight away.':'')),
         ph.length>=8?h('a',{class:'btn primary',href:'https://wa.me/'+ph+'?text='+encodeURIComponent(msg),target:'_blank',rel:'noopener'},'Also tell them on WhatsApp'):h('p',{class:'sub'},'No phone number on file, so no WhatsApp message.'),
@@ -5411,7 +5416,7 @@ function chatToWa(c,body){ return sb.rpc('chat_to_wa',{p_chat:c.id}).then(must).
 function webVisitorLine(c){
   var v=c.visitor||{}, ct=(v.contact||'').trim(), link=null;
   if(/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ct)) link=h('a',{href:'mailto:'+ct},ct);
-  else if(/^\+?[0-9][0-9 ()-]{6,}$/.test(ct)){ var d=ct.replace(/[^0-9]/g,''); if(/^0/.test(d)) d='66'+d.slice(1); link=h('a',{href:'https://wa.me/'+d,target:'_blank',rel:'noopener'},ct+' (WhatsApp)'); }
+  else if(/^\+?[0-9][0-9 ()-]{6,}$/.test(ct)){ var d=ct.replace(/[^0-9]/g,''); if(/^0/.test(d)) d=dialCC()+d.slice(1); link=h('a',{href:'https://wa.me/'+d,target:'_blank',rel:'noopener'},ct+' (WhatsApp)'); }
   var toWa=featOn('web_to_wa')&&!v.here&&webPhone(c);
   return h('span',{class:'sub'},'Website visitor'+(v.page?', on '+v.page:'')+'. ',ct?h('span',null,'Contact: ',link||ct):'No contact left yet.',v.here?' On the website now.':(toWa?' Left the website: your reply moves this chat to their WhatsApp. ':' Left the website, reply on WhatsApp or email if they do not answer.'),
     toWa?btn('Move to WhatsApp',function(){ chatToWa(c,'').catch(function(e){ toast(errText(e)); }); },'small'):null);
@@ -5489,7 +5494,7 @@ function waRemindForm(){
         {key:'minutes',label:'Send it',type:'select',def:String(c.minutes||60),options:[['30','30 minutes before'],['60','1 hour before'],['90','1 and a half hours before'],['120','2 hours before'],['180','3 hours before']]},
         {key:'kinds',label:'For',type:'checks',def:c.kinds||['private','class'],options:[['private','Privates'],['class','Group class guests from agencies']]},
         {key:'what',label:'Word for a private',type:'text',def:c.what||'private lesson',hint:'For example private lesson, massage or appointment.'},
-        {key:'cc',label:'Country code for local numbers',type:'text',def:c.cc||'66',hint:'Added to phone numbers that start with 0.'},
+        {key:'cc',label:'Country code for local numbers',type:'text',def:c.cc||dialCC(),hint:'Added to phone numbers that start with 0.'},
         {key:'template',label:'Message name in WhatsApp',type:'text',def:c.template||'booking_reminder',hint:'Small letters and _ only. Only change it if WhatsApp said no.'},
         {key:'test',label:'Send a test to',type:'text',def:'',hint:'Optional. A WhatsApp number, sent when you save. Works once the message is approved.'}].filter(Boolean),
       extraBtn:s==='APPROVED'?null:['Create the message',function(){ $dlg.close(); run(sb.functions.invoke('wa-remind',{body:{mode:'template'}}).then(function(r){ var d=r.data||{}; if(d.error||r.error) throw new Error(d.error||'Could not create it'); }),'Sent to WhatsApp to approve. Check back here later.'); }],
@@ -8016,7 +8021,7 @@ function invView(i){
   function reload(r){ IVC.list=null; invLoad(); close(); setTimeout(function(){ invView(r); },300); }
   var who=i.to_company||i.to_name, link=invLink(i);
   var msg='Hi '+(i.to_name||who).split(' ')[0]+', here is '+(paid?'your receipt '+invNo(i,true):depPaid?'your deposit receipt '+invNo(i,'deposit')+'. The balance of '+thb(due)+' is due by '+fmtDate(i.balance_due):hasDep?'invoice '+invNo(i)+' for '+thb(i.total)+'. The deposit of '+thb(i.deposit)+' is due now':'invoice '+invNo(i)+' for '+thb(i.total))+': '+link;
-  var ph=String(i.to_phone||'').replace(/[^0-9]/g,''); if(/^0/.test(ph)) ph='66'+ph.slice(1);
+  var ph=String(i.to_phone||'').replace(/[^0-9]/g,''); if(/^0/.test(ph)) ph=dialCC()+ph.slice(1);
   var acts=[btn('Print or PDF: invoice',function(){ invPrint(i,'invoice'); },'small')];
   if(depPaid) acts.push(btn('Print or PDF: deposit receipt',function(){ invPrint(i,'deposit'); },'small'));
   if(paid) acts.push(btn('Print or PDF: receipt',function(){ invPrint(i,'receipt'); },'small'));
@@ -9513,7 +9518,7 @@ function sendReceipt(kind,ref,what){ if(!featOn('receipt_send')) return;
     var em=h('input',{id:'rc-email',type:'email',autocomplete:'off',placeholder:'their email'}); em.value=d.email||'';
     var ph=h('input',{id:'rc-phone',type:'tel',autocomplete:'off',placeholder:'with country code, for example +66 81 234 5678'}); ph.value=d.phone||'';
     var err=h('p',{class:'ferr',role:'alert',hidden:true}), body=h('div',{class:'rcbody'}), tabs=h('div',{class:'seg',style:'flex-wrap:wrap',role:'group','aria-label':'How to send'});
-    function digits(){ var x=String(ph.value||'').replace(/[^\d+]/g,''); if(/^0\d{8,9}$/.test(x)) x='66'+x.slice(1); return x.replace(/^\+/,''); }
+    function digits(){ var x=String(ph.value||'').replace(/[^\d+]/g,''); if(/^0\d{8,10}$/.test(x)) x=dialCC()+x.slice(1); return x.replace(/^\+/,''); }
     function mark(hw,to){ try{ localStorage.setItem('rc_how',hw); }catch(e){} sb.rpc('receipt_sent',{p_token:d.token,p_how:hw,p_to:to||''}).then(function(){},function(){}); }
     function copy(){ var t=link; (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){ toast('Link copied.'); mark('link',''); },function(){ window.prompt('Copy the link',t); }); }
     function draw(){ err.hidden=true;
@@ -11702,7 +11707,7 @@ function payBill(c,L,o){
 }
 function openCustomer(id){ ackCustomer(id); ui.tab='customers'; if(ui.customerId!==id) ui.ctab='main'; ui.customerId=id; schedule(); }
 var REVIEW_URL='https://massagemate.app/';
-function reviewPhone(c){ var ph=String(c&&c.phone||'').replace(/[^0-9]/g,''); if(/^0/.test(ph)) ph='66'+ph.slice(1); return ph.length>=8?ph:''; }
+function reviewPhone(c){ var ph=String(c&&c.phone||'').replace(/[^0-9]/g,''); if(/^0/.test(ph)) ph=dialCC()+ph.slice(1); return ph.length>=8?ph:''; }
 var REVIEW_DEF='Hi {name}, thanks so much for training with us at Massage Mate Demo Spa! If you have a minute, a quick Google review helps us a lot: {link} Thank you, see you in class.', REVIEW_MSG=null;
 function loadReviewMsg(){ return sb.from('app_settings').select('value').eq('key','review_message').maybeSingle().then(function(res){ REVIEW_MSG=res.data&&res.data.value?res.data.value:null; schedule(); }); }
 function reviewText(c){ var t=REVIEW_MSG||REVIEW_DEF; if(t.indexOf('{link}')<0) t+=' {link}'; return t.split('{name}').join(String(c&&c.name||'').split(' ')[0]).split('{link}').join(REVIEW_URL); }
@@ -12236,9 +12241,19 @@ var TT_TPL=[
   {k:'two',name:'Two a day, Monday to Saturday',days:[0,1,2,3,4,5],slots:[['08:00','09:30','Morning class'],['16:00','17:30','Afternoon class']]},
   {k:'three',name:'Three a day, Monday to Saturday',days:[0,1,2,3,4,5],slots:[['07:30','09:00','Morning class'],['10:00','11:00','Technique'],['16:30','18:00','Afternoon class']]},
   {k:'eve',name:'Evenings after work, and Saturday morning',days:[0,1,2,3,4],slots:[['18:00','19:00','Beginners'],['19:00','20:30','All levels']],extra:[[5,'10:00','11:30','Weekend class']]}];
+/* starting prices for the package templates in the business's own currency (Thai baht prices are in PKG_TPL); typical Muay Thai gym prices there */
+var PKG_TPL_CUR={GBP:{drop:15,day:20,c10:120,w1:60,m1:110,m3:300,priv:'1:50, 5:45, 10:40'},EUR:{drop:18,day:25,c10:140,w1:70,m1:120,m3:330,priv:'1:60, 5:55, 10:50'},
+  USD:{drop:25,day:30,c10:200,w1:90,m1:180,m3:480,priv:'1:80, 5:75, 10:70'},CAD:{drop:30,day:40,c10:250,w1:110,m1:200,m3:540,priv:'1:90, 5:85, 10:80'},
+  AUD:{drop:30,day:40,c10:260,w1:110,m1:220,m3:600,priv:'1:100, 5:90, 10:85'},NZD:{drop:28,day:35,c10:240,w1:100,m1:200,m3:540,priv:'1:90, 5:85, 10:80'},
+  SGD:{drop:40,day:50,c10:320,w1:140,m1:260,m3:700,priv:'1:120, 5:110, 10:100'},AED:{drop:90,day:120,c10:750,w1:350,m1:650,m3:1750,priv:'1:300, 5:280, 10:260'},
+  CHF:{drop:30,day:40,c10:250,w1:110,m1:200,m3:540,priv:'1:100, 5:90, 10:85'},SEK:{drop:200,day:250,c10:1600,w1:700,m1:1300,m3:3500,priv:'1:600, 5:550, 10:500'},
+  ZAR:{drop:150,day:200,c10:1200,w1:500,m1:900,m3:2400,priv:'1:450, 5:400, 10:380'},MYR:{drop:50,day:70,c10:400,w1:180,m1:300,m3:800,priv:'1:150, 5:140, 10:130'},
+  PHP:{drop:600,day:800,c10:5000,w1:2500,m1:4500,m3:12000,priv:'1:1500, 5:1400, 10:1300'},IDR:{drop:200000,day:250000,c10:1800000,w1:800000,m1:1500000,m3:4000000,priv:'1:500000, 5:450000, 10:400000'},
+  VND:{drop:250000,day:300000,c10:2200000,w1:1000000,m1:1800000,m3:4800000,priv:'1:600000, 5:550000, 10:500000'}};
+function tplPrice(t){ var c=REGION.cur||'THB'; if(c==='THB') return t.tiers||t.price_thb; var p=PKG_TPL_CUR[c]; return p&&p[t.k]!=null?p[t.k]:(t.tiers?'':null); }
 function pkgTemplates(){
   var have=S.packages.map(function(p){ return String(p.name||'').toLowerCase(); }), f=[], v={};
-  PKG_TPL.forEach(function(t){ var dup=have.indexOf(t.name.toLowerCase())>=0; v['t_'+t.k]=!dup; v['p_'+t.k]=t.tiers||t.price_thb;
+  PKG_TPL.forEach(function(t){ var dup=have.indexOf(t.name.toLowerCase())>=0; v['t_'+t.k]=!dup; v['p_'+t.k]=tplPrice(t);
     f.push({key:'t_'+t.k,label:t.name+(dup?' (you have one)':''),type:'checkbox',hint:t.d+'.'});
     f.push({key:'p_'+t.k,label:t.tiers?'Prices (how many: price each)':'Price (THB)',type:t.tiers?'text':'number',hint:t.tiers?'For example 1:900, 5:800, 10:700. 1 to 4 privates are 900 each, 5 to 9 are 800 each, 10 or more 700 each.':null}); });
   openForm({title:'Packages from a template',note:'Tick the packages you want and set your prices. They are added on sale, and you can change everything after: tap a package to edit it.',values:v,fields:f,saveLabel:'Add the packages',doneMsg:'Packages added.',
@@ -12851,7 +12866,7 @@ function centresSection(){ if(CENTRES===null) centresLoad();
       act:[btn('Edit',function(){ centreEdit(c); },'small'),c.interest?btn('Who is waiting',function(){ centreInterest(c); },'small'):null]}; }),'')));
 }
 function payWaysSection(){
-  var off=(PX&&PX.pay_off)||[];
+  var off=(PX&&PX.pay_off)||[], PAYWAYS=window.PAYWAYS.filter(function(w){ return w[0]!=='qr'||inThai(); });
   return section('Ways to pay',btn('Change',function(){
     var vals={}; PAYWAYS.forEach(function(w){ vals['w_'+w[0]]=off.indexOf(w[0])<0; });
     openForm({title:'Ways to pay',note:'Tick what the desk takes. What is not ticked is not offered when taking payment, selling, at the till or on refunds, for example untick Card machine when you have none. Payments already taken keep how they were paid.',values:vals,
