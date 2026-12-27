@@ -49,10 +49,18 @@ function toTemplate(body: string) {
   return { text, params };
 }
 
-async function sendWa(w: { phone: string; tok: string }, d: Due, v: Record<string, string>) {
-  if (!d.wa_template) throw new Error("This message is not approved by WhatsApp yet.");
-  const j = await graph(`${w.phone}/messages`, w.tok, "POST", {
-    messaging_product: "whatsapp", to: d.phone, type: "template",
+// is the customer's WhatsApp chat open (they wrote in the last 24 hours)? Then a normal message is free and needs no template.
+async function waOpen(phone: string | null) {
+  if (!phone) return false;
+  const { data } = await admin.from("chats").select("last_in_at").eq("kind", "wa").eq("social_id", phone).order("last_in_at", { ascending: false, nullsFirst: false }).limit(1).maybeSingle();
+  const t = data?.last_in_at ? new Date(data.last_in_at).getTime() : 0;
+  return t > 0 && Date.now() - t < 24 * 3600e3 - 10 * 60e3;
+}
+async function sendWa(w: { phone: string; tok: string }, d: Due, v: Record<string, string>, free = false) {
+  if (!free && !d.wa_template) throw new Error("This message is not approved by WhatsApp yet.");
+  const j = await graph(`${w.phone}/messages`, w.tok, "POST", free
+    ? { messaging_product: "whatsapp", to: d.phone, type: "text", text: { preview_url: true, body: fill(d.body, v).slice(0, 4096) } }
+    : { messaging_product: "whatsapp", to: d.phone, type: "template",
     template: { name: d.wa_template, language: { code: "en" }, components: (d.wa_params ?? []).length ? [{ type: "body", parameters: (d.wa_params ?? []).map((k) => ({ type: "text", text: String(v[k] ?? "").slice(0, 200) || "-" })) }] : [] },
   });
   const mid = (j.messages?.[0]?.id ?? null) as string | null;
@@ -95,15 +103,22 @@ Deno.serve(async (req) => {
       const b = await biz(), w = await wa();
       const { data: due, error } = await admin.rpc("auto_due");
       if (error) throw new Error(error.message);
-      const out = { sent: 0, failed: 0 };
+      const out = { sent: 0, failed: 0, free: 0, waiting: 0 };
+      // feature auto_thanks_window: thank you messages (after) go on WhatsApp only while the chat is open (free); otherwise by email, or they wait
+      const thanksWin = await featOn("auto_thanks_window", false);
+      const trig: Record<string, string> = {};
       for (const d of (due ?? []) as Due[]) {
         const v = { name: d.name || "there", business: b, date: d.date, time: d.time, what: d.what };
         const canWa = !!(w.phone && w.tok && d.phone), tries: string[] = [], errs: string[] = [];
+        if (!(d.step_id in trig)) { const { data: st } = await admin.from("auto_steps").select("trigger").eq("id", d.step_id).maybeSingle(); trig[d.step_id] = st?.trigger ?? ""; }
+        const open = canWa ? await waOpen(d.phone) : false;
+        const winOnly = thanksWin && trig[d.step_id] === "after";
+        if (winOnly && !open && !(d.channel !== "wa" && d.email)) { out.waiting++; continue; } // tries again on the next run while the thank you is due
         if (d.channel === "wa" || d.channel === "both" || d.channel === "wa_else_email") {
-          if (canWa) { try { await sendWa(w, d, v); tries.push("wa"); } catch (e) { errs.push("WhatsApp: " + (e as Error).message); } }
-          else errs.push("WhatsApp: no number");
+          if (canWa && (open || !winOnly)) { try { await sendWa(w, d, v, open); tries.push(open ? "wa_free" : "wa"); if (open) out.free++; } catch (e) { errs.push("WhatsApp: " + (e as Error).message); } }
+          else if (!canWa) errs.push("WhatsApp: no number");
         }
-        if (d.channel === "email" || d.channel === "both" || (d.channel === "wa_else_email" && !tries.includes("wa"))) {
+        if (d.channel === "email" || d.channel === "both" || (d.channel === "wa_else_email" && !tries.some((x) => x.startsWith("wa")))) {
           try { await sendEmail(d, v, b); tries.push("email"); } catch (e) { errs.push("Email: " + (e as Error).message); }
         }
         await admin.rpc("auto_sent_mark", { p_step: d.step_id, p_customer: d.customer_id, p_ref: d.ref, p_channel: tries.join("+") || null, p_status: tries.length ? "sent" : "failed", p_error: tries.length ? null : errs.join(". ") });
