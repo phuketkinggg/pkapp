@@ -1193,6 +1193,7 @@ var FEATURES=[
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
   {k:'meta_connect',g:'Messages',n:'Connect Facebook and Instagram',d:'A manager connects your Facebook page and Instagram from the app, with a Meta sign in, in Messages or Social media. Their messages come into Messages and Social media posts to them. Off: the page is connected for you by the team that runs your app.',def:true,spa:true},
   {k:'whatsapp_inbox',g:'Messages',n:'WhatsApp in Messages',d:'Connect your business WhatsApp number in Messages. WhatsApp chats come into the app next to website chat, Facebook and Instagram, the desk gets a phone notice, and staff read and reply from the app. Your number can stay on the WhatsApp Business app on your phone at the same time.',def:false},
+  {k:'cust_payments',g:'Money',n:'Payments on the customer page',d:'Each customer page lists every payment they made: when, how much, how they paid, what it was for and who took it. Managers can tap Move to put a payment on the right package, or turn it into a new package (for example a private paid as a one off that was really a 10 pack), and the private comes out of that package.',def:true},
   {k:'nav_back',g:'Team',n:'Back button goes to the last page',d:'The phone and browser Back button goes back through the pages you opened in the app, like any app: back from a customer to the list, from a chat to the chats. Back first closes an open form or pop-up. Off: Back leaves the app. The front desk check in screen never goes back.',def:true},
   {k:'web_to_wa',g:'Messages',n:'Website chats move to WhatsApp',d:'When a website visitor has left and gave a phone number, your reply in their chat moves the chat to WhatsApp and goes to their WhatsApp, and their answers come back into the same chat. Replies more than 24 hours after their last WhatsApp message go as a short approved WhatsApp message with your words inside (WhatsApp checks it once, usually within minutes), so you can always reply.',def:false},
   {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
@@ -1302,7 +1303,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=274; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=275; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -11266,6 +11267,33 @@ function aiBookBox(){ if(!featOn('ai_book')||!me||['manager','admin','front_desk
       b.note?h('div',{class:'sub notr'},b.note):null,
       h('div',{class:'row'},btn('Book it',function(){ aiBookYes(b); },'small primary'),btn('Open the chat',function(){ aiBookOpenChat(b.chat_id); },'small'),btn('No',function(){ aiBookNo(b); },'small'))); })));
 }
+/* every payment a customer made, with Move for managers (feature cust_payments, payment_move.sql) */
+var CPAY={id:null,at:0,list:null};
+function custPayLoad(id){ CPAY.id=id; CPAY.at=Date.now(); return sb.rpc('customer_payments',{p_customer:id}).then(function(r){ if(CPAY.id===id){ CPAY.list=r.error?[]:(r.data||[]); schedule(); } },function(){}); }
+function custPayments(c){ if(!featOn('cust_payments')||!isDeskRole()) return null;
+  if(CPAY.id!==c.id){ CPAY.list=null; custPayLoad(c.id); } else if(Date.now()-CPAY.at>60000) custPayLoad(c.id);
+  var l=CPAY.list||[], mgr=me&&['manager','admin'].indexOf(me.role)>=0;
+  if(!l.length) return null;
+  var tm=function(y){ try{ var d=new Date(y.at); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }catch(e){ return ''; } };
+  return section('Payments',null,table([
+    {label:'When',cell:function(y){ return fmtDate(y.day)+' '+tm(y); }},
+    {label:'Amount',num:true,cell:function(y){ return y.voided?h('s',null,thb(y.amount)):thb(y.amount); }},
+    {label:'How',cell:function(y){ return payName(y.method); }},
+    {label:'For',cell:function(y){ return h('span',{class:'notr'},y.what||''); }},
+    {label:'Taken by',cell:function(y){ return h('span',{class:'notr'},y.by||''); }},
+    {label:'',cell:function(y){ return y.voided?chip('Removed','bad'):(mgr&&!y.stay_id&&!y.rental_id?btn('Move',function(){ payMoveDlg(c,y); },'small'):null); }}],l.slice(0,40),''));
+}
+function payMoveDlg(c,y){
+  var mine=(S.purchases||[]).filter(function(p){ return p.customer_id===c.id&&!p.cancelled&&!p.refunded_at&&p.id!==y.purchase_id; }).sort(function(a,b){ return a.purchased_on<b.purchased_on?1:-1; });
+  var pk=(S.packages||[]).filter(function(k){ return k.active!==false; });
+  var opts=mine.map(function(p){ return [p.id,'Their package: '+p.package_name+', bought '+fmtDate(p.purchased_on)]; }).concat(pk.map(function(k){ return ['new:'+k.id,'New package: '+k.name+', '+thb(k.price_thb)]; }));
+  openForm({title:'Move this payment',values:{to:opts.length?opts[0][0]:'',price:'',priv:true},
+    fields:[{key:'to',label:'Put '+thb(y.amount)+' ('+payName(y.method)+', '+fmtDate(y.day)+') on',type:'select',options:opts,hint:'A new package is added to the customer, bought on the day they paid, and this payment pays for it.'},
+      {key:'price',label:'Price of the new package (leave empty for its usual price)',type:'number'},
+      y.private_id?{key:'priv',label:'The private it was paid for comes out of the package',type:'checkbox'}:null].filter(Boolean),
+    onSave:function(v){ if(!v.to) return 'Choose where it goes.'; var nw=String(v.to).indexOf('new:')===0;
+      return sb.rpc('payment_move',{p_id:y.id,p:nw?{package_id:String(v.to).slice(4),price:v.price?String(v.price):'',private_too:!!v.priv}:{purchase_id:v.to,private_too:!!v.priv}}).then(must).then(function(){
+        toast('Payment moved.'); CPAY.at=0; return Promise.all([reload('purchases'),reload('privates')]).then(function(){ return custPayLoad(c.id); }); }); }}); }
 /* money taken today: every payment recorded today (packages, privates, rooms, balances paid off), plus the till */
 var MTK={day:null,at:0,rows:null};
 function moneyTaken(day){ if(!isDeskRole()) return null;
@@ -12064,6 +12092,7 @@ function vCustomers(){
         {label:'Price',num:true,cell:function(x){ var tu=Number(x.extra_thb)||0; return h('span',null,x.purchase_id?'':thb(x.price_thb),tu?[x.purchase_id?null:h('br'),h('small',{class:x.extra_paid?'sub':'bad'},'Coach top up '+thb(tu)+(x.extra_paid?', paid':', to pay'))]:null); }},
         {label:'Status',cell:function(x){ return x.refunded_at?chip('Refunded'+(x.refund_thb?' '+thb(x.refund_thb):''),'bad'):chip(PSTATUS[x.status]||x.status,x.status==='done'?'ok':x.status==='cancelled'?'bad':null); }},
         {label:'',cell:function(x){ return h('span',{class:'row'},featOn('receipt_send')&&!x.purchase_id&&x.paid?btn('Receipt',function(){ sendReceipt('private',x.id,'your private session'); },'small'):null,!x.refunded_at&&x.status!=='requested'&&(x.purchase_id?x.status!=='cancelled':(x.paid||x.method==='room'))?btn('Refund',function(){ refundTab('private',x); },'small'):null); }}],pv.slice(0,30),'')):null; })(),
+      custPayments(c),
       customerOrders(c.id),
       section('Recent visits',null,table([
         {label:'Date',cell:function(v){return fmtDate(v.day);}},{label:'Time',cell:function(v){return v.e.time;}},
