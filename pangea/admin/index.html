@@ -1296,7 +1296,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=278; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=279; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5505,7 +5505,6 @@ function waRemindForm(){
   }).catch(function(e){ toast(errText(e)); });
 }
 /* automatic messages by group (feature auto_msgs): groups are customer tags; each group has a welcome, a note before and a thank you after */
-var AUTO_STEPS=[['booked','Welcome, soon after they book'],['before','Before they come'],['after','Thank you, after']];
 var AUTO_KINDS=[['stay','Room stays'],['private','Privates'],['package','Packages'],['agency','Agency bookings']];
 var AUTO_CH=[['wa_else_email','WhatsApp, or email when there is no WhatsApp'],['wa','WhatsApp only'],['email','Email only'],['both','WhatsApp and email']];
 function autoStarters(){ var B='{business}';
@@ -5549,26 +5548,37 @@ function autoTags(t){
     fields:[{key:'stay',label:'Room guests',def:t.stay||''},{key:'one_private',label:'One private, no package',def:t.one_private||''},{key:'package',label:'Bought a package',def:t.package||''},{key:'agency',label:'Booked through an agency',def:t.agency||''},{key:'private',label:'Booked any private',def:t.private||'',hint:'Everyone who books a private, for a message before every private. For example privates.'}],
     onSave:function(v){ return sb.rpc('auto_tags_set',{p:v}).then(must).then(function(){ setTimeout(autoDlg,200); }); }});
 }
-function autoEdit(f){ f=f||{}; var by={}; (f.steps||[]).forEach(function(x){ by[x.trigger]=x; });
+var AUTO_WHEN=[['booked','After they book'],['before','Before they arrive or start'],['after_start','After they arrive or start'],['before_end','Before they leave or it ends'],['after','After they leave or it ends']];
+var AUTO_ONLY=[['last','It is their last one: nothing more booked after it and no privates left on a pack'],['first','It is their first private'],['no_package','They have no package running then (not members or long term customers)'],['no_stay','They are not staying in a room then']];
+/* one group: any number of messages, each with its own time and conditions (feature auto_msgs) */
+function autoEdit(f){ f=f||{}; var list=(f.steps||[]).slice(), n;
+  list.push({}); n=list.length;
   var vals={name:f.name||'',tag:f.tag||'',kind:f.kind||'stay',channel:f.channel||'wa_else_email',active:!!f.active}, fields=[
     {key:'name',label:'Group name',required:true,hint:'For example Room guests.'},
     {key:'tag',label:'Customers with this tag',required:true,hint:'For example pangea or 1p. Set the tags the app adds in Group tags.'},
-    {key:'kind',label:'Dates from',type:'select',options:AUTO_KINDS,hint:'Before and after go by these bookings: the check in and check out of a stay, the time of a private, and so on.'},
+    {key:'kind',label:'Dates from',type:'select',options:AUTO_KINDS,hint:'Times go by these bookings: the check in and check out of a stay, the start and end of a private, and so on.'},
     {key:'channel',label:'Send by',type:'select',options:AUTO_CH},
     {key:'active',label:'On',type:'checkbox'},
-    {key:'help',label:'',type:'info',def:'Write as you would to a friend. You can use {name} (first name), {business}, {date}, {time} and {what} (the room, the private or the package). Changing the words of a WhatsApp message sends it to WhatsApp to approve again.'}];
-  AUTO_STEPS.forEach(function(a){ var x=by[a[0]]||{}, k=a[0];
-    vals['on_'+k]=x.id?x.active!==false:false; vals['h_'+k]=String(x.hours!=null?x.hours:(k==='before'?24:k==='after'?24:0)); vals['s_'+k]=x.subject||''; vals['b_'+k]=x.body||'';
-    fields.push({key:'on_'+k,label:a[1],type:'checkbox',onChange:function(v,set,get,o,show){ ['h_','s_','b_'].forEach(function(p){ show(p+k,v); }); }});
-    if(k!=='booked') fields.push({key:'h_'+k,label:k==='before'?'Hours before':'Hours after',type:'number',hide:!vals['on_'+k]});
-    fields.push({key:'s_'+k,label:'Email subject',hide:!vals['on_'+k]},{key:'b_'+k,label:'Message',type:'textarea',rows:6,hide:!vals['on_'+k]}); });
+    {key:'help',label:'',type:'info',def:'Write as you would to a friend. You can use {name} (first name), {business}, {date}, {time} and {what} (the room, the private or the package). Add as many messages as you like: save, then open the group again for one more. Changing the words of a WhatsApp message sends it to WhatsApp to approve again.'}];
+  list.forEach(function(x,i){ var isNew=!x.id, k=String(i), parts=['w_','h_','o_','s_','b_'].concat(isNew?[]:['d_']);
+    vals['on_'+k]=isNew?false:x.active!==false; vals['w_'+k]=x.trigger||'before'; vals['h_'+k]=String(x.hours!=null?x.hours:24);
+    vals['o_'+k]=x.only_if||[]; vals['s_'+k]=x.subject||''; vals['b_'+k]=x.body||''; vals['d_'+k]=false;
+    var shown=isNew?false:true;
+    fields.push({key:'on_'+k,label:isNew?'Add a message':'Message '+(i+1)+(x.active===false?' (off)':''),type:'checkbox',hint:isNew?'':'Untick to stop it for now.',
+      onChange:isNew?function(v,set,get,o,show){ parts.forEach(function(p){ show(p+k,v); }); }:null});
+    fields.push({key:'w_'+k,label:'When',type:'select',options:AUTO_WHEN,hide:!shown},
+      {key:'h_'+k,label:'Hours',type:'number',hint:'24 is a day before or after, 0 is right then. For after they book, the hours to wait.',hide:!shown},
+      {key:'o_'+k,label:'Only send if',type:'checks',options:AUTO_ONLY,hint:'Tick nothing to send to everyone in the group.',hide:!shown},
+      {key:'s_'+k,label:'Email subject',hide:!shown},{key:'b_'+k,label:'Message',type:'textarea',rows:6,hide:!shown});
+    if(!isNew) fields.push({key:'d_'+k,label:'Delete this message',type:'checkbox'}); });
   fields.push({key:'test',label:'Send a test to',hint:'Optional. An email, or a WhatsApp number with + (WhatsApp works once approved). Sends the first message on, when you save.'});
   openForm({title:f.id?f.name:'New group',values:vals,saveLabel:'Save',doneMsg:'Saved.',fields:fields,
     extraBtn:f.id?['Delete group',function(){ $dlg.close(); run(sb.rpc('auto_save',{p:{id:f.id,delete:true}}).then(must).then(function(){ setTimeout(autoDlg,200); }),'Group deleted.'); }]:null,
     onSave:function(v){ var steps=[], tag=String(v.tag||'').trim().toLowerCase();
       if(!/^[a-z0-9 _-]{1,30}$/.test(tag)) return 'The tag: letters and numbers, up to 30.';
-      AUTO_STEPS.forEach(function(a){ var k=a[0], x=by[k]||{}; if(!v['on_'+k]&&!x.id) return; if(v['on_'+k]&&!String(v['b_'+k]||'').trim()) throw new Error('Write the message for '+a[1].toLowerCase()+'.');
-        steps.push({id:x.id||null,trigger:k,hours:k==='booked'?0:Math.max(0,Math.round(Number(v['h_'+k])||0)),subject:v['s_'+k],body:String(v['b_'+k]||'').trim(),active:!!v['on_'+k]}); });
+      list.forEach(function(x,i){ var k=String(i); if(!x.id&&!v['on_'+k]) return; if(x.id&&v['d_'+k]) return;
+        var body=String(v['b_'+k]||'').trim(); if(!body) throw new Error('Write the words for message '+(i+1)+'.');
+        steps.push({id:x.id||null,trigger:v['w_'+k]||'before',hours:Math.max(0,Math.min(2000,Math.round(Number(v['h_'+k])||0))),only_if:v['o_'+k]||[],subject:v['s_'+k],body:body,active:!!v['on_'+k]}); });
       return sb.rpc('auto_save',{p:{id:f.id||null,name:v.name,tag:tag,kind:v.kind,channel:v.channel,active:!!v.active,steps:steps}}).then(must).then(function(id){
         var to=String(v.test||'').trim(); if(!to) return;
         return sb.rpc('auto_get').then(must).then(function(d){ var fl=(d.flows||[]).filter(function(x){ return x.id===id; })[0], s1=fl&&(fl.steps||[]).filter(function(x){ return x.active; })[0];
