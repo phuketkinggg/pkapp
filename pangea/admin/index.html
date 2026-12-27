@@ -11280,11 +11280,11 @@ function aiBookBox(){ if(!featOn('ai_book')||!me||['manager','admin','front_desk
       h('div',{class:'row'},btn('Book it',function(){ aiBookYes(b); },'small primary'),btn('Open the chat',function(){ aiBookOpenChat(b.chat_id); },'small'),btn('No',function(){ aiBookNo(b); },'small'))); })));
 }
 /* every payment a customer made, with Move for managers (feature cust_payments, payment_move.sql) */
-var CPAY={id:null,at:0,list:null};
-function custPayLoad(id){ CPAY.id=id; CPAY.at=Date.now(); return sb.rpc('customer_payments',{p_customer:id}).then(function(r){ if(CPAY.id===id){ CPAY.list=r.error?[]:(r.data||[]); schedule(); } },function(){}); }
+var CUSTPAY={id:null,at:0,list:null};
+function custPayLoad(id){ CUSTPAY.id=id; CUSTPAY.at=Date.now(); return sb.rpc('customer_payments',{p_customer:id}).then(function(r){ if(CUSTPAY.id===id){ CUSTPAY.list=r.error?[]:(r.data||[]); schedule(); } },function(){}); }
 function custPayments(c){ if(!featOn('cust_payments')||!isDeskRole()) return null;
-  if(CPAY.id!==c.id){ CPAY.list=null; custPayLoad(c.id); } else if(Date.now()-CPAY.at>60000) custPayLoad(c.id);
-  var l=CPAY.list||[], mgr=me&&['manager','admin'].indexOf(me.role)>=0;
+  if(CUSTPAY.id!==c.id){ CUSTPAY.list=null; custPayLoad(c.id); } else if(Date.now()-CUSTPAY.at>60000) custPayLoad(c.id);
+  var l=CUSTPAY.list||[], mgr=me&&['manager','admin'].indexOf(me.role)>=0;
   if(!l.length) return null;
   var tm=function(y){ try{ var d=new Date(y.at); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }catch(e){ return ''; } };
   return section('Payments',null,table([
@@ -11305,7 +11305,7 @@ function payMoveDlg(c,y){
       y.private_id?{key:'priv',label:'The private it was paid for comes out of the package',type:'checkbox'}:null].filter(Boolean),
     onSave:function(v){ if(!v.to) return 'Choose where it goes.'; var nw=String(v.to).indexOf('new:')===0;
       return sb.rpc('payment_move',{p_id:y.id,p:nw?{package_id:String(v.to).slice(4),price:v.price?String(v.price):'',private_too:!!v.priv}:{purchase_id:v.to,private_too:!!v.priv}}).then(must).then(function(){
-        toast('Payment moved.'); CPAY.at=0; return Promise.all([reload('purchases'),reload('privates')]).then(function(){ return custPayLoad(c.id); }); }); }}); }
+        toast('Payment moved.'); CUSTPAY.at=0; return Promise.all([reload('purchases'),reload('privates')]).then(function(){ return custPayLoad(c.id); }); }); }}); }
 /* money taken today: every payment recorded today (packages, privates, rooms, balances paid off), plus the till */
 var MTK={day:null,at:0,rows:null};
 function moneyTaken(day){ if(!isDeskRole()) return null;
