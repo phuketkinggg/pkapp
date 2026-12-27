@@ -532,8 +532,9 @@ async function aiReply(chatId: string, trigger: string) {
     const out = String((j.content ?? []).filter((x: { type: string }) => x.type === "text").map((x: { text: string }) => x.text).join(""));
     let reply = "", handoff = false, topic = "other", sure = false, want: Record<string, unknown> | null = null;
     try { const o = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)); reply = tidy(String(o.reply ?? "")); handoff = !!o.handoff; topic = String(o.topic ?? "other"); sure = !!o.sure;
-      if (o.book && typeof o.book === "object") want = o.book; } catch { reply = tidy(out); }
-    if (!reply) return;
+      if (o.book && typeof o.book === "object") want = o.book; } catch { reply = out.includes("{") ? "" : tidy(out); }
+    // never keep or send a reply that is not plain text for the customer (code, tags or an empty answer)
+    if (!reply || /<\/?[a-z_]+[\s>]|invoke name=|function_calls|^\s*[{\[]/i.test(reply)) { console.error("ai reply skipped, not plain text"); return; }
     // a private to book: saved for the team to confirm on Today with one tap
     if (book && want) {
       const lastIn = [...c.messages].reverse().find((m) => m.in)?.body ?? "";
