@@ -1193,6 +1193,7 @@ var FEATURES=[
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
   {k:'meta_connect',g:'Messages',n:'Connect Facebook and Instagram',d:'A manager connects your Facebook page and Instagram from the app, with a Meta sign in, in Messages or Social media. Their messages come into Messages and Social media posts to them. Off: the page is connected for you by the team that runs your app.',def:true,spa:true},
   {k:'whatsapp_inbox',g:'Messages',n:'WhatsApp in Messages',d:'Connect your business WhatsApp number in Messages. WhatsApp chats come into the app next to website chat, Facebook and Instagram, the desk gets a phone notice, and staff read and reply from the app. Your number can stay on the WhatsApp Business app on your phone at the same time.',def:false},
+  {k:'msg_settings',g:'Messages',n:'Message settings live in Settings',d:'Website chat, Facebook, Instagram and WhatsApp connections, AI replies, reminders, automatic messages and who sees them are in Settings, Messages, Channels. The Messages page keeps only your chats and your notification buttons. Off: they show at the bottom of Messages too.',def:true},
   {k:'cust_payments',g:'Money',n:'Payments on the customer page',d:'Each customer page lists every payment they made: when, how much, how they paid, what it was for and who took it. Managers can tap Move to put a payment on the right package, or turn it into a new package (for example a private paid as a one off that was really a 10 pack), and the private comes out of that package.',def:true},
   {k:'nav_back',g:'Team',n:'Back button goes to the last page',d:'The phone and browser Back button goes back through the pages you opened in the app, like any app: back from a customer to the list, from a chat to the chats. Back first closes an open form or pop-up. Off: Back leaves the app. The front desk check in screen never goes back.',def:true},
   {k:'web_to_wa',g:'Messages',n:'Website chats move to WhatsApp',d:'When a website visitor has left and gave a phone number, your reply in their chat moves the chat to WhatsApp and goes to their WhatsApp, and their answers come back into the same chat. Replies more than 24 hours after their last WhatsApp message go as a short approved WhatsApp message with your words inside (WhatsApp checks it once, usually within minutes), so you can always reply.',def:false},
@@ -1303,7 +1304,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=275; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=276; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5048,14 +5049,15 @@ function vChatNew(){
   var unr=ui.cnCh==='all'?unread.all:unread[ui.cnCh];
   var markAll=unr?h('div',{class:'row',style:'justify-content:flex-end;margin:-6px 0 -4px'},linkBtn('Mark all read',function(){ run(sb.rpc('chat_read_all',{p_kind:ui.cnCh}).then(must).then(function(){ CHAT.list=null; return chatRefresh(); }),'Marked as read.'); })):null;
   if(ui.cnQ) setTimeout(function(){ cnFilter(ui.cnQ); },0);
-  var setup=[h('div',{class:'row wrap',style:'gap:8px'},isDeskRole()&&WEBCHAT?null:pushBtn(),chatNotifyBtn()),webChatBox(),waBox()].filter(Boolean);
+  var moved=featOn('msg_settings')&&!cust;
+  var setup=moved?[h('div',{class:'row wrap',style:'gap:8px'},pushBtn(),chatNotifyBtn(),chanSetBtn())]:[h('div',{class:'row wrap',style:'gap:8px'},isDeskRole()&&WEBCHAT?null:pushBtn(),chatNotifyBtn()),webChatBox(),waBox()].filter(Boolean);
   var col=h('div',{class:'cn-col'},
     h('div',{class:'cn-top'},h('h1',null,M('tab')),btn(M('newMsg'),cnNew,'primary small')),
     cust?h('p',{class:'sub',style:'margin:0'},'Talk to the front desk, your private coach and your groups. The team can see these chats.'):null,
     cust?null:aiDraftsBox(),
     mine.length>6?search:null, pills, markAll, list,
     mgr&&others.length?h('details',{class:'cn-more'},h('summary',null,'Other chats you can read ('+others.length+')'),h('div',{class:'cn-list'},others.map(cnRow))):null,
-    setup.length?h('details',{class:'cn-more'},h('summary',null,cust?'Notifications':'Channels and settings'),h('div',{style:'display:flex;flex-direction:column;gap:12px'},setup)):null);
+    setup.length?h('details',{class:'cn-more'},h('summary',null,cust||moved?'Notifications':'Channels and settings'),h('div',{style:'display:flex;flex-direction:column;gap:12px'},setup)):null);
   if(ui.openChatId){ var oc=CHAT.list.filter(function(x){ return x.id===ui.openChatId; })[0]; ui.openChatId=null; if(oc) setTimeout(function(){ openChat(oc); },30); }
   if(!desk) return [col];
   return [h('div',{class:'cn-desk'},col,h('div',{class:'cn-pick'},'Pick a chat on the left to read it here.'))];
@@ -5091,10 +5093,10 @@ function vChat(){
   }
   if(ui.openChatId){ var oc=CHAT.list.filter(function(x){ return x.id===ui.openChatId; })[0]; ui.openChatId=null; if(oc) setTimeout(function(){ openChat(oc); },30); }
   return [pageHead(M('tab'),cust?'Talk to the front desk, your private coach and your groups. The Muay Friend team can see these chats.':mgr?'Your chats first. As a manager you can also read every other chat below.':''),
-    webChatBox(),
-    waBox(),
+    featOn('msg_settings')&&!cust?null:webChatBox(),
+    featOn('msg_settings')&&!cust?null:waBox(),
     cust?null:aiDraftsBox(),
-    isDeskRole()?h('div',{class:'row'},chatNotifyBtn()):h('div',{class:'row'},pushBtn(),chatNotifyBtn()),
+    featOn('msg_settings')&&!cust?h('div',{class:'row'},pushBtn(),chatNotifyBtn(),chanSetBtn()):isDeskRole()?h('div',{class:'row'},chatNotifyBtn()):h('div',{class:'row'},pushBtn(),chatNotifyBtn()),
     h('div',{class:'row'},acts),
     mine.length?h('div',{class:'panel chatlist'},mine.map(chatItem)):h('div',{class:'panel empty'},M('none')),
     mgr&&others.length?section('Other chats you can read',null,h('div',{class:'panel chatlist'},others.map(chatItem))):null];
@@ -5423,6 +5425,9 @@ function webVisitorLine(c){
     toWa?btn('Move to WhatsApp',function(){ chatToWa(c,'').catch(function(e){ toast(errText(e)); }); },'small'):null);
 }
 function loadWebChat(){ if(!isDeskRole()) return Promise.resolve(); return sb.rpc('web_chat_settings').then(function(r){ if(!r.error){ WEBCHAT=r.data; schedule(); } },function(){}); }
+/* channels in Settings, Messages (feature msg_settings): website chat, Facebook, Instagram, WhatsApp, AI replies and the rest */
+function chanSetBtn(){ return me&&me.role==='manager'&&tabOn('settings')?btn('Channels and AI settings',function(){ ui.tab='settings'; setGo('messages'); },'small'):null; }
+function chanSection(){ var b=[webChatBox(),waBox()].filter(Boolean); return b.length?section('Channels',null,h('div',{style:'display:flex;flex-direction:column;gap:12px'},h('div',{class:'row wrap',style:'gap:8px'},pushBtn(),chatNotifyBtn()),b)):null; }
 function webChatBox(){
   if(!isDeskRole()){ if(!ui.pushAsked){ ui.pushAsked=true; pushState(); } return null; }
   if(!WEBCHAT){ if(!ui.webChatAsked){ ui.webChatAsked=true; loadWebChat(); pushState(); } return null; }
@@ -13223,7 +13228,7 @@ function vSettings(){
   else if(t==='plan') body=[planSection()];
   else if(t==='activity') body=[featOn('undo_delete')&&me&&me.role==='manager'?trashSection():null,featOn('error_log')&&me&&me.role==='manager'?errSection():null,histOk()?auditSection():null];
   else if(t==='money') body=[payWaysSection(),ppSettings(),pxSettings(),mgr&&featOn('delivery_apps')?deliveryAppsSection():null,mgr&&featOn('desk_code')?deskCodeSection():null,mgr&&featOn('app_order_expiry')?appOrderSection():null];
-  else if(t==='messages') body=[notifySection(),mailDraftsSection(),featOn('ai_learn')&&mgr?section('AI learning',btn('Open',aiLearnDlg,'small'),h('div',{class:'panel pad'},h('p',{class:'sub',style:'margin:0'},'The AI learns how your team answers from the last 6 months of chats. You check what it learned and choose which answers it may send by itself.'))):null,savedSection(),welcomeSection(),pkgWelcomeSection(),reviewSection(),renewSection()];
+  else if(t==='messages') body=[featOn('msg_settings')?chanSection():null,notifySection(),mailDraftsSection(),featOn('ai_learn')&&mgr?section('AI learning',btn('Open',aiLearnDlg,'small'),h('div',{class:'panel pad'},h('p',{class:'sub',style:'margin:0'},'The AI learns how your team answers from the last 6 months of chats. You check what it learned and choose which answers it may send by itself.'))):null,savedSection(),welcomeSection(),pkgWelcomeSection(),reviewSection(),renewSection()];
   else if(t==='master') body=[PLAT.owner?masterSection():null];
   else if(t==='website') body=[mgr&&featOn('gym_site')?gymSiteSection():null,mgr&&featOn('centre_sites')?centresSection():null,featOn('web_booking')?spaSiteSection():null,SPA?null:webPhotosSection(),mgr&&!SPA&&featOn('site_tour')&&can('settings')?tourSection():null,mgr&&!SPA&&(featOn('room_360')||featOn('stays'))&&can('settings')?room360Section():null,SPA?null:webTextSection(),SPA?null:blogSection()];
   else if(t==='rooms') body=[
