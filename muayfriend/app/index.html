@@ -1193,6 +1193,7 @@ var FEATURES=[
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
   {k:'meta_connect',g:'Messages',n:'Connect Facebook and Instagram',d:'A manager connects your Facebook page and Instagram from the app, with a Meta sign in, in Messages or Social media. Their messages come into Messages and Social media posts to them. Off: the page is connected for you by the team that runs your app.',def:true,spa:true},
   {k:'whatsapp_inbox',g:'Messages',n:'WhatsApp in Messages',d:'Connect your business WhatsApp number in Messages. WhatsApp chats come into the app next to website chat, Facebook and Instagram, the desk gets a phone notice, and staff read and reply from the app. Your number can stay on the WhatsApp Business app on your phone at the same time.',def:false},
+  {k:'nav_back',g:'Team',n:'Back button goes to the last page',d:'The phone and browser Back button goes back through the pages you opened in the app, like any app: back from a customer to the list, from a chat to the chats. Back first closes an open form or pop-up. Off: Back leaves the app. The front desk check in screen never goes back.',def:true},
   {k:'web_to_wa',g:'Messages',n:'Website chats move to WhatsApp',d:'When a website visitor has left and gave a phone number, your reply in their chat moves the chat to WhatsApp and goes to their WhatsApp, and their answers come back into the same chat. Replies more than 24 hours after their last WhatsApp message go as a short approved WhatsApp message with your words inside (WhatsApp checks it once, usually within minutes), so you can always reply.',def:false},
   {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
@@ -1301,7 +1302,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=273; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=274; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5197,7 +5198,7 @@ function openChat(c){
   if(desk&&me.role!=='customer'&&(c.customer_id||['web','fb','ig','wa'].indexOf(c.kind)>=0)) wrap.appendChild(cnGuest(c));
   if(desk) cnPlace(wrap);
   document.body.appendChild(wrap); if(!desk) document.body.classList.add('chatting');
-  CHAT.open={id:c.id,wrap:wrap}; if(cnl){ ui.cnOpen=c.id; if(desk) schedule(); }
+  CHAT.open={id:c.id,wrap:wrap}; setTimeout(navTrack,0); if(cnl){ ui.cnOpen=c.id; if(desk) schedule(); }
   function add(list){
     if(!list||!list.length){ if(!msgs.childNodes.length) msgs.appendChild(h('p',{class:'sub chatempty'},M('empty'))); return; }
     var e=msgs.querySelector('.chatempty'); if(e) e.remove();
@@ -5366,7 +5367,7 @@ function waExportRead(files){ if(!files.length) return; toast('Reading '+files.l
 function closeChat(){
   if(!CHAT.open) return;
   clearInterval(CHAT.poll); if(CHAT.open.wrap.parentNode) CHAT.open.wrap.parentNode.removeChild(CHAT.open.wrap);
-  document.body.classList.remove('chatting'); CHAT.open=null; if(ui.cnOpen){ ui.cnOpen=null; schedule(); } chatRefresh();
+  document.body.classList.remove('chatting'); CHAT.open=null; setTimeout(navTrack,0); if(ui.cnOpen){ ui.cnOpen=null; schedule(); } chatRefresh();
 }
 
 /* ---------- website live chat: visitors on the website chat with the desk. Hours and phone notifications. ---------- */
@@ -13363,7 +13364,27 @@ function render(){
   if(PV) nodes.unshift(h('div',{class:'pvbar',role:'status'},h('span',null,h('b',null,PV.name+'\u2019s app'),' as they see it. View only, nothing here can be changed.'),h('button',{type:'button',class:'btn small primary pvexit',onclick:exitCustomerView},'Back to back office'),featOn('custview')&&me&&me.role==='manager'?btn('Another customer',function(){ custPick(); },'small pvexit'):null));
   $view.replaceChildren.apply($view,nodes);
   if(keep){ var el=document.getElementById(keep.id); if(el){ el.focus(); try{ el.setSelectionRange(keep.s,keep.e); }catch(e){} } }
+  navTrack();
 }
+/* Back button (feature nav_back): each page you open (tab, customer, customer tab, open chat) is written into the browser history,
+   so the phone or browser Back goes to the last page. Back first closes an open form or pop-up. Desk mode keeps its own guard. */
+var NAVB={key:null};
+/* older code rewrites the address with no page saved; keep the saved page so Back can still find it */
+(function(){ try{ var rs=history.replaceState.bind(history); history.replaceState=function(st,t,u){ if(st==null&&history.state&&history.state.nav) st=history.state; return rs(st,t,u); }; }catch(e){} })();
+function navState(){ return {t:ui.tab,c:ui.customerId||null,ct:ui.customerId?(ui.ctab||null):null,ch:CHAT.open?CHAT.open.id:null}; }
+function navTrack(){ try{ if(!me||!featOn('nav_back')||document.body.classList.contains('kiosk')) return;
+  var st=navState(), k=JSON.stringify(st); if(k===NAVB.key) return;
+  var first=NAVB.key===null; NAVB.key=k; var url=location.pathname+location.search+'#'+st.t;
+  if(first) history.replaceState({nav:st},'',url); else history.pushState({nav:st},'',url); }catch(e){} }
+window.addEventListener('popstate',function(e){ try{ if(!me||!featOn('nav_back')||document.body.classList.contains('kiosk')) return;
+  var dl=document.querySelector('dialog[open]');
+  if(dl){ try{ dl.close(); }catch(x){} var cur=NAVB.key?JSON.parse(NAVB.key):null; if(cur) history.pushState({nav:cur},'',location.pathname+location.search+'#'+cur.t); return; }
+  var st=e.state&&e.state.nav; if(!st) return;
+  NAVB.key=JSON.stringify(st); history.replaceState({nav:st},'',location.pathname+location.search+'#'+st.t);
+  if(CHAT.open&&CHAT.open.id!==st.ch) closeChat();
+  ui.tab=st.t; ui.customerId=st.c||null; if(st.ct) ui.ctab=st.ct;
+  if(st.ch&&!CHAT.open){ var oc=(CHAT.list||[]).filter(function(x){ return x.id===st.ch; })[0]; if(oc) setTimeout(function(){ openChat(oc); },30); else { ui.openChatId=st.ch; CHAT.list=null; chatRefresh(); } }
+  window.scrollTo(0,0); schedule(); }catch(x){} });
 function noDb(msg){ $banner.textContent=msg; $banner.hidden=false; }
 /* till mode: the side menu shows for 5 seconds, then slides away. Drag in from the left edge or tap the line to bring it back,
    drag it back to the left (or tap the till) to send it away. */
