@@ -1193,6 +1193,7 @@ var FEATURES=[
   {k:'social_who',g:'Messages',n:'Choose who sees social messages',d:'The owner chooses who sees Instagram, Facebook and WhatsApp messages, for example Instagram only for the owner. Only those people see those chats in Messages, can reply and get the phone notice. Choose nobody and the front desk and managers see them as usual. Messages, Who sees these messages.',def:true,spa:true},
   {k:'meta_connect',g:'Messages',n:'Connect Facebook and Instagram',d:'A manager connects your Facebook page and Instagram from the app, with a Meta sign in, in Messages or Social media. Their messages come into Messages and Social media posts to them. Off: the page is connected for you by the team that runs your app.',def:true,spa:true},
   {k:'whatsapp_inbox',g:'Messages',n:'WhatsApp in Messages',d:'Connect your business WhatsApp number in Messages. WhatsApp chats come into the app next to website chat, Facebook and Instagram, the desk gets a phone notice, and staff read and reply from the app. Your number can stay on the WhatsApp Business app on your phone at the same time.',def:false},
+  {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
   {k:'chat_report',g:'Messages',n:'Report a message',d:'Anyone in a chat can report a message someone else wrote, with a reason if they want. Managers and the front desk get a notice that opens the chat. App stores ask for this in apps with group chats.'},
   {k:'chat_notify_choice',g:'Messages',n:'Choose which messages notify you',d:'Each person picks which messages buzz their phone: WhatsApp, Instagram, Messenger, website chat, and team and group chats. All are on until they turn some off, in Messages, Message notifications.',tabs:[],def:true,spa:true},
@@ -1299,7 +1300,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=271; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=272; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -11230,6 +11231,33 @@ function repliesBox(){ if(!featOn('today_replies')||!me||['manager','admin'].ind
       h('div',{class:'notr',style:'white-space:pre-wrap;margin:6px 0;border-left:3px solid var(--line);padding-left:10px'},d.body||''),
       h('div',{class:'row'},btn('Open the chat',function(){ ui.tab='chat'; var ch=(CHAT.list||[]).filter(function(x){ return x.id===d.chat_id; })[0]; if(ch) openChat(ch); else { ui.openChatId=d.chat_id; CHAT.list=null; chatRefresh(); } schedule(); },'small primary'))); })));
 }
+/* privates the AI found a free coach for in a chat (feature ai_book, ai_book.sql): check and book in one tap */
+var AIBK={list:null,at:0};
+function aiBookLoad(){ AIBK.at=Date.now(); return sb.rpc('ai_bookings_waiting').then(function(r){ AIBK.list=r.error?[]:(r.data||[]); schedule(); },function(){}); }
+function aiBookOpenChat(id){ ui.tab='chat'; var ch=(CHAT.list||[]).filter(function(x){ return x.id===id; })[0]; if(ch) openChat(ch); else { ui.openChatId=id; CHAT.list=null; chatRefresh(); } schedule(); }
+function aiBookYes(b){ var coaches=(b.coaches||[]).slice(); if(b.coach_id&&coaches.indexOf(b.coach_id)<0) coaches.unshift(b.coach_id);
+  openForm({title:'Book this private',values:{name:b.name||b.who||'',email:b.email||'',phone:b.phone||'',date:b.date,time:b.time,coach_id:b.coach_id||coaches[0]||'',send:true},
+    fields:[{key:'name',label:'Full name',required:true},{key:'email',label:'Email',type:'email'},{key:'phone',label:'WhatsApp number with the country code'},
+      {key:'date',label:'Date',type:'date',required:true},{key:'time',label:'Start time',type:'time',required:true},
+      {key:'coach_id',label:'Coach',type:'select',options:coaches.map(function(id){ return [id,nameOf('staff',id)]; }),hint:'Coaches free at the time asked for, fairest first. Change the time and the app checks the coach again.'},
+      {key:'send',label:'Send them the confirmation in the chat',type:'checkbox'}],
+    onSave:function(v){ return sb.rpc('ai_booking_decide',{p_id:b.id,p_yes:true,p:{name:v.name,email:v.email||'',phone:v.phone||'',date:v.date,time:v.time,coach_id:v.coach_id,send:!!v.send}}).then(must).then(function(r){
+      toast(b.customer_id?'Booked.':'Booked, and the customer was added.'); AIBK.list=(AIBK.list||[]).filter(function(x){ return x.id!==b.id; }); return Promise.all([reload('privates'),reload('customers')]); }); }}); }
+function aiBookNo(b){ sb.rpc('ai_booking_decide',{p_id:b.id,p_yes:false,p:{}}).then(must).then(function(){ AIBK.list=(AIBK.list||[]).filter(function(x){ return x.id!==b.id; }); toast('Removed. Answer them in the chat.'); aiBookOpenChat(b.chat_id); }).catch(function(e){ toast(errText(e)); }); }
+function aiBookBox(){ if(!featOn('ai_book')||!me||['manager','admin','front_desk'].indexOf(me.role)<0) return null;
+  if(Date.now()-AIBK.at>60000) aiBookLoad();
+  var l=AIBK.list||[]; if(!l.length) return null;
+  var ch={wa:'WhatsApp',ig:'Instagram',fb:'Facebook'};
+  return section('Privates to confirm',null,h('div',{class:'panel'},
+    h('p',{class:'sub',style:'margin:10px 14px 4px'},'Customers asked for these in a chat and the AI found a free coach. Book it adds or finds the customer, books the private and sends them the confirmation.'),
+    l.map(function(b){ return h('div',{class:'lrow',style:'display:block;padding:10px 14px'},
+      h('div',{class:'row',style:'justify-content:space-between'},h('b',{class:'notr'},(ch[b.kind]||'Chat')+': '+(b.name||b.who||'A customer')),h('small',{class:'sub'},b.customer?'Customer: '+b.customer:'New customer')),
+      h('div',null,h('b',null,fmtDate(b.date)+' '+b.time),' '+(b.minutes||60)+' min, '+(b.coach_id?nameOf('staff',b.coach_id):'no coach free'),b.people>1?', '+b.people+' people':''),
+      h('div',{class:'sub notr'},[b.email,b.phone].filter(Boolean).join(', ')||'No email yet'),
+      b.ask?h('div',{class:'notr',style:'white-space:pre-wrap;margin:6px 0;border-left:3px solid var(--line);padding-left:10px'},b.ask):null,
+      b.note?h('div',{class:'sub notr'},b.note):null,
+      h('div',{class:'row'},btn('Book it',function(){ aiBookYes(b); },'small primary'),btn('Open the chat',function(){ aiBookOpenChat(b.chat_id); },'small'),btn('No',function(){ aiBookNo(b); },'small'))); })));
+}
 /* money taken today: every payment recorded today (packages, privates, rooms, balances paid off), plus the till */
 var MTK={day:null,at:0,rows:null};
 function moneyTaken(day){ if(!isDeskRole()) return null;
@@ -11561,7 +11589,7 @@ function vToday(){
       {label:'Asked by',cell:function(p){ var r=p.reschedule; return [r.by==='coach'?'Coach':'Customer',' ',r.by==='coach'?null:(r.needs_coach?(r.coach_agreed?chip('Coach agreed','ok'):chip('Late, waiting for coach','warn')):chip('In time','ok')),r.note?' '+r.note:null]; }},
       {label:'',cell:function(p){ return h('div',{class:'row'},moveReady(p.reschedule)?btn('Authorize',function(){ authorizeMove(p); },'primary small'):null,btn('Refuse',function(){ refuseMove(p); },'small')); }}],moves,'')):null]; },
     notices:function(){ return [noticesBox(),dashTodo()]; },
-    replies:function(){ return repliesBox(); },
+    replies:function(){ return [aiBookBox(),repliesBox()]; },
     rentals:function(){ return rentToday(); },
     tickets:function(){ return tixToday(); },
     sales:function(){ return todaySales(day); },

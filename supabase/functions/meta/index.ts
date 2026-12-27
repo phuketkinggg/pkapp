@@ -412,6 +412,8 @@ type Ctx = { go: boolean; why: string; kind: string; social_id: string; name: st
   messages: { in: boolean; ai: boolean; body: string; at: string }[];
   packages: { name: string; thb: number; local_thb: number | null; thai_thb: number | null; who: string; days: number | null; visits: number | null; covers: string[] | null; notes: string }[];
   classes: { day: number; from: string; to: string | null; title: string; off: string | null }[] };
+type BookCtx = { on: boolean; minutes: number; price: number | null; customer: { name: string | null; email: string | null; phone: string | null } | null;
+  waiting: { date: string; start_time: string; name: string | null; email: string | null } | null; free: { date: string; times: string[] }[] };
 type Learn = { mode: string; style: string; auto_topics: string[]; faqs: { q: string; a: string; topic: string }[]; saved: { title: string; body: string }[] };
 const TOPICS = ["prices", "timetable", "location", "booking", "rooms", "food", "privates", "courses", "visa", "greeting", "other"];
 async function aiReply(chatId: string, trigger: string) {
@@ -436,6 +438,23 @@ async function aiReply(chatId: string, trigger: string) {
     const L = (lr ?? { mode: "auto", style: "", auto_topics: [], faqs: [], saved: [] }) as Learn;
     const where = c.kind === "wa" ? "WhatsApp" : c.kind === "ig" ? "Instagram" : "Facebook Messenger";
     const now = new Date(Date.now() + 7 * 3600e3);
+    // privates the AI can book (feature ai_book): free times and this chat's booking waiting for the team
+    const { data: bk } = await admin.rpc("ai_book_ctx", { p_chat: chatId }) as { data: BookCtx | null };
+    const book = bk?.on ? bk : null;
+    const dayName = (d: string) => DAYS[(new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7];
+    const bookFacts = book ? [
+      "PRIVATE BOOKINGS (you can book these):",
+      `- A private is ${book.minutes} minutes with one of our coaches${book.price ? `, ${book.price} THB for one person (paid at the front desk, or from a pack of privates they have)` : ""}.`,
+      "- Free private start times (any coach), next 7 days:",
+      ...book.free.map((d) => `  ${dayName(d.date)} ${d.date}: ${d.times.length ? d.times.join(", ") : "nothing free"}`),
+      "- When the customer asks for a private: offer free times from this list only. If the time they want is not in the list, say it is taken and offer the nearest free times.",
+      "- When they choose a free time, fill \"book\" and tell them that time is free and you are confirming it with the team now, and they will get a message as soon as it is booked. Do not say it is booked.",
+      "- Ask for their full name and email in the same message if you do not have them yet (their WhatsApp number is already saved). Still fill \"book\" with the date and time.",
+      "- When they later send their name, email or change the time, fill \"book\" again with what changed.",
+      "- A private booking at a free time is not a reason to hand over.",
+      book.customer ? `- This customer is already in our system: ${book.customer.name ?? ""} ${book.customer.email ?? ""}`.trim() : "",
+      book.waiting ? `- Waiting for the team to confirm in this chat: ${book.waiting.date} at ${String(book.waiting.start_time ?? "").slice(0, 5)}, name ${book.waiting.name ?? "not given"}, email ${book.waiting.email ?? "not given"}.` : "",
+    ].filter(Boolean).join("\n") : "";
     const system = [
       `You answer customer messages on ${where} for ${c.business}${c.stay && c.stay !== c.business ? " (and " + c.stay + ")" : ""}, as the team's assistant. Today is ${DAYS[(now.getUTCDay() + 6) % 7]} ${now.toISOString().slice(0, 10)}, time ${now.toISOString().slice(11, 16)} (Thailand).`,
       "How to answer:",
@@ -446,12 +465,14 @@ async function aiReply(chatId: string, trigger: string) {
       "- Do not say you are an AI unless they ask. If they ask, say you are the team's assistant and a person can take over.",
       L.style ? "- Write the way the team writes (below, HOW WE TALK): same tone, length, greetings and sign offs." : "",
       `- Topic: pick the one that fits best: ${TOPICS.join(", ")}.`,
-      `Reply with JSON only: {"reply":"the message to send","handoff":true or false,"topic":"one topic","sure":true if the facts fully answer it}`,
+      book ? `Reply with JSON only: {"reply":"the message to send","handoff":true or false,"topic":"one topic","sure":true if the facts fully answer it,"book":null or {"date":"YYYY-MM-DD","time":"HH:MM","name":"full name or empty","email":"email or empty","people":1,"note":"anything the coach should know, for example beginner"}}`
+        : `Reply with JSON only: {"reply":"the message to send","handoff":true or false,"topic":"one topic","sure":true if the facts fully answer it}`,
       "",
       "FACTS",
       c.notes ? "From the owner:\n" + c.notes : "",
       "Prices (THB):\n" + c.packages.map(price).join("\n"),
       "Weekly class timetable:\n" + week,
+      bookFacts,
       site ? "From the website:\n" + site : "",
       L.style ? "HOW WE TALK (learned from the team's own replies):\n" + L.style : "",
       L.faqs?.length ? "OUR USUAL ANSWERS (approved by the owner, use them):\n" + L.faqs.map((f) => `Q: ${f.q}\nA: ${f.a}`).join("\n\n") : "",
@@ -472,9 +493,22 @@ async function aiReply(chatId: string, trigger: string) {
     await admin.from("ai_usage").update({ in_tokens: j?.usage?.input_tokens ?? null, out_tokens: j?.usage?.output_tokens ?? null, ok: r.ok }).eq("id", slot.data);
     if (!r.ok) return;
     const out = String((j.content ?? []).filter((x: { type: string }) => x.type === "text").map((x: { text: string }) => x.text).join(""));
-    let reply = "", handoff = false, topic = "other", sure = false;
-    try { const o = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)); reply = tidy(String(o.reply ?? "")); handoff = !!o.handoff; topic = String(o.topic ?? "other"); sure = !!o.sure; } catch { reply = tidy(out); }
+    let reply = "", handoff = false, topic = "other", sure = false, want: Record<string, unknown> | null = null;
+    try { const o = JSON.parse(out.slice(out.indexOf("{"), out.lastIndexOf("}") + 1)); reply = tidy(String(o.reply ?? "")); handoff = !!o.handoff; topic = String(o.topic ?? "other"); sure = !!o.sure;
+      if (o.book && typeof o.book === "object") want = o.book; } catch { reply = tidy(out); }
     if (!reply) return;
+    // a private to book: saved for the team to confirm on Today with one tap
+    if (book && want) {
+      const lastIn = [...c.messages].reverse().find((m) => m.in)?.body ?? "";
+      const { data: added } = await admin.rpc("ai_booking_add", { p_chat: chatId, p: { ...want, ask: lastIn } }) as { data: { ok: boolean; why?: string; coach?: string; new?: boolean } | null };
+      if (added?.ok) {
+        topic = "booking"; sure = true; handoff = false;
+        await notify(`${where}: private to confirm`, `${c.name || "A customer"} wants ${String(want.date ?? "")} ${String(want.time ?? "")}. Tap Book it on Today.`, chatId);
+      } else if (added?.why === "not free") {
+        const d = String(want.date ?? ""), day = book.free.find((x) => x.date === d);
+        reply = `Sorry, ${String(want.time ?? "that time")} has just been taken.` + (day?.times.length ? ` Free that day: ${day.times.slice(0, 8).join(", ")}. Which one suits you?` : " Can you do another day?");
+      }
+    }
     // a draft for the team to check, unless the owner lets the AI send this kind of answer by itself
     const auto = L.mode === "auto" || (L.mode === "mixed" && !handoff && sure && (L.auto_topics ?? []).includes(topic));
     if (!auto) {
