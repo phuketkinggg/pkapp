@@ -1,7 +1,7 @@
 // The public "Book your stay" page talks to this. No sign in.
 // info:    rooms, price groups, seasons and the map (no guest details, ever)
 // quote:   which rooms are free for some dates, and the price for each
-// reserve: hold a room for 30 minutes and open a Stripe card payment for it (with the website offer: direct booking discount, gift for long stays)
+// reserve: hold a room (hold_only: just hold it, for the Book now timer; else open the payment too) for the hold minutes and open a Stripe card payment for it (with the website offer: direct booking discount, gift for long stays)
 // reserve with pay:"pp": Thai QR (PromptPay) straight to our bank: returns the QR instead of a Stripe page
 // claim:   the guest tapped "I have paid": the room is held 12 hours and the desk checks the bank
 // status:  after paying, the page asks if the booking went through
@@ -32,6 +32,14 @@ const keyFor = (cur: string) => (cur === "thb" ? KEY_TH || KEY_MAIN : KEY_MAIN);
 // Stripe account (the old account, settles in pounds), not the Thai baht one. PromptPay QR can only use the Thai account.
 // Feature stay_two_guests (on unless turned off): the booking page asks if one or two people are staying, and each add-on
 // (training, meals, spa) can be for one guest or both; extras marked "second guest only" show when two are staying.
+// the booking hold timer (feature stay_hold_timer, on unless switched off): minutes from Website offer, 10 to 30, default 15; 0 when off
+async function holdMin(): Promise<number> {
+  try {
+    const { data: fz } = await admin.from("app_settings").select("value").eq("key", "features").maybeSingle(); if (JSON.parse(fz?.value ?? "{}").stay_hold_timer === false) return 0;
+    const { data } = await admin.from("app_settings").select("value").eq("key", "stay_offer").maybeSingle(); const m = Math.round(Number(JSON.parse(data?.value ?? "{}").hold_min) || 15);
+    return Math.max(5, Math.min(60, m));
+  } catch { return 15; }
+}
 async function twoGuests(): Promise<boolean> {
   try { const { data } = await admin.from("app_settings").select("value").eq("key", "features").maybeSingle(); return JSON.parse(data?.value ?? "{}").stay_two_guests !== false; }
   catch { return true; }
@@ -627,7 +635,7 @@ Deno.serve(async (req) => {
         month_nights: monthNights(R),
         rooms: rooms.map((r) => ({ id: r.id, name: r.name, group: inGroup(r.id)?.id ?? null })),
         extras: (R.extras || []).filter((e) => !(e as { off?: boolean }).off).map((e) => ({ id: e.id, cat: (e as { cat?: string }).cat ?? "misc", name: e.name, kind: e.kind, price: e.price ?? null, tiers: e.tiers ?? null, addon: e.addon ?? null, options: e.options ?? null, any: e.any ?? false, any_max: e.any_max ?? null, max: e.max ?? null, unit: e.unit ?? null, note: e.note ?? "", second: !!e.second })),
-        two_guests: await twoGuests(), max_guests: maxGuests(R),
+        two_guests: await twoGuests(), max_guests: maxGuests(R), hold_min: await holdMin(),
         map: R.map?.img ? { img: R.map.img, pins: R.map.pins || {} } : null,
         offer: await offer(),
         course: await courseOffer(),
@@ -697,6 +705,9 @@ Deno.serve(async (req) => {
         if (rItem) { const { error: re } = await admin.rpc("rental_stay_book", { p_stay: stayId, p_item: rItem.rental, p_from: from, p_to: addDays(to, -1), p_price: rItem.price }); if (re) throw new Error(re.message); }
         if (plan || pplan) { const { error: de } = await admin.from("stays").update({ web_pay_now_thb: pplan ? pplan.first : plan!.now }).eq("id", stayId); if (de) throw new Error(de.message); }
         if (rp.promo) await admin.from("stays").update({ web_promo: rp.promo.id }).eq("id", stayId);
+        // Book now: the room is held and the page counts down; paying comes next, on the same booking
+        if (body.hold_only) { const { data: hs } = await admin.from("stays").select("hold_until").eq("id", stayId).maybeSingle();
+          return json({ held: true, stay_id: stayId, held_until: hs?.hold_until ?? null, now: new Date().toISOString(), total: payNow, all: total }); }
         if (pp) return json({ pp: acc, stay_id: stayId, total: payNow, all: total, deposit: !!plan, what: `${plan ? "Deposit: " : ""}${STAY}, ${rm?.name ?? "room"}, ${from} to ${to}` });
         if (pplan) {
           const toMain = !!KEY_MAIN && await staysToMain();

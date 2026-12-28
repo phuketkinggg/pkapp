@@ -49,6 +49,7 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .steps3{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}.steps3 li{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.35}.steps3 b{flex:0 0 26px;height:26px;border-radius:13px;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
 @media (max-width:640px){.steps3{grid-template-columns:1fr}}
 .mapwrap{position:relative}.mapcover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);border-radius:14px;color:#fff;font-weight:700;font-size:18px;text-align:center;padding:20px;z-index:5;cursor:pointer}.mapcover[hidden]{display:none}
+.holdbar{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 0 12px;padding:12px 14px;border-radius:10px;background:#FFF6E0;border:2px solid #C98500;font-size:15px}.holdbar .clock{font:700 26px var(--body);font-variant-numeric:tabular-nums;color:#8a5a00}.holdbar.late{background:#FDECEC;border-color:var(--bad)}.holdbar.late .clock{color:var(--bad)}.holdbar.out{background:#FDECEC;border-color:var(--bad)}
 .almost{flex-basis:100%;font-size:16px;padding:12px 14px;border-radius:10px;background:rgba(46,160,67,.1);border:2px solid var(--ok)}.almost b{color:var(--ok)}
 .freebar{margin:12px 0;padding:14px;border-radius:12px;background:rgba(46,160,67,.1);border:2px solid var(--ok)}.freebar.none{background:rgba(180,40,40,.08);border-color:var(--bad)}.freebar h3{margin:0 0 8px;font-size:17px}.freebar .fchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.freebar .fchip{border:0;border-radius:20px;padding:10px 14px;background:var(--ok);color:#fff;font-weight:700;font-size:14px;cursor:pointer}.freebar .fchip small{font-weight:400;opacity:.9;margin-left:6px}.rpin.sel{background:#C98500;outline:3px solid #fff}
 .key{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px;margin:8px 0}.dot{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:5px;vertical-align:-1px}
@@ -574,7 +575,7 @@ function summary(){
     if(pp2.rest>0) lines.push(el('div',null,el('span',null,'On arrival'),el('span',null,thb(pp2.rest)))); amts=[pp2.first]; }
   if(dep){ lines.push(el('div',{cls:'offnote'},el('span',null,'Deposit, pay now'),el('span',null,thb(plan.now)))); lines.push(el('div',null,el('span',null,plan.monthly?'Then month by month':plan.due===Q.from?'Then on arrival':'Then by '+fmt(plan.due)),el('span',null,thb(plan.rest)))); amts=[plan.now]; }
   var DT=((INFO.offer||{}).deposit||{}).terms||'';
-  $('paynote').textContent=usePlan?'You pay the first part now by card. Stripe keeps your card safe for the monthly payments, and we email you 3 days before each one. Your room is held for 30 minutes while you pay.':(dep?(!plan.monthly&&plan.due===Q.from?'You pay the deposit now and the rest when you arrive.':'You pay the deposit now. We send you a link to pay the rest before it is due.')+(DT?' '+DT:''):'You pay the whole stay now.')+' Your room is held for 30 minutes while you pay.';
+  $('paynote').textContent=usePlan?'You pay the first part now by card. Stripe keeps your card safe for the monthly payments, and we email you 3 days before each one. '+holdNote():(dep?(!plan.monthly&&plan.due===Q.from?'You pay the deposit now and the rest when you arrive.':'You pay the deposit now. We send you a link to pay the rest before it is due.')+(DT?' '+DT:''):'You pay the whole stay now.')+' '+holdNote();
   var pct=Number(INFO.card_pct)||0, cfx=INFO.card_fixed!=null&&now<(INFO.card_fixed_under!=null?Number(INFO.card_fixed_under):2000)?Number(INFO.card_fixed)||0:0, fee=now>0&&payWith()==='card'?Math.round(now*pct/100)+cfx:0; if(fee>0){ lines.push(el('div',null,el('span',null,'Card fee ('+pct+'%'+(cfx?' + '+cfx+' THB':'')+')'),el('span',null,thb(fee)))); lines.push(el('div',null,el('b',null,dep||usePlan?'You pay now by card':'You pay by card'),el('b',null,thb(now+fee)))); amts.push(fee); }
   var fc=inCur(amts); if(fc) lines.push(el('div',null,el('span',null,'You pay in '+cur().toUpperCase()),el('b',null,fc)));
   $('curnote').hidden=!fc; if(fc) $('curnote').textContent='Charged in '+CURN[cur()]+' at today\'s rate, worked out from our Thai baht price.';
@@ -589,6 +590,7 @@ function summary(){
   $('chosen').appendChild(el('div',{style:'flex:1;min-width:240px'},el('b',null,rr.name+', '+(g?g.name.replace(/^[A-Z]\d+,\s*/,''):'')),el('div',{cls:'sub'},fmt(Q.from)+' to '+fmt(Q.to)+'. Group Muay Thai classes included for one guest.'),el('div',{cls:'totals'},lines),nd.length?el('div',{cls:'nudge'},nd):null));
   $('paywith').hidden=cur()!=='thb'; pick.how=payWith()==='pp'?' with Thai QR':' by card';
   $('pay').textContent='Pay '+(dep?'deposit ':usePlan?'first payment ':'')+(fc||thb(now+fee))+pick.how; pick.total=tot; pick.dep=!!dep; pick.plan=!!usePlan; pick.label=(dep?'deposit ':usePlan?'first payment ':'')+(fc||thb(now+fee));
+  payLabel();
   askBar(rr,tot);
 }
 function T(e,i){ try{ if(window.PK&&PK.track) PK.track(e,i); }catch(x){} }
@@ -634,12 +636,35 @@ $('guest').addEventListener('submit',function(e){ e.preventDefault(); var b=$('p
   if(name.length<2){ err.textContent='Type your full name.'; err.hidden=false; $('g-name').focus(); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Type your email, so we can send your booking.'; err.hidden=false; $('g-email').focus(); return; }
   if(pick.plan&&!$('plan-ok').checked){ err.textContent='Tick that you agree to the payment plan.'; err.hidden=false; $('plan-ok').focus(); return; }
+  var req={mode:'reserve',guests_n:GUESTS,room_id:pick.id,from:pick.from,to:pick.to,name:name,email:email,phone:$('g-phone').value.trim(),guests:$('g-guests').value,note:$('g-note').value.trim(),ref:(window.PKREF&&PKREF())||null,ref_at:window.PKREFAT?PKREFAT():null,currency:cur(),pay:payWith(),deposit:!!pick.dep,plan:!!pick.plan,agree:!!pick.plan&&$('plan-ok').checked,extras:exPicks(),course:crsPrice()?INFO.course.id:null,back:location.origin+location.pathname};
+  function fail(x){ b.disabled=false; payLabel(); err.textContent=x.message; err.hidden=false; if(/just booked/.test(x.message)) $('dates').requestSubmit(); }
+  /* step 1, Book now: the room is held and the timer starts */
+  if(INFO.hold_min>0&&!holdOk()){ T('stay_hold',pick.id); b.disabled=true; b.textContent='Holding your room';
+    call(Object.assign({},req,{hold_only:true})).then(function(d){ var skew=d.now?Date.parse(d.now)-Date.now():0;
+      HOLD={id:d.stay_id,until:Date.parse(d.held_until)-skew,key:holdKey()}; b.disabled=false; payLabel(); holdTick(); },fail); return; }
+  /* step 2, pay (on the same booking, so the hold carries on) */
   T('stay_pay',payWith()+(pick.dep?', deposit':pick.plan?', plan':''));
   b.disabled=true; b.textContent=payWith()==='pp'?'Making your QR':'Opening the card payment';
-  call({mode:'reserve',guests_n:GUESTS,room_id:pick.id,from:pick.from,to:pick.to,name:name,email:email,phone:$('g-phone').value.trim(),guests:$('g-guests').value,note:$('g-note').value.trim(),ref:(window.PKREF&&PKREF())||null,ref_at:window.PKREFAT?PKREFAT():null,currency:cur(),pay:payWith(),deposit:!!pick.dep,plan:!!pick.plan,agree:!!pick.plan&&$('plan-ok').checked,extras:exPicks(),course:crsPrice()?INFO.course.id:null,back:location.origin+location.pathname})
-    .then(function(d){ if(d.pp) showPP(d); else location.href=d.url; })
-    .catch(function(x){ b.disabled=false; b.textContent='Pay '+(pick.label||thb(pick.total))+(pick.how||' by card'); err.textContent=x.message; err.hidden=false;
-      if(/just booked/.test(x.message)) $('dates').requestSubmit(); }); });
+  try{ sessionStorage.setItem('pk_stay_req',JSON.stringify(req)); }catch(e){}
+  call(req).then(function(d){ if(d.pp) showPP(d); else location.href=d.url; },fail); });
+
+/* the hold timer: Book now holds the room for INFO.hold_min minutes and counts down until they pay */
+var HOLD=null, HOLDT=null;
+function holdKey(){ return pick?pick.id+'|'+pick.from+'|'+pick.to:''; }
+function holdOk(){ return !!(HOLD&&HOLD.until>Date.now()&&HOLD.key===holdKey()); }
+function holdNote(){ return INFO&&INFO.hold_min>0?'When you tap Book now, we hold your room for '+INFO.hold_min+' minutes while you pay.':'Your room is held for 30 minutes while you pay.'; }
+function mmss(ms){ var t=Math.max(0,Math.ceil(ms/1000)); return Math.floor(t/60)+':'+String(t%60).padStart(2,'0'); }
+function payLabel(){ var b=$('pay'); if(!b||!pick) return; if(INFO.hold_min>0&&!holdOk()){ b.textContent='Book now, hold my room for '+INFO.hold_min+' minutes'; return; }
+  b.textContent='Pay '+(pick.label||thb(pick.total))+(pick.how||' by card'); }
+function holdBar(){ var h=$('holdbar'); if(!h){ h=el('div',{id:'holdbar',cls:'holdbar'}); var b=$('pay'); b.parentNode.insertBefore(h,b); } return h; }
+function holdTick(){ clearTimeout(HOLDT); var h=holdBar();
+  if(!HOLD||HOLD.key!==holdKey()){ h.hidden=true; return; }
+  var left=HOLD.until-Date.now(); h.hidden=false; h.innerHTML='';
+  if(left<=0){ HOLD=null; h.className='holdbar out'; h.appendChild(el('b',null,'Your hold ran out.')); h.appendChild(el('span',null,' Tap the button again to check the room is still free and hold it again.')); payLabel(); return; }
+  h.className='holdbar'+(left<5*60e3?' late':'');
+  h.appendChild(el('span',null,'We are holding '+short(room(pick.id)?room(pick.id).name:'your room')+' for you')); h.appendChild(el('b',{cls:'clock'},mmss(left)));
+  h.appendChild(el('span',null,'Pay now to confirm it.'));
+  HOLDT=setTimeout(holdTick,1000); }
 
 function paidText(s){ var left=s&&s.total&&s.paid_thb!=null?s.total-s.paid_thb:0;
   return s&&s.pay_now&&left>0?(s.plan?'First payment received. The next ones are taken from your saved card on their dates, and we email you 3 days before each. ':'Deposit received. '+thb(left)+' is left to pay, and we send you a link for it before it is due. ')+'We email you the details. See you at Pangea.':'Payment received. We email you the details. See you at Pangea.'; }
@@ -647,12 +672,23 @@ function paidText(s){ var left=s&&s.total&&s.paid_thb!=null?s.total-s.paid_thb:0
 function formBtn(box,s){ if(!s||!s.form) return;
   box.appendChild(el('div',{cls:'formnext'},el('b',null,'One more thing: tell your coaches about you'),el('p',{cls:'sub'},'About 5 minutes. Your level, your goals and a photo, so we know you when you walk in.'),
     el('a',{cls:'btn primary',href:'https://app.phuketking.com/form.html?t='+encodeURIComponent(s.form)},'Tell us about you'))); }
+/* back from the card page without paying: while the hold runs they try again on the same booking */
+function notPaid(box,s){ var req=null; try{ req=JSON.parse(sessionStorage.getItem('pk_stay_req')||'null'); }catch(e){}
+  box.appendChild(el('div',{cls:'big'},'Payment did not go through'));
+  if(!s){ box.appendChild(el('p',null,'Nothing was charged. One moment.')); return; }
+  var until=s.held&&s.held_until?Date.parse(s.held_until):0;
+  if(until>Date.now()&&req){ var clock=el('b',{cls:'clock'},''), bar=el('div',{cls:'holdbar'},el('span',null,'Nothing was charged. We are still holding '+(s.room||'your room')+' for you'),clock);
+    box.appendChild(bar); (function t(){ var left=until-Date.now(); if(left<=0){ bar.className='holdbar out'; bar.innerHTML='<b>Your hold ran out.</b>'; go.textContent='Start again'; go.onclick=function(){ location.href=location.pathname; }; return; }
+      bar.className='holdbar'+(left<5*60e3?' late':''); clock.textContent=mmss(left); setTimeout(t,1000); })();
+    var go=el('button',{type:'button',cls:'btn primary',onclick:function(){ go.disabled=true; go.textContent='Opening the card payment'; call(req).then(function(d){ if(d.pp) showPP(d); else location.href=d.url; },function(x){ go.disabled=false; go.textContent='Try again'; box.appendChild(el('p',{cls:'err'},x.message)); }); }},'Try again');
+    box.appendChild(go); return; }
+  box.appendChild(el('p',null,'Nothing was charged, and the hold on your room has ended.')); box.appendChild(el('button',{type:'button',cls:'btn primary',onclick:function(){ location.href=location.pathname; }},'Start again')); }
 function afterPay(ref,paid){
   ['step-dates','step-rooms','step-extras','step-guest'].forEach(function(id){ show(id,false); }); show('step-done',true);
   var box=$('step-done'), tries=0;
   function draw(s){ box.innerHTML='';
     if(s&&s.paid){ box.appendChild(el('div',{cls:'big'},'You are booked')); box.appendChild(el('p',null,s.room+', '+fmt(s.from)+' to '+fmt(s.to)+'.')); box.appendChild(el('p',{cls:'sub'},paidText(s))); formBtn(box,s); return; }
-    if(!paid){ box.appendChild(el('div',{cls:'big'},'Not paid')); box.appendChild(el('p',null,'Nothing was charged. The room is held for a few more minutes.')); box.appendChild(el('button',{type:'button',cls:'btn primary',onclick:function(){ location.href=location.pathname; }},'Start again')); return; }
+    if(!paid){ notPaid(box,s); return; }
     box.appendChild(el('div',{cls:'big'},'Checking your payment')); box.appendChild(el('p',{cls:'sub'},tries>12?'This is taking longer than usual. Your payment went to Stripe. We email you as soon as it shows here.':'One moment.')); }
   function poll(){ call({mode:'status',ref:ref}).then(function(s){ draw(s); if(paid&&!(s&&s.paid)&&++tries<30) setTimeout(poll,2000); },function(){ draw(null); if(paid&&++tries<30) setTimeout(poll,3000); }); }
   draw(null); poll();
