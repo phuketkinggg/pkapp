@@ -206,8 +206,8 @@ footer{max-width:980px;margin:0 auto;padding:20px 16px 40px;color:var(--muted);f
       <label>Pay in<select id="g-cur"><option value="thb">Thai baht (THB)</option></select></label>
       <p class="sub wide" id="curnote" hidden></p>
       <fieldset class="wide paywith" id="paywith"><legend>Pay with</legend>
-        <label class="pw"><input type="radio" name="pw" value="pp" checked><span><b>Thai QR (PromptPay)</b><small>Scan with any Thai bank app. No card fee.</small></span></label>
-        <label class="pw"><input type="radio" name="pw" value="card"><span><b>Card</b><small>Visa, Mastercard and more, on the secure Stripe page.</small></span></label>
+        <label class="pw"><input type="radio" name="pw" value="card" checked><span><b>Pay by card</b><small>Visa, Mastercard and more, on the secure Stripe page.</small></span></label>
+        <label class="pw"><input type="radio" name="pw" value="pp"><span><b>Thai QR (PromptPay)</b><small>Only if you have a Thai bank app. Scan to pay, no card fee.</small></span></label>
       </fieldset>
       <fieldset class="wide paywith" id="howmuch" hidden><legend>How much now</legend>
         <label class="pw"><input type="radio" name="hm" value="all" checked><span><b>The whole stay</b><small id="hm-all"></small></span></label>
@@ -482,20 +482,19 @@ function crsFits(){ var c=INFO.course; if(!c||!(c.price>0)) return false; if(c['
 function crsPrice(){ return ADDC&&crsFits()?Number(INFO.course.price)||0:0; }
 function crsCard(box){ var c=INFO.course; if(!crsFits()){ ADDC=false; return; }
   var off=c.full_price>c.price?Math.round((1-c.price/c.full_price)*100):0;
-  var yes=el('button',{type:'button',cls:'chip'+(ADDC?' on':''),onclick:function(){ ADDC=true; T('stay_course','yes'); changed(); }},'Yes, add it, '+thb(c.price));
+  var yes=el('button',{type:'button',cls:'chip'+(ADDC?' on':''),onclick:function(){ ADDC=true; T('stay_course','yes'); changed(); }},'Yes, add it for '+thb(c.price));
   var no=el('button',{type:'button',cls:'chip'+(!ADDC?' on':''),onclick:function(){ ADDC=false; changed(); }},'No thanks');
-  box.appendChild(el('div',{cls:'excat c-training'},el('h3',null,'Start before you arrive'),el('span',{cls:'sub'},'An online course in the app')));
+  box.appendChild(el('div',{cls:'excat c-training'},el('h3',null,'New to Muay Thai?'),el('span',{cls:'sub'},'A special price because you are staying with us')));
   box.appendChild(el('div',{cls:'exgrid'},el('div',{cls:'ex c-training'+(ADDC?' on':'')},
     el('div',{cls:'exrow',style:'justify-content:space-between'},el('h4',null,c.title),ADDC?el('span',{cls:'exprice'},'Added: '+thb(c.price)):null),
     c.text?el('div',{cls:'exnote'},c.text):null,
-    el('div',{cls:'sub'},(off?off+'% off with your stay, usually '+thb(c.full_price)+'. ':'')+'It opens in the app as soon as you pay, so you can start straight away.'),
+    el('div',{cls:'sub'},(off?'Just '+thb(c.price)+' for our guests, usually '+thb(c.full_price)+'. ':'')+'It opens in the app as soon as you book, so you can start learning before you arrive.'),
     el('div',{cls:'exrow'},yes,no)))); }
 function renderExtras(){
   var box=$('extras'); box.innerHTML=''; var n=Q.nights;
   if(twoOn()){ var gm=Number(INFO.max_guests)||2, gb=[]; for(var gi=1;gi<=gm;gi++) (function(k){ gb.push(el('button',{type:'button',cls:'chip'+(GUESTS===k?' on':''),onclick:function(){ setGuests(k); T('stay_guests',String(k)); changed(); }},k+' guest'+(k===1?'':'s'))); })(gi);
     box.appendChild(el('div',{cls:'excat c-misc'},el('h3',null,'Who is staying'),el('span',{cls:'sub'},'The room sleeps '+gm+'. Group classes are included for one guest.')));
     box.appendChild(el('div',{cls:'exrow',style:'margin:4px 0 14px'},gb.concat([GUESTS>1?el('span',{cls:'sub'},'Each add-on below can be for one guest or both.'):null]))); }
-  crsCard(box);
   var CATS=[['cafe','Cafe','Breakfast, shakes and meal plans'],['training','Training','One to one with a coach'],['recovery','Recovery','Spa, massage and yoga'],['gear','Muay Thai gear','Wraps, shorts and tops'],['misc','Other','Transfers and more']];
   var grid=null, curCat=null;
   CATS.forEach(function(c){ (INFO.extras||[]).filter(function(e){ return !(e.second&&GUESTS<2); }).filter(function(e){ return (CATS.some(function(k){ return k[0]===e.cat; })?e.cat:'misc')===c[0]; }).forEach(function(e,ix){
@@ -536,6 +535,7 @@ function renderExtras(){
       el('button',{type:'button',cls:'chip'+(sel.ppl>1?' on':''),onclick:function(){ sel.ppl=GUESTS; changed(); }},GUESTS===2?'Both guests':GUESTS+' guests')));
     if(e.second) body.unshift(el('div',{cls:'sub'},'For the second guest.'));
     grid.appendChild(el('div',{cls:'ex c-'+cat+(on?' on':'')},el('div',{cls:'exrow',style:'justify-content:space-between'},el('h4',null,e.name),on?el('span',{cls:'exprice'},'Added: '+thb(price)):null),e.note?el('div',{cls:'exnote'},e.note):null,body)); }
+  crsCard(box);
 }
 /* day extras that cover the same thing (a meal plan already has breakfast): when the bigger one is for every guest, the smaller one is switched off with a note */
 function exOverlap(){ var L=(INFO.extras||[]).filter(function(e){ return e.kind==='day'&&EX[e.id]&&EX[e.id].on&&(e.covers||[]).length; });
