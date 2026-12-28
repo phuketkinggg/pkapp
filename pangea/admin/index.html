@@ -1299,7 +1299,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=282; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=283; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4547,7 +4547,7 @@ function vTickets(){
   if(TIX.view==='events'){ var cats={}; TIX.ev.forEach(function(ev){ var c=ev.category||'Other'; (cats[c]=cats[c]||[]).push(ev); });
     return head.concat(Object.keys(cats).sort().map(function(c,i){ return section(c,i===0?h('a',{class:'btn small',href:SITE_URL+'/tickets',target:'_blank',rel:'noopener'},'See the website page'):null,cards(cats[c].map(function(ev){
     return {title:ev.name+(ev.venue?', '+ev.venue:''),note:[(ev.nights||[]).map(function(n){ return TIX_DAYS[n.day]; }).join(', ')||'Every day',(ev.types||[]).map(function(t){ return t.name+' '+thb(t.price)+(t.cost?' (net '+thb(t.cost)+')':''); }).join(', '),ev.max_disc?'Staff can take off up to '+ev.max_disc+'%':'No discount'].join('. '),
-      right:ev.active===false?chip('Not on sale'):chip('On sale','ok'),act:btn('Edit',function(){ tixEvEdit(ev); },'small')}; }),'')); })); }
+      right:h('div',{class:'row'},ev.active===false?chip('Not on sale'):chip('On sale','ok'),ev.active!==false?(ev.on_web?chip('On the website','ok'):chip('Not on the website')):null),act:btn('Edit',function(){ tixEvEdit(ev); },'small')}; }),'')); })); }
   if(TIX.view==='comm') return head.concat(tixComm(L));
   if(TIX.view==='venues'){ var by={}; L.filter(function(o){ return o.status==='reserved'||o.status==='done'; }).forEach(function(o){ var k=(tixEv(o.event_id).venue||tixEv(o.event_id).name||'Venue')+'|'+String(o.on_date).slice(0,7); if(!by[k]) by[k]={venue:k.split('|')[0],month:k.split('|')[1],n:0,sold:0,owe:0,open:0,ids:[]};
       by[k].n+=o.qty; by[k].sold+=o.price_thb; by[k].owe+=o.cost_thb; if(!o.venue_paid_at){ by[k].open+=o.cost_thb; by[k].ids.push(o.id); } });
@@ -4606,7 +4606,7 @@ function tixEdit(o){ var ev=tixEv(o.event_id);
 function tixEvEdit(ev){ ev=ev||{active:true,min_days:1,max_qty:10,nights:[],types:[]};
   var nl=(ev.nights||[]).map(function(n){ return [TIX_DAYS[n.day],n.name||'',n.time||''].join(' | '); }).join('\n'), tl=(ev.types||[]).map(function(t){ return [t.name,t.price,t.cost||'',t.note||''].join(' | '); }).join('\n');
   var sl=ev.sales||{};
-  openForm({title:ev.id?'Edit':'Add a tour or event',values:{category:ev.category||'',max_disc:ev.max_disc||0,name:ev.name||'',venue:ev.venue||'',about:ev.about||'',photo_url:ev.photo_url||'',nights:nl,types:tl,min_days:ev.min_days,max_qty:ev.max_qty,sort:ev.sort||0,active:ev.active!==false,
+  openForm({title:ev.id?'Edit':'Add a tour or event',values:{category:ev.category||'',max_disc:ev.max_disc||0,name:ev.name||'',venue:ev.venue||'',about:ev.about||'',photo_url:ev.photo_url||'',nights:nl,types:tl,min_days:ev.min_days,max_qty:ev.max_qty,sort:ev.sort||0,active:ev.active!==false,on_web:!!ev.on_web,
       s_name:sl.name||'',s_whatsapp:sl.whatsapp||'',s_line:sl.line||'',s_email:sl.email||'',s_agent:sl.agent||''},
     fields:[{key:'name',label:'Name',required:true,hint:'For example Phi Phi Islands speedboat day trip, or Fight night at the stadium.'},{key:'category',label:'Category',type:'select',options:[['','Choose']].concat(TIX_CATS.map(function(c){ return [c,c]; }))},{key:'venue',label:'Supplier or venue',hint:'Who runs it, shown on your website.'},{key:'about',label:'About',type:'textarea',rows:3},
       {key:'photo_url',label:'Photo (shown on your website)',hint:'Tap Add a photo below, or paste a link.'},{key:'photo_btn',label:'',type:'info'},
@@ -4614,7 +4614,7 @@ function tixEvEdit(ev){ ev=ev||{active:true,min_days:1,max_qty:10,nights:[],type
       {key:'types',label:'Tickets, one a line: name | price (RRP) | net, what you pay them | note',type:'textarea',rows:6,required:true,hint:'For example: Adult | 2200 | 1400 | Lunch included. Prices in THB.'},
       {key:'max_disc',label:'Most staff can take off (%)',type:'number',hint:'0 for no discount. Staff cannot sell for less than this allows.'},
       {key:'min_days',label:'Book at least this many days ahead',type:'number',hint:'0 lets people book for tonight.'},{key:'max_qty',label:'Most tickets in one order',type:'number'},
-      {key:'sort',label:'Order on the page',type:'number'},{key:'active',label:'On sale',type:'checkbox',def:true},
+      {key:'sort',label:'Order on the page',type:'number'},{key:'active',label:'On sale',type:'checkbox',def:true},{key:'on_web',label:'Show on the website',type:'checkbox',hint:'Leave off while you check it. Staff can still sell it at the desk.'},
       {key:'s_info',label:'The venue sales team',type:'info',hint:'Who you send reservations to. Send to venue on each order uses these.'},
       {key:'s_name',label:'Contact name'},{key:'s_whatsapp',label:'WhatsApp number',hint:'With the country code, for example +66 81 234 5678.'},
       {key:'s_line',label:'LINE ID'},{key:'s_email',label:'Email',type:'email'},
@@ -4625,7 +4625,7 @@ function tixEvEdit(ev){ ev=ev||{active:true,min_days:1,max_qty:10,nights:[],type
       String(v.types||'').split('\n').map(function(x){ return x.trim(); }).filter(Boolean).forEach(function(line){ var p=line.split('|').map(function(x){ return x.trim(); }), pr=Math.round(Number(String(p[1]||'').replace(/[^\d.]/g,''))), co=Math.round(Number(String(p[2]||'').replace(/[^\d.]/g,'')))||0;
         if(!p[0]||!(pr>=20)) bad='Each ticket needs a name and a price, for example Ringside | 2500.'; else types.push({name:p[0],price:pr,cost:co,note:p[3]||''}); });
       if(bad) return bad; if(!types.length) return 'Add at least one ticket.';
-      var row={category:v.category||null,max_disc:Math.max(0,Math.min(90,Math.round(Number(v.max_disc)||0))),name:v.name,venue:v.venue||null,about:v.about||null,photo_url:String(v.photo_url||'').trim()||null,nights:nights,types:types,min_days:Math.max(0,Math.round(Number(v.min_days)||0)),max_qty:Math.min(50,Math.max(1,Math.round(Number(v.max_qty)||10))),sort:Math.round(Number(v.sort)||0),active:!!v.active,
+      var row={category:v.category||null,max_disc:Math.max(0,Math.min(90,Math.round(Number(v.max_disc)||0))),name:v.name,venue:v.venue||null,about:v.about||null,photo_url:String(v.photo_url||'').trim()||null,nights:nights,types:types,min_days:Math.max(0,Math.round(Number(v.min_days)||0)),max_qty:Math.min(50,Math.max(1,Math.round(Number(v.max_qty)||10))),sort:Math.round(Number(v.sort)||0),active:!!v.active,on_web:!!v.on_web,
         sales:{name:String(v.s_name||'').trim(),whatsapp:String(v.s_whatsapp||'').trim(),line:String(v.s_line||'').trim(),email:String(v.s_email||'').trim(),agent:String(v.s_agent||'').trim()}};
       return (ev.id?sb.from('ticket_events').update(row).eq('id',ev.id):sb.from('ticket_events').insert(row)).select('id').then(must).then(tixLoad); },
     onDelete:ev.id?function(){ return sb.from('ticket_events').update({active:false}).eq('id',ev.id).then(must).then(tixLoad); }:null});
