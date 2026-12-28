@@ -1,4 +1,4 @@
-insert into mf.template (ord, phase, kind, name, sql) values (411401, 4, 'patch', 'auto_once:411401', $TPL$create or replace function __P__.auto_due() returns jsonb language plpgsql security definer set search_path to '' as $f$
+insert into mf.template (ord, phase, kind, name, sql) values (411501, 4, 'patch', 'auto_once:411501', $TPL$create or replace function __P__.auto_due() returns jsonb language plpgsql security definer set search_path to '' as $f$
 declare out jsonb;
 begin
   perform __Q__.auto_tag_run();
