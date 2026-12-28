@@ -191,7 +191,7 @@ footer{max-width:980px;margin:0 auto;padding:20px 16px 40px;color:var(--muted);f
   </section>
 
   <section class="card" id="step-rooms" hidden>
-    <h2>Rooms and prices</h2>
+    <h2>Rooms free for your dates</h2>
     <div class="groups" id="groups"></div>
   </section>
 
@@ -414,27 +414,42 @@ function mapPick(rid,s){ if(s==='idle'){ $('derr').textContent='Type your arrive
 /* a plain list of the free rooms above the map: tap one to choose it */
 function freeBar(){ var fb=$('freebar'); if(!fb) return; fb.innerHTML=''; if(!Q){ fb.hidden=true; return; }
   var fr=Q.rooms.filter(function(r){ return r.state==='free'; });
-  if(!fr.length){ fb.className='freebar none'; fb.appendChild(el('h3',null,'Sorry, every room is taken for those dates.')); fb.appendChild(el('span',null,'Try other dates, or message us on WhatsApp and we will help.')); fb.hidden=false; return; }
+  if(!fr.length){ fb.className='freebar none'; fb.appendChild(el('h3',null,'Sorry, no rooms are free for these dates.'));
+    var nx=el('div',null,el('span',null,'Want us to find the next dates with a free room, for the same number of nights?'));
+    fb.appendChild(nx); fb.appendChild(el('div',{cls:'fchips'},el('button',{type:'button',cls:'fchip',onclick:function(){ if(this._use) return this._use(); nextFree(nx,this); }},'Find the next free dates')));
+    fb.hidden=false; return; }
   fb.className='freebar'; fb.appendChild(el('h3',null,fr.length===1?'Good news: 1 room is free for your dates':'Good news: '+fr.length+' rooms are free for your dates'));
   fb.appendChild(el('span',null,'Tap a room below to choose it, or tap a green room on the map.'));
   fb.appendChild(el('div',{cls:'fchips'},fr.map(function(r){ var rr=room(r.id), g=(INFO.groups||[]).filter(function(x){ return x.id===r.group; })[0];
     return el('button',{type:'button',cls:'fchip',onclick:function(){ choose(r.id); }},short(rr?rr.name:r.id),g&&g.name?el('small',null,String(g.name).replace(/^[A-Z][0-9]+, /,'')):null); })));
   fb.appendChild(el('button',{type:'button',cls:'btn',onclick:function(){ $('step-rooms').scrollIntoView({behavior:'smooth',block:'start'}); }},'See all rooms and prices'));
   fb.hidden=false; }
+/* sold out: look ahead day by day (up to 90 days) for the first dates with a free room, same number of nights */
+function nextFree(box,btn){ if(!Q) return; var n=Q.nights, start=Q.from, mine=Q, found=null, d0=1, MAXD=90, BATCH=6;
+  btn.disabled=true; box.textContent='Looking for the next free dates...';
+  function step(){ if(Q!==mine) return; if(d0>MAXD){ box.textContent='No room is free for '+n+' nights in the next 3 months. Try a shorter stay, or message us on WhatsApp and we will help.'; btn.disabled=false; return; }
+    var tries=[]; for(var i=0;i<BATCH&&d0<=MAXD;i++,d0++){ (function(off){ var f=addDays(start,off), t=addDays(f,n);
+      tries.push(call({mode:'quote',from:f,to:t}).then(function(d){ return d&&d.rooms&&d.rooms.some(function(x){ return x.state==='free'; })?{off:off,f:f,t:t,c:d.rooms.filter(function(x){ return x.state==='free'; }).length}:null; },function(){ return null; })); })(d0); }
+    Promise.all(tries).then(function(rs){ if(Q!==mine) return; var hit=rs.filter(Boolean).sort(function(a,b){ return a.off-b.off; })[0];
+      if(!hit) return step();
+      box.innerHTML=''; box.appendChild(el('h3',null,'Next free: '+fmt(hit.f)+' to '+fmt(hit.t)));
+      box.appendChild(el('span',null,hit.c+' room'+(hit.c===1?' is':'s are')+' free then, for '+n+' night'+(n===1?'':'s')+'.'));
+      btn.disabled=false; btn.textContent='Use these dates'; btn._use=function(){ $('from').value=hit.f; $('to').value=hit.t; quote(true); }; }); }
+  step(); }
 function seasonLine(){ var s=(INFO.seasons||[]).filter(function(x){ return !x.base&&(x.ranges||[]).length; });
   $('seasons').textContent=s.length?'Prices change with the season: '+s.map(function(x){ return x.name+' '+x.ranges.map(function(r){ return md(r.from)+' to '+md(r.to); }).join(' and '); }).join('. ')+'. Other dates are '+((INFO.seasons.filter(function(x){ return x.base; })[0]||{}).name||'Low')+' season.':''; }
 
 function render(){
   var byG={}; Q.rooms.forEach(function(r){ if(r.state==='off'||!r.group) return; (byG[r.group]=byG[r.group]||[]).push(r); });
   var free=Q.rooms.filter(function(r){ return r.state==='free'; }).length;
-  $('rinfo').textContent=free?(free+' room'+(free===1?'':'s')+' free from '+fmt(Q.from)+' to '+fmt(Q.to)+', '+Q.nights+' night'+(Q.nights===1?'':'s')+'.'):'Sorry, every room is taken for those dates. Try other dates.';
+  $('rinfo').textContent=free?(free+' room'+(free===1?'':'s')+' free from '+fmt(Q.from)+' to '+fmt(Q.to)+', '+Q.nights+' night'+(Q.nights===1?'':'s')+'.'):'';
   var o0=INFO.offer||{}; if(free&&o0.gift&&o0.gift_nights&&Q.nights<o0.gift_nights) $('rinfo').textContent+=' Stay '+o0.gift_nights+' nights or more and get '+o0.gift+'.';
   /* long stays: point to the monthly prices when they are close */
   var mn=INFO.month_nights||28, mins=(INFO.groups||[]).map(function(g){ return g.month; }).filter(Boolean);
   if(free&&mins.length&&Q.nights<mn&&Q.nights>=10) $('rinfo').textContent+=' Stay '+mn+' nights or more for our monthly prices, from '+thb(Math.min.apply(null,mins))+' a month.';
-  paintMap(); freeBar();
+  paintMap(); freeBar(); show('step-rooms',free>0);
   var gs=$('groups'); gs.innerHTML='';
-  (INFO.groups||[]).forEach(function(g){ var rs=byG[g.id]||[], fr=rs.filter(function(r){ return r.state==='free'; }); if(!rs.length) return;
+  (INFO.groups||[]).forEach(function(g){ var rs=byG[g.id]||[], fr=rs.filter(function(r){ return r.state==='free'; }); if(!fr.length) return;
     var q=fr[0], parts=[];
     if(q){ var by=[]; q.nights.forEach(function(n){ var l=by.filter(function(x){ return x.s===n.season&&x.p===n.price; })[0]; if(l) l.n++; else by.push({s:n.season,p:n.price,n:1}); });
       parts=by.map(function(x){ return x.n+' night'+(x.n===1?'':'s')+' '+x.s+' at '+thb(x.p); }); }
@@ -444,7 +459,7 @@ function render(){
       q&&q.full>q.total?el('div',{cls:'offnote'},q.monthly?'Monthly price'+(q.promo?' with '+q.promo:'')+', you save '+thb(q.full-q.total):'You save '+thb(q.full-q.total)+(q.promo?', '+q.promo:' booking direct')):null,
       (INFO.offer||{}).includes?el('div',{cls:'incl'},'\u2713 '+INFO.offer.includes):null,
       q?el('div',{cls:'sub'},q.monthly?thb(q.month)+' a month of '+(INFO.month_nights||28)+' nights'+(Q.nights>(INFO.month_nights||28)?', '+thb(Math.round(q.month/(INFO.month_nights||28)))+' a night after that':''):parts.join(', ')):null,
-      el('div',{cls:'rooms'},rs.map(function(r){ var rr=room(r.id); return el('button',{type:'button',cls:'chip'+(r.state!=='free'?' full':'')+(pick&&pick.id===r.id?' on':''),disabled:r.state!=='free'?'':null,onclick:function(){ choose(r.id); }},short(rr?rr.name:'Room')); })),
+      el('div',{cls:'rooms'},fr.map(function(r){ var rr=room(r.id); return el('button',{type:'button',cls:'chip'+(r.state!=='free'?' full':'')+(pick&&pick.id===r.id?' on':''),disabled:r.state!=='free'?'':null,onclick:function(){ choose(r.id); }},short(rr?rr.name:'Room')); })),
       q?el('button',{type:'button',cls:'btn'+(chosen?' primary':''),onclick:function(){ choose(chosen?pick.id:q.id); }},chosen?'Chosen: '+short(room(pick.id).name):'Choose this room'):null)); });
 }
 // any number of sessions: the price runs smoothly between your packages (same sum as the server)
