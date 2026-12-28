@@ -4586,7 +4586,7 @@ function tixSend(o){ var ev=tixEv(o.event_id), sl=ev.sales||{}, ta=h('textarea',
 /* an order taken at the desk or by message: paid there, recorded like a website order */
 function tixNew(){ var evs=(TIX.ev||[]).filter(function(e){ return e.active!==false; }); if(!evs.length){ toast('Add an event first.'); return; }
   var types=[]; evs.forEach(function(e){ (e.types||[]).forEach(function(t){ types.push([e.id+'|'+t.name,e.name+': '+t.name+', '+thb(t.price)]); }); });
-  var sellers=(lists.staff||[]).filter(function(x){ return x.active!==false; }).map(function(x){ return [x.id,x.name]; });
+  var sellers=(S.staff||[]).filter(function(x){ return x.active!==false; }).map(function(x){ return [x.id,x.name]; });
   function low(v){ var k=String(v.tt||'').split('|'), ev=tixEv(k[0]), t=(ev.types||[]).filter(function(x){ return x.name===k.slice(1).join('|'); })[0], q=Math.max(1,Math.round(Number(v.qty)||1)); return t?{full:t.price*q,low:tixLowest(ev,t,q),pct:ev.max_disc||0}:null; }
   openForm({title:'Sell a tour or ticket',note:'For someone paying at the desk or by transfer. Website orders come in by themselves.',values:{tt:types[0][0],date:addDays(ymd(new Date()),1),qty:1,method:'cash',sold_by:me&&me.id||''},
     fields:[{key:'tt',label:'Tour or ticket',type:'select',options:types,required:true},{key:'date',label:'Date',type:'date',required:true},{key:'qty',label:'How many',type:'number',required:true},
@@ -4606,7 +4606,7 @@ function tixEdit(o){ var ev=tixEv(o.event_id);
   openForm({title:(ev.name||'Tickets')+', '+tixWho(o),note:o.type+' x '+o.qty+', '+thb(o.price_thb)+' paid'+(o.paid_at?' '+fmtDate(String(o.paid_at).slice(0,10)):'')+'. Refunds are made in Stripe.',
     values:{status:o.status,on_date:o.on_date,venue_ref:o.venue_ref||'',note:o.note||'',sold_by:o.sold_by||'',commission:o.commission_thb==null?'':String(o.commission_thb),comm_paid:!!o.commission_paid_at},
     fields:[{key:'status',label:'Status',type:'select',options:[['paid','Paid, to reserve'],['reserved','Reserved with the venue'],['done','Done'],['cancelled','Cancelled']]},{key:'on_date',label:'Date',type:'date'},{key:'venue_ref',label:'Booking reference from the venue'},{key:'note',label:'Notes',type:'textarea',rows:2},
-      tixMgr()&&{key:'sold_by',label:'Sold by',type:'select',options:[['','Nobody']].concat((lists.staff||[]).map(function(x){ return [x.id,x.name]; }))},
+      tixMgr()&&{key:'sold_by',label:'Sold by',type:'select',options:[['','Nobody']].concat((S.staff||[]).map(function(x){ return [x.id,x.name]; }))},
       tixMgr()&&{key:'commission',label:'Commission for the seller (THB)',type:'number',hint:'Up to you. Leave empty if none.'},
       tixMgr()&&{key:'comm_paid',label:'Commission paid',type:'checkbox'}],
     onSave:function(v){ var row={status:v.status,on_date:v.on_date,venue_ref:v.venue_ref||null,note:v.note||null}; if(v.status==='reserved'&&!o.reserved_at) row.reserved_at=new Date().toISOString();
