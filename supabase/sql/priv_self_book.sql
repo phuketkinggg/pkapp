@@ -49,7 +49,7 @@ begin');
   n := replace(n, '  update public.privates set reschedule = jsonb_build_object(', '  if private.feature(''priv_self_move'', false) then
     v_hours := greatest(0, coalesce((select (value::jsonb->>''move_hours'')::int from public.app_settings where key = ''private_rules''), 3));
     if now() > ((p.date + p.start_time) at time zone private.tz()) - make_interval(hours => v_hours) then
-      raise exception ''Your private starts in less than % hours, so it cannot be moved in the app. Message us and we will help.'', v_hours;
+      raise exception ''Your private starts in less than % hours, so it cannot be moved in the app. Message us and we will see if we can help, but we cannot promise. If it cannot be moved, you may lose the session and what you paid for it.'', v_hours;
     end if;
     if p.coach_id is null or not (to_char(p_time, ''HH24:MI'') = any (private.coach_free_times(p.coach_id, p_date, coalesce(p.minutes, 60), p.id))) then
       raise exception ''Your coach is not free at % on %. Choose another time, or message us.'', to_char(p_time, ''HH24:MI''), to_char(p_date, ''DD Mon'');
