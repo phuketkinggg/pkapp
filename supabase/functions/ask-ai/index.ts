@@ -35,6 +35,7 @@ const ACTIONS: Record<string, string> = {
   private_add: "Book a private lesson. args {customer_id (or empty and guest_name for someone not in the app), guest_name, coach_id, date (YYYY-MM-DD), time (HH:MM), minutes (default 60), purchase_id (a private pack of that customer, to use one session of it), price_thb (when not from a pack: default the standard private price), paid (true if they already paid), method (cash, card, transfer, qr; only when paid; card adds the card fee), notes}. Check free times with private_free_times first.",
   private_change: "Move, re-coach or cancel a private. args {id, date, time, coach_id, minutes, status (confirmed, done, cancelled), notes}. Send only what changes.",
   customer_add: "Add a new customer. args {name, email, phone, notes}. Read customers first so nobody is added twice.",
+  tour_save: "Add or change a tour, trip, show or event ticket in Tours and tickets (feature tickets), for example from a supplier's rate sheet, contract or brochure. One row per product the customer buys (for example the day pass, and the day pass with transfer). args {p: {id (empty for new; to change one, read ticket_events first and send its id), name, category (Boat trips, Island tours, Experiences, Land tours, Shows, Fight nights, Transfers or Other), venue (the supplier), about (what the customer needs to know: what is included, times, pickup areas and times, age or height rules, what to bring, extras paid there), types: [{name, price (published or RRP price in THB), cost (net, what the business pays the supplier, in THB; 0 if not given), note}], nights: [{day (0 Monday to 6 Sunday), name, time}] (empty when it runs every day), max_disc (whole percent staff may take off, 0 to 90), min_days (book at least this many days ahead, 0 allows today), max_qty, active (true), on_web (false unless the user says to show it on the website)}}",
   agency_booking_add: "Add a booking from an agency or booking site (Viator, Get Your Guide, Klook, Tripadvisor, Booking.com, Airbnb), for example from a screenshot or a pasted confirmation. args {p: {source (the agency, e.g. Viator), ref (their booking reference), kind (class for a group class, private for a private or one to one lesson, stay for a room), name (lead guest), email, phone, people, date (YYYY-MM-DD), time (HH:MM), minutes, product (the product and option name), notes (language, needs), net_thb (the net rate the agency pays the business, for all the people), package_id (optional, the package the class credit is; default the one class package)}}. It makes the customer, and for a group class adds a class credit paid by the agency at the net rate; for a private it books it (a free coach, else a request) at the net rate. A reference already in the app is not added twice.",
 };
 
@@ -129,6 +130,7 @@ Rules:
 - For stock from a delivery note, invoice or spreadsheet: read the shop products and locations first, match each line to an existing product by name, and list lines that do not match so the user can decide (you may propose new products).
 - Emails: short, friendly and plain, signed with the user's first name, never with dashes as punctuation. Use the customer's email from the data.
 - Privates: find the customer (customers, by name, email or phone) and the coach (staff with role coach). Check free times with private_free_times. If the customer has a private pack with sessions left (purchases of a package that covers Privates, not expired), use it; otherwise it is the standard private price unless the user says otherwise. Say the day, time, coach and how it is paid in the proposal.
+- Tour rate sheets, contracts and brochures (a PDF, photo or text from a tour, show, water park or transfer supplier): read every product and option with its published (RRP) price and net price, the supplier's minimum selling price, times, pickup areas, what is included and the rules. Read ticket_events first and update a tour that is already there instead of adding it twice. Propose tour_save, one per product. max_disc is the largest whole percent that keeps every ticket of that product at or above the supplier's minimum selling price (0 when none is given). Put the times, pickup, included and rules in about, in short plain sentences for a customer, never the net prices or anything the supplier marks confidential. Leave on_web false and say so. List anything you could not place, for example a private transfer with no customer price.
 - Agency bookings (a screenshot, PDF or text of a Viator, Get Your Guide, Klook or similar booking): read the guest, date, time, people, reference and net rate, decide if it is a group class or a private from the option booked (the tour grade or option wins over the tour title), and propose agency_booking_add. Leave out anything not shown, never guess. An email address at the agency's messaging domain is fine to keep.
 - Dates: "today", "tomorrow", "Saturday" are in Thailand time; work out the date yourself. Times are 24 hour (HH:MM).
 - Useful tables: customers, purchases (packages sold: visit_limit is the number of sessions, expires_on, cancelled), packages, privates (date, start_time, coach_id, status), classes (day 0 is Monday), checkins, staff, stays, rooms, shop_products, payments.
@@ -170,6 +172,23 @@ async function runAction(auth: string, user: ReturnType<typeof createClient>, a:
   if (a.action === "call_function" || a.action === "table_write" || a.action === "import_members") {
     const { data: f } = await admin.rpc("app_features");
     if ((f as Record<string, unknown> | null)?.ask_ai_all === false) return { ok: false, error: "Switched off in Settings, Features (Ask AI can do anything)." };
+  }
+  if (a.action === "tour_save") {
+    const p = (args.p && typeof args.p === "object") ? args.p as Record<string, unknown> : {};
+    const num = (v: unknown, d: number, lo: number, hi: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+    const types = (Array.isArray(p.types) ? p.types : []).filter((t) => t && typeof t === "object").map((t) => { const x = t as Record<string, unknown>;
+      return { name: String(x.name ?? "").slice(0, 120), price: num(x.price, 0, 0, 10000000), cost: num(x.cost, 0, 0, 10000000), note: String(x.note ?? "").slice(0, 200) }; }).filter((t) => t.name && t.price >= 20);
+    if (!String(p.name ?? "").trim() || !types.length) return { ok: false, error: "A tour needs a name and at least one ticket with a price." };
+    const nights = (Array.isArray(p.nights) ? p.nights : []).filter((n) => n && typeof n === "object").map((n) => { const x = n as Record<string, unknown>; return { day: num(x.day, 0, 0, 6), name: String(x.name ?? "").slice(0, 80), time: String(x.time ?? "").slice(0, 40) }; });
+    const row: Record<string, unknown> = { name: String(p.name).trim().slice(0, 160), category: p.category ? String(p.category).slice(0, 40) : null, venue: p.venue ? String(p.venue).slice(0, 160) : null,
+      about: p.about ? String(p.about).slice(0, 3000) : null, types, nights, max_disc: num(p.max_disc, 0, 0, 90), min_days: num(p.min_days, 1, 0, 60), max_qty: num(p.max_qty, 10, 1, 50),
+      active: p.active !== false, on_web: p.on_web === true };
+    const id = String(p.id ?? "").trim();
+    const q = id ? user.from("ticket_events").update(row).eq("id", id).select("id,name") : user.from("ticket_events").insert(row).select("id,name");
+    const { data, error } = await q;
+    if (error) return { ok: false, error: error.message };
+    if (!data?.length) return { ok: false, error: "That tour was not found." };
+    return { ok: true, result: (id ? "Changed " : "Added ") + data[0].name + (row.on_web ? ", on the website" : ", not on the website yet") };
   }
   if (a.action === "import_members") {
     const { data, error } = await user.rpc("import_members", { p_rows: args.p_rows ?? [], p_from: args.p_from ?? null, p_save: true });
@@ -288,6 +307,26 @@ Deno.serve(async (req) => {
       return json({ results: out });
     }
     if (!KEY()) return json({ error: "The AI is not set up yet." });
+    // the Add a tour form: read a rate sheet, contract, brochure or poster and fill in the form (nothing is saved here)
+    if (b.mode === "tour_read") {
+      const blocks: unknown[] = [];
+      for (const f of (Array.isArray(b.files) ? b.files : []).slice(0, 5)) blocks.push(...fileBlocks(f));
+      if (!blocks.length) return json({ error: "Add a PDF or a photo." });
+      blocks.push({ type: "text", text: "Read this and call fill_tours." + (b.current ? " The form already holds this tour; keep what the file does not change: " + JSON.stringify(b.current).slice(0, 4000) : "") });
+      const tool = { name: "fill_tours", description: "The tours found in the file, one per product the customer buys.", input_schema: { type: "object", properties: { tours: { type: "array", items: { type: "object", properties: {
+        name: { type: "string" }, category: { type: "string", enum: ["Boat trips", "Island tours", "Experiences", "Land tours", "Shows", "Fight nights", "Transfers", "Other"] }, venue: { type: "string", description: "The supplier" },
+        about: { type: "string", description: "For customers: what is included, times, pickup areas and times, age or height rules, what to bring, extras paid there. Short plain sentences. Never net prices or anything marked confidential." },
+        types: { type: "array", items: { type: "object", properties: { name: { type: "string" }, price: { type: "number", description: "Published or RRP price, THB" }, cost: { type: "number", description: "Net, what the business pays, THB; 0 if not given" }, note: { type: "string" } }, required: ["name", "price"] } },
+        nights: { type: "array", description: "Days it runs, only when it does not run every day", items: { type: "object", properties: { day: { type: "integer", description: "0 Monday to 6 Sunday" }, name: { type: "string" }, time: { type: "string" } }, required: ["day"] } },
+        max_disc: { type: "integer", description: "Largest whole percent off the price that keeps every ticket at or above the supplier's minimum selling price; 0 when none is given" },
+        min_days: { type: "integer", description: "Book at least this many days ahead; 0 allows today" } }, required: ["name", "types"] } } }, required: ["tours"] } };
+      const sys = "You read supplier rate sheets, contracts, brochures and posters for tours, shows, water parks and transfers, and fill in a form. Read every option. When the file gives both a published price and a net price, price is the published one and cost the net. Leave out anything not shown, never guess a price. Plain words, no dashes as punctuation.";
+      const r = await claude(sys, [{ role: "user", content: blocks }], false, [tool]);
+      const use = r.content.find((c) => c.type === "tool_use" && c.name === "fill_tours");
+      const tours = Array.isArray(use?.input?.tours) ? use!.input!.tours : [];
+      if (!tours.length) return json({ error: "No tour prices found in that file." });
+      return json({ tours });
+    }
     const messages = (Array.isArray(b.messages) ? b.messages : []).slice(-40);
     // the new message: text plus any files
     const last = messages[messages.length - 1];
