@@ -43,7 +43,13 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 .rmap{position:relative;overflow:hidden;aspect-ratio:4/3;max-height:72vh;border-radius:14px;background:var(--sunken);touch-action:none;user-select:none;cursor:grab}
 .rmapin{position:absolute;left:0;top:0;transform-origin:0 0;width:100%}.rmapin img{display:block;width:100%;height:auto}
 .rpin{position:absolute;transform:translate(-50%,-50%) scale(var(--inv,1));min-width:28px;height:28px;padding:0 8px;border-radius:14px;border:2px solid #fff;font:700 12px var(--body);color:#fff;background:var(--off);box-shadow:0 2px 6px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap}
-.rpin.idle{background:#2b2f36}.rpin.free{background:var(--ok)}.rpin.taken{background:var(--bad);cursor:default}.rpin.sel{background:#C98500;outline:3px solid #fff}
+.rpin.idle{background:#2b2f36}.rpin.free{background:var(--ok);animation:rpulse 1.6s ease-in-out infinite}.rpin.taken{background:var(--bad);cursor:default;opacity:.55}.rpin.off{opacity:.45}
+@keyframes rpulse{0%,100%{box-shadow:0 2px 6px rgba(0,0,0,.45),0 0 0 0 rgba(46,160,67,.7)}50%{box-shadow:0 2px 6px rgba(0,0,0,.45),0 0 0 10px rgba(46,160,67,0)}}
+@media (prefers-reduced-motion:reduce){.rpin.free{animation:none}}
+.steps3{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}.steps3 li{display:flex;gap:8px;align-items:flex-start;font-size:14px;line-height:1.35}.steps3 b{flex:0 0 26px;height:26px;border-radius:13px;background:var(--ok);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px}
+@media (max-width:640px){.steps3{grid-template-columns:1fr}}
+.mapwrap{position:relative}.mapcover{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);border-radius:14px;color:#fff;font-weight:700;font-size:18px;text-align:center;padding:20px;z-index:5;cursor:pointer}.mapcover[hidden]{display:none}
+.freebar{margin:12px 0;padding:14px;border-radius:12px;background:rgba(46,160,67,.1);border:2px solid var(--ok)}.freebar.none{background:rgba(180,40,40,.08);border-color:var(--bad)}.freebar h3{margin:0 0 8px;font-size:17px}.freebar .fchips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.freebar .fchip{border:0;border-radius:20px;padding:10px 14px;background:var(--ok);color:#fff;font-weight:700;font-size:14px;cursor:pointer}.freebar .fchip small{font-weight:400;opacity:.9;margin-left:6px}.rpin.sel{background:#C98500;outline:3px solid #fff}
 .key{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px;margin:8px 0}.dot{display:inline-block;width:12px;height:12px;border-radius:6px;margin-right:5px;vertical-align:-1px}
 .ctl{display:flex;gap:6px}.ctl .btn{min-height:38px;padding:6px 12px}
 .groups{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
@@ -162,7 +168,7 @@ footer{max-width:980px;margin:0 auto;padding:20px 16px 40px;color:var(--muted);f
 <main>
   <section class="card" id="step-dates">
     <h2>Pick your dates, pick your room</h2>
-    <p class="sub">Type your dates and the map shows which bungalows are free (green) and taken (red). Tap a green room to book it.</p>
+    <ol class="steps3"><li><b>1</b><span>Choose the day you arrive and the day you leave.</span></li><li><b>2</b><span>Rooms in <strong>green</strong> are free. Tap one on the map, or pick from the list.</span></li><li><b>3</b><span>Add training, meals or spa if you like, then book.</span></li></ol>
     <form class="dates" id="dates" novalidate>
       <label>Arrive<input type="date" id="from" required></label>
       <label>Leave<input type="date" id="to" required></label>
@@ -170,7 +176,8 @@ footer{max-width:980px;margin:0 auto;padding:20px 16px 40px;color:var(--muted);f
     </form>
     <p class="sub" id="seasons"></p>
     <p class="err" id="derr" role="alert" hidden></p>
-    <div id="map"></div>
+    <div class="freebar" id="freebar" hidden></div>
+    <div class="mapwrap"><div id="map"></div><div class="mapcover" id="mapcover">Choose your dates above first.<br>Then the free rooms turn green.</div></div>
     <p id="rinfo" aria-live="polite"></p>
   </section>
 
@@ -389,12 +396,22 @@ function mapView(onPick){
     hint.textContent=msg; }
   return {node:node,update:update};
 }
-function paintMap(){ if(!MAP) return;
+function paintMap(){ var cv=$('mapcover'); if(cv) cv.hidden=!!Q; if(!MAP) return;
   if(!Q){ MAP.update(function(){ return 'idle'; },'Type your dates to see which rooms are free.'); return; }
   MAP.update(function(rid){ var r=Q.rooms.filter(function(x){ return x.id===rid; })[0]; if(!r) return 'off'; return pick&&pick.id===rid?'sel':(r.state==='free'?'free':r.state==='off'?'off':'taken'); },'Tap a green room. Pinch or use + to zoom.'); }
 function mapPick(rid,s){ if(s==='idle'){ $('derr').textContent='Type your arrive and leave dates first, then tap a green room.'; $('derr').hidden=false; $($('from').value?'to':'from').focus(); return; }
   if(s==='free'||s==='sel') choose(rid); }
 
+/* a plain list of the free rooms above the map: tap one to choose it */
+function freeBar(){ var fb=$('freebar'); if(!fb) return; fb.innerHTML=''; if(!Q){ fb.hidden=true; return; }
+  var fr=Q.rooms.filter(function(r){ return r.state==='free'; });
+  if(!fr.length){ fb.className='freebar none'; fb.appendChild(el('h3',null,'Sorry, every room is taken for those dates.')); fb.appendChild(el('span',null,'Try other dates, or message us on WhatsApp and we will help.')); fb.hidden=false; return; }
+  fb.className='freebar'; fb.appendChild(el('h3',null,fr.length===1?'Good news: 1 room is free for your dates':'Good news: '+fr.length+' rooms are free for your dates'));
+  fb.appendChild(el('span',null,'Tap a room below to choose it, or tap a green room on the map.'));
+  fb.appendChild(el('div',{cls:'fchips'},fr.map(function(r){ var rr=room(r.id), g=(INFO.groups||[]).filter(function(x){ return x.id===r.group; })[0];
+    return el('button',{type:'button',cls:'fchip',onclick:function(){ choose(r.id); }},short(rr?rr.name:r.id),g&&g.name?el('small',null,String(g.name).replace(/^[A-Z][0-9]+, /,'')):null); })));
+  fb.appendChild(el('button',{type:'button',cls:'btn',onclick:function(){ $('step-rooms').scrollIntoView({behavior:'smooth',block:'start'}); }},'See all rooms and prices'));
+  fb.hidden=false; }
 function seasonLine(){ var s=(INFO.seasons||[]).filter(function(x){ return !x.base&&(x.ranges||[]).length; });
   $('seasons').textContent=s.length?'Prices change with the season: '+s.map(function(x){ return x.name+' '+x.ranges.map(function(r){ return md(r.from)+' to '+md(r.to); }).join(' and '); }).join('. ')+'. Other dates are '+((INFO.seasons.filter(function(x){ return x.base; })[0]||{}).name||'Low')+' season.':''; }
 
@@ -406,7 +423,7 @@ function render(){
   /* long stays: point to the monthly prices when they are close */
   var mn=INFO.month_nights||28, mins=(INFO.groups||[]).map(function(g){ return g.month; }).filter(Boolean);
   if(free&&mins.length&&Q.nights<mn&&Q.nights>=10) $('rinfo').textContent+=' Stay '+mn+' nights or more for our monthly prices, from '+thb(Math.min.apply(null,mins))+' a month.';
-  paintMap();
+  paintMap(); freeBar();
   var gs=$('groups'); gs.innerHTML='';
   (INFO.groups||[]).forEach(function(g){ var rs=byG[g.id]||[], fr=rs.filter(function(r){ return r.state==='free'; }); if(!rs.length) return;
     var q=fr[0], parts=[];
@@ -592,6 +609,7 @@ function quote(scroll){ var f=$('from').value,t=$('to').value; $('derr').hidden=
   var my=++asked; $('rinfo').textContent='Checking which rooms are free.';
   call({mode:'quote',from:f,to:t}).then(function(d){ if(my!==asked) return; Q=d; var want=qp.get('room'); if(want){ qp.delete('room'); setTimeout(function(){ choose(want); },0); } T('stay_dates',d.nights+' night'+(d.nights===1?'':'s')); T('stay_search',d.from+'|'+d.to+'|'+d.rooms.filter(function(x){ return x.state==='free'; }).length+'|'+d.rooms.filter(function(x){ return x.state!=='off'; }).length); if(!d.rooms.some(function(x){ return x.state==='free'; })) T('stay_full',d.from); show('step-rooms',true); render(); if(scroll) $('map').scrollIntoView({behavior:'smooth',block:'start'}); try{ history.replaceState(null,'','?from='+f+'&to='+t); }catch(x){} })
     .catch(function(x){ if(my!==asked) return; Q=null; paintMap(); $('rinfo').textContent=''; show('step-rooms',false); $('derr').textContent=x.message; $('derr').hidden=false; }); }
+$('mapcover').addEventListener('click',function(){ $('from').focus(); });
 $('dates').addEventListener('submit',function(e){ e.preventDefault(); quote(true); });
 $('from').addEventListener('change',function(){ if($('from').value){ if(!$('to').value||$('to').value<=$('from').value) $('to').value=addDays($('from').value,3); $('to').min=addDays($('from').value,1); } quote(false); });
 $('to').addEventListener('change',function(){ quote(false); });
