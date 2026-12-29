@@ -1192,6 +1192,7 @@ var FEATURES=[
   {k:'nav_back',g:'Team',n:'Back button goes to the last page',d:'The phone and browser Back button goes back through the pages you opened in the app, like any app: back from a customer to the list, from a chat to the chats. Back first closes an open form or pop-up. Off: Back leaves the app. The front desk check in screen never goes back.',def:true},
   {k:'web_to_wa',g:'Messages',n:'Website chats move to WhatsApp',d:'When a website visitor has left and gave a phone number, your reply in their chat moves the chat to WhatsApp and goes to their WhatsApp, and their answers come back into the same chat. Replies more than 24 hours after their last WhatsApp message go as a short approved WhatsApp message with your words inside (WhatsApp checks it once, usually within minutes), so you can always reply.',def:false},
   {k:'priv_instant',g:'Training',n:'Customers book privates straight away',d:'A private booked in the app is confirmed straight away when the coach, or any free coach, is free at that time. No waiting for the coach or the front desk. Off: every booking is a request someone confirms.',tabs:[],def:false,spa:false},
+  {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
   {k:'priv_self_move',g:'Training',n:'Customers move their own privates',d:'Customers move a confirmed private themselves to another time their coach is free, up to a set number of hours before it starts (Privates, Booking rules, 3 hours unless you change it). Closer than that the app asks them to message you. Off: they ask to move and a manager authorizes it.',tabs:[],def:false,spa:false},
   {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
@@ -1300,7 +1301,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=284; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=285; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -2499,7 +2500,7 @@ function claimsSection(){
       btn('Not received',function(){ run(sb.rpc('pay_claim_decide',{p_id:c.id,p_ok:false}).then(must).then(loadClaims),'Marked as not received.'); },'small')]}; }),''));
 }
 /* new things the desk should know about: app sign ups, first app sign ins, packages sold, stays booked */
-var NOTI=null, NOTK={signup:['New customer','ok'],first_signin:['First sign in','ok'],package:['Muay Thai package','warn'],stay:['Resort stay','warn'],refund:['Refund','bad'],shop:['Website shop order','bad'],prearrival:['Ready for camp','ok'],pangea_service:['Spa plan','ok'],partner:['Partner application','ok'],chat_report:['Reported message','bad']};
+var NOTI=null, NOTK={headcount:['Head count','warn'],signup:['New customer','ok'],first_signin:['First sign in','ok'],package:['Muay Thai package','warn'],stay:['Resort stay','warn'],refund:['Refund','bad'],shop:['Website shop order','bad'],prearrival:['Ready for camp','ok'],pangea_service:['Spa plan','ok'],partner:['Partner application','ok'],chat_report:['Reported message','bad']};
 function seesNotices(){ return !!me&&['manager','front_desk','resort'].indexOf(me.role)>=0; }
 function loadNotices(){ if(!seesNotices()) return Promise.resolve(); return sb.rpc('notices_list').then(function(r){ if(r.error) return; var d=Array.isArray(r.data)?r.data:[]; var ch=JSON.stringify(d)!==JSON.stringify(NOTI); NOTI=d; if(ch&&!document.querySelector('dialog[open]')) schedule(); },function(){}); }
 setInterval(function(){ if(allReady&&seesNotices()&&!CU&&document.visibilityState!=='hidden') loadNotices(); },30000);
@@ -2520,7 +2521,7 @@ function noticesBox(kinds){
   return section('New ('+list.length+')',list.length>1?btn('Clear all',function(){ if(kinds) list.forEach(function(n){ noticeDone(n.id); }); else noticeDone(null); },'small'):null,
     cards(list.map(function(n){ var k=NOTK[n.kind]||['New'];
       return {when:actAge(n.at)+' ago',right:chip(k[0],k[1]),title:h('b',null,n.title),note:n.detail||null,
-        act:[n.customer_id||n.ref_id?btn(n.kind==='stay'?'Open stay':n.kind==='partner'?'Open application':'Open customer',function(){ noticeOpen(n); },'primary small'):null,btn('Seen',function(){ noticeDone(n.id); },'small')]}; }),''));
+        act:[(n.customer_id||n.ref_id)&&n.kind!=='headcount'?btn(n.kind==='stay'?'Open stay':n.kind==='partner'?'Open application':'Open customer',function(){ noticeOpen(n); },'primary small'):null,btn('Seen',function(){ noticeDone(n.id); },'small')]}; }),''));
 }
 function newTag(c){ return c&&c.seen_at===null&&!c.is_agency?h('i',{class:'newcu'},' New customer'):null; }
 function ackCustomer(id){
@@ -11597,7 +11598,7 @@ function checkinsDay(today,todayEntries){
   var go=function(n){ var x=addDays(d,n); ui.ciDay=x>=today?null:x; schedule(); };
   var nav=h('div',{class:'row'},btn('Earlier day',function(){ go(-1); },'small'+(d>addDays(today,-59)?'':' hide')),h('b',null,isToday?'Today':fmtDate(d)),
     !isToday?btn('Later day',function(){ go(1); },'small'):null,!isToday?btn('Back to today',function(){ ui.ciDay=null; schedule(); },'small'):null);
-  var by={}, order=[]; list.forEach(function(e){ var k=entryWhat(e)||'Other'; if(!by[k]){ by[k]=0; order.push(k); } by[k]++; });
+  var by={}, order=[], hc=featOn('class_headcount'); list.forEach(function(e){ var k=entryWhat(e)||'Other'; if(!by[k]){ by[k]=0; order.push(k); } by[k]+=1+(hc?Number(e.extra)||0:0); });
   order.sort();
   return section(isToday?'Checked in today':'Checked in on '+fmtDate(d),nav,h('div',null,
     order.length?h('div',{class:'row wrap',style:'margin-bottom:8px'},order.map(function(k){ return chip(k+': '+by[k]); })):null,
@@ -11606,9 +11607,15 @@ function checkinsDay(today,todayEntries){
       {label:'Customer',cell:function(e){return linkBtn(nameOf('customers',e.customer_id),function(){ openCustomer(e.customer_id); });}},
       {label:'For',cell:entryWhat},
       {label:'Package',cell:function(e){ var p=byId('purchases',e.purchase_id); return p?p.package_name:''; }},
-      {label:'',cell:function(e){return isToday?btn('Undo',function(){ undoCheckIn(e); },'small'):null;}}],
+      hc?{label:'With them',cell:function(e){ var n=Number(e.extra)||0; return isToday&&e.class_id?btn(n?'+'+n+' people':'Add people',function(){ ciExtra(e); },'small'):(n?'+'+n:''); }}:null,
+      {label:'',cell:function(e){return isToday?btn('Undo',function(){ undoCheckIn(e); },'small'):null;}}].filter(Boolean),
       isToday?list.slice().reverse():list.slice().sort(function(a,b){ var x=entryWhat(a), y=entryWhat(b); return x<y?-1:x>y?1:(a.time<b.time?-1:1); }),
       isToday?'Nobody has checked in yet today. Search for a customer above to check in the first one.':'Nobody checked in on this day.'))); }
+/* a group checked in as one: the lead plus people with them, so the class head count is right (feature class_headcount) */
+function ciExtra(e){ openForm({title:'People with '+nameOf('customers',e.customer_id),saveLabel:'Save',values:{extra:String(Number(e.extra)||0)},fields:[
+    {key:'extra',label:'How many people came with them?',type:'number',hint:'For a group: check in one person and put the others here. A group of 4 is 3 with them. They count in the class head count. Make sure all of them have paid.'}],
+    onSave:function(v){ var n=Math.round(Number(v.extra)||0); if(n<0||n>30) return 'Between 0 and 30.';
+      return sb.rpc('checkin_set_extra',{p_checkin:e.key,p_extra:n}).then(must).then(function(){ return reload('checkin_days'); }); },doneMsg:'Saved.'}); }
 function vToday(){
   var day=ymd(new Date()), wd=(new Date().getDay()+6)%7;
   var entries=entriesOf(day), todays=sortBy(S.classes.filter(function(c){return Number(c.day)===wd&&!classOff(c,day);}),'time');
@@ -13567,7 +13574,7 @@ function reload(col){
       var d=must(res)||[]; rowsAll=rowsAll.concat(d); return d.length===1000&&from<20000?page(from+1000):rowsAll; }); }
     return page(0).then(function(all){
       all.reverse();
-      var by={}; all.forEach(function(r){ (by[r.day]=by[r.day]||[]).push({key:r.id,customer_id:r.customer_id,purchase_id:r.purchase_id,class_id:r.class_id,facility:r.facility,counted:r.counted,time:bkkTime(r.checked_in_at)}); });
+      var by={}; all.forEach(function(r){ (by[r.day]=by[r.day]||[]).push({key:r.id,customer_id:r.customer_id,purchase_id:r.purchase_id,class_id:r.class_id,facility:r.facility,counted:r.counted,extra:Number(r.extra)||0,time:bkkTime(r.checked_in_at)}); });
       S.checkin_days=Object.keys(by).sort().map(function(d){ return {id:d,entries:by[d]}; }); schedule(); });
   }
   /* every list in pages of 1,000 (the most the database sends at once), so a growing business never loses rows */
@@ -13635,6 +13642,25 @@ function loadCoach(){ lastLoad=Date.now(); return sb.rpc('coach_home').then(func
 function coachDo(fn,args,okMsg){ sb.rpc(fn,args).then(must).then(loadCoach).then(function(){ if(okMsg) toast(okMsg); },function(e){ toast(coErr(e)); }); }
 function coForm(spec){ spec.cancelLabel=C('cancel'); spec.needMsg=C('need'); var save=spec.onSave;
   spec.onSave=function(v){ var r=save(v); return r&&r.then?r.catch(function(e){ throw {plain:true,message:coErr(e)}; }):r; }; openForm(spec); }
+/* class head count for coaches (feature class_headcount): how many should be in each class today, who, and Count does not match tells the front desk */
+var HCT={list:null,at:0,busy:false,open:{}};
+function hcLoad(){ HCT.busy=true; return sb.rpc('headcount_today').then(must).then(function(d){ HCT.list=d||[]; HCT.at=Date.now(); HCT.busy=false; schedule(); },function(){ HCT.busy=false; HCT.at=Date.now(); }); }
+function coHeadcount(){
+  if(!featOn('class_headcount')) return null;
+  if(!HCT.busy&&Date.now()-HCT.at>60000) hcLoad();
+  var th=coLang()==='th', l=HCT.list; if(!l||!l.length) return null;
+  return section(th?'นับจำนวนคนในคลาส':'Head count',btn(th?'รีเฟรช':'Refresh',hcLoad,'small'),cards(l.map(function(c){ var open=HCT.open[c.id];
+    var names=(c.people||[]).map(function(x){ return x.name+(x.extra?' +'+x.extra:''); });
+    return {when:c.time,title:c.title,right:h('b',{style:'font-size:1.4em'},String(c.expected)),
+      note:(th?'ควรมี '+c.expected+' คนในคลาส (เช็คอินแล้ว)':c.expected+' should be in the class (checked in)')+(open&&names.length?': '+names.join(', '):''),
+      act:h('div',{class:'row wrap'},names.length?btn(open?(th?'ซ่อนชื่อ':'Hide names'):(th?'ดูชื่อ':'Who'),function(){ HCT.open[c.id]=!open; schedule(); },'small'):null,
+        btn(th?'จำนวนไม่ตรง':'Count does not match',function(){ hcReport(c); },'small'))}; }),''));
+}
+function hcReport(c){ var th=coLang()==='th';
+  coForm({title:(th?'นับได้กี่คน: ':'How many did you count: ')+c.time+' '+c.title,saveLabel:th?'แจ้งเคาน์เตอร์':'Tell the front desk',doneMsg:th?'แจ้งเคาน์เตอร์แล้ว':'The front desk has been told.',fields:[
+    {key:'n',label:th?'จำนวนคนที่นับได้ในคลาส':'People you counted in the class',type:'number',required:true,hint:th?'เช็คอินแล้ว '+c.expected+' คน':c.expected+' are checked in.'}],
+    onSave:function(v){ var n=Math.round(Number(v.n)); if(!(n>=0)) return th?'ใส่ตัวเลข':'Type a number.';
+      return sb.rpc('headcount_report',{p_class:c.id,p_counted:n}).then(must).then(hcLoad); }}); }
 function coachAskMove(p){
   coForm({title:C('mvTitle'),saveLabel:C('mvSave'),doneMsg:C('sent'),values:{date:p.date,time:p.time},fields:[
     {key:'date',label:C('mvDate'),type:'date',required:true},
@@ -13815,6 +13841,7 @@ function vMine(){
       h('span',null,h('b',null,thb(sum(doneP))||'0 THB'),C('lastMonth'))),
     (CO.requests||[]).length?section(hT('req'),null,cards(coachReqCards(),'')):null,
     section(C('today'),btn(C('bkNow'),coachBookPrivate,'primary small'),cards(todayItems,C('nothingToday'))),
+    coHeadcount(),
     asks.length?section(C('asks'),null,cards(asks.map(function(p){
       return {when:when(p),title:p.customer,note:C('wants')+' '+coDate(p.reschedule.date)+' '+(p.reschedule.time||'')+(p.reschedule.note?'. '+p.reschedule.note:''),act:h('div',{class:'row'},
         btn(C('agree'),function(){ coachDo('coach_answer_move',{p_private:p.id,p_agree:true},C('sentMgr')); },'primary small'),
