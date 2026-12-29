@@ -1301,7 +1301,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=285; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=286; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -2225,11 +2225,12 @@ function deskSell(c,name){
   var needContact=!c||!c.email||!c.phone, firstG=grp[0]||null, firstO=other[0]||null;
   function priceOf(get){ var w=get('what');
     if(w==='private') return privPrice*((Number(get('minutes'))||60)/60);
-    if(w==='group'){ var k=byId('packages',get('g_pack')); return k?k.price_thb:0; }
+    if(w==='group'){ var k=byId('packages',get('g_pack')); return k?k.price_thb*grpN(get):0; }
     if(get('o_pack')==='custom') return Number(get('o_price'))||0;
     var k2=byId('packages',get('o_pack')); return k2?k2.price_thb:0; }
-  var px=pxFields('price_thb',{base:privPrice});
-  function whatShow(w,show){ ['coach_id','time','minutes'].forEach(function(k){ show(k,w==='private'); }); ['g_pack','target'].forEach(function(k){ show(k,w==='group'); });
+  var px=pxFields('price_thb',{base:privPrice}), hcOn=featOn('class_headcount');
+  function grpN(get){ return hcOn?Math.max(1,Math.min(31,Math.round(Number(get('people'))||1))):1; }
+  function whatShow(w,show){ ['coach_id','time','minutes'].forEach(function(k){ show(k,w==='private'); }); ['g_pack','target'].concat(hcOn?['people']:[]).forEach(function(k){ show(k,w==='group'); });
     show('o_pack',w==='other'); }
   var contact=(c?(needContact?ncFields(false).filter(function(f){ return f.key!=='nc_no'; }):[]):ncFields(false)).map(function(f){ f=Object.assign({},f);
     if(f.key==='nc_email') f.hint='Needed: for the app, receipts and offers.'; if(f.key==='nc_phone') f.hint='Needed. Without the country code, for example 81 234 5678.'; if(f.key==='nc_contact') f.hint='Needed.'; return f; });
@@ -2244,18 +2245,19 @@ function deskSell(c,name){
       {key:'time',label:'Start time',type:'time'},
       {key:'minutes',label:'How long',type:'select',options:[['30','30 minutes'],['60','1 hour'],['90','1 hour 30'],['120','2 hours']],onChange:function(v,set,get,o,show){ set('price_thb',priceOf(get)); px.re(set,get,show); }},
       {key:'g_pack',label:'Package',type:'select',hide:true,options:grp.map(function(k){ return [k.id,k.name+' ('+thb(k.price_thb)+')']; }),onChange:function(v,set,get,o,show){ set('price_thb',priceOf(get)); px.re(set,get,show); }},
+      hcOn?{key:'people',label:'How many people?',type:'number',hide:true,def:'1',hint:'A group in a rush: put one name and how many they are. They pay for all and all count in the class. Only the one name and no email or phone needed when it is more than 1.',onChange:function(v,set,get,o,show){ set('price_thb',priceOf(get)); px.re(set,get,show); }}:null,
       {key:'target',label:'Check in for',type:'select',hide:true,options:targets},
       {key:'o_pack',label:'What',type:'select',hide:true,options:other.map(function(k){ return [k.id,k.name+' ('+thb(k.price_thb)+')']; }).concat([['custom','Something not in the list (type it)']]),
         onChange:function(v,set,get,o,show){ show('o_what',v==='custom'); if(v!=='custom') set('price_thb',priceOf(get)); px.re(set,get,show); }},
       {key:'o_what',label:'What they bought',hide:true,hint:'For example: Hand wraps, a drink, a day pass.'},
       {key:'price_thb',label:'Price (THB)',type:'number',required:true,onChange:function(v,set,get,o,show){ px.re(set,get,show); }},
-      {key:'method',label:'Paid by',type:'select',options:payList(PAYOPTS),onChange:function(v,set,get,o,show){ px.method(v,set,get,show); }}].concat(px.fields)),
+      {key:'method',label:'Paid by',type:'select',options:payList(PAYOPTS),onChange:function(v,set,get,o,show){ px.method(v,set,get,show); }}].concat(px.fields).filter(Boolean)),
     onSave:function(v){
       if(v.coach_id==='none') v.coach_id='';
-      var w=v.what, x=pxOf(v), base=Math.round(Number(v.price_thb)||0);
+      var w=v.what, x=pxOf(v), base=Math.round(Number(v.price_thb)||0), gn=w==='group'?grpN(function(k){ return v[k]; }):1;
       if(base<0) return 'Check the price.';
-      if(!c){ if(!String(v.name||'').trim()||String(v.name).trim().indexOf(' ')<0) return 'Write their full name: first and last name.'; }
-      if(needContact&&featOn('new_cust_details')){ if(!String(v.nc_email||'').trim()&&!(c&&c.email)) return 'Add their email.'; if(!String(v.nc_phone||'').trim()&&!(c&&c.phone)) return 'Add their phone number.'; }
+      if(!c){ if(!String(v.name||'').trim()) return 'Write their name.'; if(gn<2&&String(v.name).trim().indexOf(' ')<0) return 'Write their full name: first and last name.'; }
+      if(needContact&&featOn('new_cust_details')&&gn<2){ if(!String(v.nc_email||'').trim()&&!(c&&c.email)) return 'Add their email.'; if(!String(v.nc_phone||'').trim()&&!(c&&c.phone)) return 'Add their phone number.'; }
       if(w==='private'&&v.coach_id){ var busy=coachBusy(v.coach_id,day,v.time,null,Number(v.minutes)||60); if(busy) return busy+' Pick another coach or Not decided yet.'; }
       if(w==='other'&&v.o_pack==='custom'&&!String(v.o_what||'').trim()) return 'Write what they bought.';
       var cidP;
@@ -2271,7 +2273,7 @@ function deskSell(c,name){
         }
         var k=w==='group'?byId('packages',v.g_pack):(v.o_pack==='custom'?null:byId('packages',v.o_pack));
         if(w==='group'&&!k) throw {plain:true,message:'Choose a package.'};
-        var pr={customer_id:cid,package_id:k?k.id:null,package_name:k?k.name:String(v.o_what).trim().slice(0,120),price_thb:base+x.fee+x.tax,fee_thb:x.fee,tax_thb:x.tax,price_group:'standard',paid:true,method:v.method,
+        var pr={customer_id:cid,package_id:k?k.id:null,package_name:k?k.name+(gn>1?', group of '+gn:''):String(v.o_what).trim().slice(0,120),price_thb:base+x.fee+x.tax,fee_thb:x.fee,tax_thb:x.tax,price_group:'standard',paid:true,method:v.method,
           source_id:direct?direct.id:null,purchased_on:day,covers:k?(k.covers||null):null,times:k?(k.times||null):null,class_limit:k?(k.class_limit||null):null,classes_left:k?(k.class_limit||null):null,
           per_week_limit:k?(k.per_week_limit||null):null,duration_days:k?(k.duration_days||null):null,start_by:k&&k.start_within_days?addDays(day,k.start_within_days):null,starts_on:null,expires_on:null};
         if(k&&k.clock==='purchase') Object.assign(pr,startPurchase(pr,day));
@@ -2279,7 +2281,7 @@ function deskSell(c,name){
         return sb.from('purchases').insert(toRow('purchases',pr,true)).select('id').single().then(must).then(function(r){
           if(w!=='group'||!v.target) return null; var t=v.target.slice(2), cls=v.target.charAt(0)==='c';
           /* the sale is saved: a check in problem is only told, so nobody sells it twice */
-          return sb.rpc('check_in',{p_customer:cid,p_purchase:r.id,p_class:cls?t:null,p_facility:cls?null:t}).then(must).then(function(){ return 'in'; },function(e){ return 'Sold and paid, but not checked in: '+errText(e); });
+          return sb.rpc('check_in',{p_customer:cid,p_purchase:r.id,p_class:cls?t:null,p_facility:cls?null:t}).then(must).then(function(ckId){ return gn>1&&ckId?sb.rpc('checkin_set_extra',{p_checkin:ckId,p_extra:gn-1}).then(must).then(function(){ return reload('checkin_days'); }).then(function(){ return 'in'; }):'in'; },function(e){ return 'Sold and paid, but not checked in: '+errText(e); });
         }).then(function(ci){ return Promise.all([reload('purchases'),reload('customers')]).then(function(){ setTimeout(function(){ toast(typeof ci==='string'&&ci!=='in'?ci:(ci==='in'?'Sold and checked in.':'Sold and paid.')); },60); }); });
       });
     }});
@@ -2303,10 +2305,11 @@ function walkIn(name,target){
     .concat(FACILITIES.map(function(f){ return ['f:'+f,f]; }));
   targets.push(['','Do not check in yet']);
   var tdef=target?(target.kind==='class'?'c:'+target.id:'f:'+target.name):(targets[0]?targets[0][0]:'');
+  var hcOn=featOn('class_headcount'); function wn(get){ return hcOn?Math.max(1,Math.min(31,Math.round(Number(get('people'))||1))):1; }
   function priceFor2(get){
     var k=byId('packages',get('package_id')), sId=get('source_id'), s=byId('sources',sId); if(!k) return null;
-    if(!s||/^direct$/i.test(s.name)) return k.price_thb;
-    var last=lastSourcePrice(sId,k.id); return last!=null?last:null;
+    if(!s||/^direct$/i.test(s.name)) return k.price_thb*wn(get);
+    var last=lastSourcePrice(sId,k.id); return last!=null?last*wn(get):null;
   }
   function payFor(sId){ var s=byId('sources',sId); return s&&!/^direct$/i.test(s.name)?'agent':'cash'; }
   var px=pxFields('price_thb',{base:first.price_thb});
@@ -2318,10 +2321,11 @@ function walkIn(name,target){
       onChange:function(v,set,get,o,show){ set('price_thb',priceFor2(get)); set('method',payFor(v)); px.method(get('method'),set,get,show); px.re(set,get,show); }},
     {key:'package_id',label:'Package',type:'select',options:ordered.map(function(k){ return [k.id,k.name+' ('+thb(k.price_thb)+')']; }),def:first.id,
       onChange:function(v,set,get,o,show){ set('price_thb',priceFor2(get)); px.re(set,get,show); }},
+    hcOn?{key:'people',label:'How many people?',type:'number',def:'1',hint:'A group: one name and how many they are. They pay for all and all count in the class.',onChange:function(v,set,get,o,show){ set('price_thb',priceFor2(get)); px.re(set,get,show); }}:null,
     {key:'price_thb',label:'Price you receive (THB)',type:'number',required:true,def:first.price_thb,
       hint:'For an agency, what they pay you after their cut. The app remembers it for next time.',onChange:function(v,set,get,o,show){ px.re(set,get,show); }},
     {key:'method',label:'Paid by',type:'select',def:'cash',options:payList(PAYOPTS),onChange:function(v,set,get,o,show){ px.method(v,set,get,show); }}].concat(px.fields,[
-    {key:'target',label:'Check in for',type:'select',options:targets,def:tdef}])),
+    {key:'target',label:'Check in for',type:'select',options:targets,def:tdef}]).filter(Boolean)),
     onSave:function(v){
       var k=byId('packages',v.package_id); if(!k) return 'Choose a package.';
       var x=pxOf(v); v.price_thb=Math.round(Number(v.price_thb)||0)+x.fee+x.tax;
@@ -2329,7 +2333,7 @@ function walkIn(name,target){
       var cid=null, pid=null;
       return ncSave(nr).then(function(id){
         cid=id;
-        var p={customer_id:cid,package_id:k.id,package_name:k.name,price_thb:v.price_thb,fee_thb:x.fee,tax_thb:x.tax,price_group:'standard',paid:true,method:v.method,source_id:v.source_id||null,purchased_on:day,
+        var gN=wn(function(kk){ return v[kk]; }); var p={customer_id:cid,package_id:k.id,package_name:k.name+(gN>1?', group of '+gN:''),price_thb:v.price_thb,fee_thb:x.fee,tax_thb:x.tax,price_group:'standard',paid:true,method:v.method,source_id:v.source_id||null,purchased_on:day,
           covers:k.covers||null,times:k.times||null,class_limit:k.class_limit||null,classes_left:k.class_limit||null,per_week_limit:k.per_week_limit||null,duration_days:k.duration_days||null,
           start_by:k.start_within_days?addDays(day,k.start_within_days):null,starts_on:null,expires_on:null};
         if(k.clock==='purchase') Object.assign(p,startPurchase(p,day));
@@ -2337,7 +2341,8 @@ function walkIn(name,target){
       }).then(function(d){
         pid=d.id; if(!v.target) return null;
         var t=v.target.slice(2), cls=v.target.charAt(0)==='c';
-        return sb.rpc('check_in',{p_customer:cid,p_purchase:pid,p_class:cls?t:null,p_facility:cls?null:t}).then(must);
+        var n=wn(function(k){ return v[k]; });
+        return sb.rpc('check_in',{p_customer:cid,p_purchase:pid,p_class:cls?t:null,p_facility:cls?null:t}).then(must).then(function(ckId){ return n>1&&ckId?sb.rpc('checkin_set_extra',{p_checkin:ckId,p_extra:n-1}).then(must):null; });
       }).catch(function(e){
         if(cid) { Promise.all([reload('customers'),reload('purchases')]); throw {plain:true,message:(pid?'Sold, but not checked in: ':'')+((e&&e.message)||'Try again.')+(pid?' Find them in the search to check in.':'')}; }
         throw e;
