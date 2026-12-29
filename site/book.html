@@ -737,6 +737,8 @@ call({mode:'info'}).then(function(d){ INFO=d; tour360();
 var DEF=[['stay_g1.jpg','The bungalows'],['stay_g2.webp','A bungalow bedroom'],['stay_g3.jpg','Inside a bungalow'],['stay_g4.jpg','Inside a bungalow'],['stay_g5.jpg','Around the resort'],['stay_g6.jpg','The lake']]
   .map(function(x){ return {url:'https://jijnshwduhgegacfvpkh.supabase.co/storage/v1/object/public/promos/site/default/'+x[0],caption:x[1]}; });
 var OK=/^https:\/\/jijnshwduhgegacfvpkh\.supabase\.co\/storage\/v1\/object\/public\/promos\/site\//;
+/* Supabase resizes on the fly: small photos for the grid, bigger for the full view, never the original upload */
+function sz(u,w){ return String(u||'').replace('/storage/v1/object/public/','/storage/v1/render/image/public/')+'?width='+w+'&quality=72'; }
 function ytId(u){ var m=String(u||'').match(/^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/); return m?m[1]:null; }
 function draw(list,video){
   var g=document.getElementById('gallery'); g.innerHTML='';
@@ -750,11 +752,11 @@ function draw(list,video){
       lb.querySelector('.nx').onclick=function(){ open((at+1)%list.length); };
       lb.addEventListener('click',function(e){ if(e.target===lb||e.target.className==='wrapi') lb.close(); });
       lb.addEventListener('keydown',function(e){ if(e.key==='ArrowLeft') open((at-1+list.length)%list.length); if(e.key==='ArrowRight') open((at+1)%list.length); }); }
-    var p=list[i]; lb.querySelector('img').src=p.url; lb.querySelector('img').alt=p.caption||'Pangea Resort'; lb.querySelector('.cap').textContent=p.caption||'';
+    var p=list[i]; lb.querySelector('img').src=sz(p.url,1600); lb.querySelector('img').alt=p.caption||'Pangea Resort'; lb.querySelector('.cap').textContent=p.caption||'';
     lb.querySelector('.pv').hidden=lb.querySelector('.nx').hidden=list.length<2;
     if(!lb.open) lb.showModal(); }
   list.forEach(function(p,i){ var b=document.createElement('button'); b.type='button'; b.setAttribute('aria-label','Open photo: '+(p.caption||'Pangea Resort'));
-    var im=document.createElement('img'); im.src=p.url; im.alt=p.caption||'Pangea Resort'; im.loading=i<3?'eager':'lazy'; b.appendChild(im); b.onclick=function(){ open(i); }; g.appendChild(b); });
+    var im=document.createElement('img'); im.src=sz(p.url,600); im.decoding='async'; im.alt=p.caption||'Pangea Resort'; im.loading=i<3?'eager':'lazy'; b.appendChild(im); b.onclick=function(){ open(i); }; g.appendChild(b); });
   g.hidden=!list.length;
   var v=document.getElementById('video'), id=ytId(video);
   if(id){ v.innerHTML=''; var f=document.createElement('iframe'); f.src='https://www.youtube-nocookie.com/embed/'+id+'?rel=0'; f.title='Video tour of Pangea Resort'; f.setAttribute('allow','accelerometer; gyroscope; encrypted-media; picture-in-picture; fullscreen; xr-spatial-tracking'); f.loading='lazy';
