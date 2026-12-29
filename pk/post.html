@@ -43,7 +43,7 @@
     <div><img class="flogo" src="../icons/icon-192.png" alt="Phuket King Muay Thai" loading="lazy"><p style="margin:0;opacity:.75">Work hard. Fight easy. Recover properly. Live fully.</p></div>
     <div><h4>Phuket King</h4><a href="about.html">About us</a><a href="index.html#training">Training</a><a href="prices.html">Prices</a><a href="index.html#schedule">Schedule</a><a href="index.html#coaches">Coaches</a><a href="wellness.html">Wellness and recovery</a><a href="../book.html">Stay at Pangea</a><a href="dtv.html">DTV Visa</a></div>
     <div><h4>More</h4><a href="muay-thai-phuket.html">Muay Thai in Phuket</a><a href="beginners-muay-thai.html">Beginners guide</a><a href="around-pangea.html">Map of the area</a><a href="rentals.html">Scooter rental</a><a href="tickets.html">Rajadamnern tickets</a><a href="education.html">Education</a><a href="shop.html">Shop</a><a href="blog.html">Blog</a><a href="fighters.html">Fighters</a><a href="partners.html">Partners</a><a href="../">The Phuket King app</a><a href="privacy.html">Privacy policy</a></div>
-    <div><h4>Contact</h4><span style="display:block;opacity:.8;margin-bottom:6px">40/2 Kathu, Phuket 83120, Thailand</span><a href="mailto:hello@phuketking.com">hello@phuketking.com</a><a href="tel:+66969076150">+66 96 907 6150</a><a data-wa="Hi Phuket King, I have a question.">WhatsApp</a><a href="https://www.instagram.com/phuketking" target="_blank" rel="noopener">Instagram</a><a href="https://www.facebook.com/phuketkingmuaythai/" target="_blank" rel="noopener">Facebook</a><a href="https://www.youtube.com/@PhuketKing" target="_blank" rel="noopener">YouTube</a></div>
+    <div><h4>Contact</h4><span style="display:block;opacity:.8;margin-bottom:6px">42/9 Moo 5, Kathu, Phuket 83120, Thailand</span><a href="mailto:hello@phuketking.com">hello@phuketking.com</a><a href="tel:+66969076150">+66 96 907 6150</a><a data-wa="Hi Phuket King, I have a question.">WhatsApp</a><a href="https://www.instagram.com/phuketking" target="_blank" rel="noopener">Instagram</a><a href="https://www.facebook.com/phuketkingmuaythai/" target="_blank" rel="noopener">Facebook</a><a href="https://www.youtube.com/@PhuketKing" target="_blank" rel="noopener">YouTube</a></div>
   </div>
   <p class="small">© <span id="year">2026</span> Phuket King Muay Thai, Kathu, Phuket.</p>
 </div></footer>
@@ -58,15 +58,16 @@ var box=document.getElementById('post'), slug=new URLSearchParams(location.searc
 function card(p){ var a=PK.el('a','card post'); a.href=PK.postUrl(p.slug);
   a.innerHTML=(p.cover_url?'<img src="'+PK.esc(p.cover_url)+'" alt="" loading="lazy">':'<div class="nocover"></div>')+'<div class="in"><span class="num">'+PK.esc(PK.date(p.published_at))+'</span><h3>'+PK.esc(p.title)+'</h3><span class="more">Read more</span></div>'; return a; }
 if(!/^[a-z0-9-]{1,121}$/.test(slug)){ box.innerHTML='<h1>Post not found</h1><p><a href="blog.html">See all posts</a></p>'; }
-else PK.rest('blog_posts?select=slug,title,excerpt,body,cover_url,published_at&status=eq.published&slug=eq.'+encodeURIComponent(slug)).then(function(r){
+else PK.rest('blog_posts?select=slug,title,excerpt,body,cover_url,published_at,updated_at,author&status=eq.published&slug=eq.'+encodeURIComponent(slug)).then(function(r){
   var p=r[0]; if(!p){ box.innerHTML='<h1>Post not found</h1><p>It may have moved. <a href="blog.html">See all posts</a></p>'; return; }
-  document.title=p.title+' | Phuket King Muay Thai';
+  document.title=p.title.length>44?p.title:p.title+' | Phuket King Muay Thai';
   var md=document.querySelector('meta[name=description]'); if(md&&p.excerpt) md.setAttribute('content',p.excerpt);
-  box.innerHTML='<span class="num">'+PK.esc(PK.date(p.published_at))+'</span><h1>'+PK.esc(p.title)+'</h1><span class="rule"></span>'+(p.cover_url?'<img class="cover" src="'+PK.esc(p.cover_url)+'" alt="'+PK.esc(p.title)+'">':'')+'<div class="prose">'+PK.md(p.body)+'</div>';
+  var by=p.author||'Coach Tom', upd=p.updated_at&&String(p.updated_at).slice(0,10)>String(p.published_at||'').slice(0,10)?p.updated_at:null;
+  box.innerHTML='<span class="num">'+PK.esc(PK.date(p.published_at))+'</span><h1>'+PK.esc(p.title)+'</h1><p class="byline" style="opacity:.75;font-size:.9em;margin:.3em 0 1em">By '+PK.esc(by)+(upd?'. Updated '+PK.esc(PK.date(upd)):'')+'</p><span class="rule"></span>'+(p.cover_url?'<img class="cover" src="'+PK.esc(p.cover_url)+'" alt="'+PK.esc(p.title)+'">':'')+'<div class="prose">'+PK.md(p.body)+'</div>';
   if(p.cover_url){ var f=box.querySelector('.prose figure img'); if(f&&f.getAttribute('src')===p.cover_url) f.parentNode.remove(); }
   PK.seo({path:PK.live?p.slug:'post?p='+encodeURIComponent(p.slug),title:p.title,description:p.excerpt||'',image:p.cover_url||'',type:'article',
     ld:{'@context':'https://schema.org','@type':'BlogPosting',headline:p.title,datePublished:p.published_at,image:p.cover_url||undefined,description:p.excerpt||undefined,mainEntityOfPage:'https://www.phuketking.com/'+p.slug,
-      author:{'@type':'Organization',name:'Phuket King Muay Thai',url:'https://www.phuketking.com/'},publisher:{'@type':'Organization',name:'Phuket King Muay Thai',logo:{'@type':'ImageObject',url:'https://www.phuketking.com/icons/icon-512.png'}}}});
+      dateModified:p.updated_at||p.published_at,author:{'@type':'Person',name:by,url:'https://www.phuketking.com/about'},publisher:{'@type':'Organization',name:'Phuket King Muay Thai',logo:{'@type':'ImageObject',url:'https://www.phuketking.com/icons/icon-512.png'}}}});
 }).catch(function(){ if(!box.getAttribute('data-slug')) box.innerHTML='<p class="err">This post could not load. Please try again in a moment.</p>'; });
 PK.rest('blog_posts?select=slug,title,cover_url,published_at&status=eq.published&order=published_at.desc&limit=4').then(function(list){
   var m=document.getElementById('more'); list.filter(function(p){ return p.slug!==slug; }).slice(0,3).forEach(function(p){ m.appendChild(card(p)); }); }).catch(function(){});
