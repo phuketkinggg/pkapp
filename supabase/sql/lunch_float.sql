@@ -2,6 +2,8 @@
 -- A team member with "Floating lunch" ticked takes one 1 hour lunch break a day, whenever they choose:
 -- Start lunch break clocks them out, Back from lunch clocks them in again. Back after more than 1 hour: the manager gets a notice.
 alter table public.staff add column if not exists lunch_float boolean not null default false;
+-- staff columns are granted one by one to logged in users: without this the whole staff list fails to load
+do $$ begin if exists (select 1 from information_schema.column_privileges where table_schema='public' and table_name='staff' and grantee='authenticated' and privilege_type='SELECT' and column_name='break_end') then grant select (lunch_float) on public.staff to authenticated; end if; end $$;
 
 create table if not exists public.staff_lunch (
   id uuid primary key default gen_random_uuid(),
