@@ -1193,6 +1193,7 @@ var FEATURES=[
   {k:'web_to_wa',g:'Messages',n:'Website chats move to WhatsApp',d:'When a website visitor has left and gave a phone number, your reply in their chat moves the chat to WhatsApp and goes to their WhatsApp, and their answers come back into the same chat. Replies more than 24 hours after their last WhatsApp message go as a short approved WhatsApp message with your words inside (WhatsApp checks it once, usually within minutes), so you can always reply.',def:false},
   {k:'priv_instant',g:'Training',n:'Customers book privates straight away',d:'A private booked in the app is confirmed straight away when the coach, or any free coach, is free at that time. No waiting for the coach or the front desk. Off: every booking is a request someone confirms.',tabs:[],def:false,spa:false},
   {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
+  {k:'priv_day_view',g:'Training',n:'Privates day view',d:'On the Privates page, a picture of the day: every coach in a row, the hours across. Green is free for a private, grey is outside their hours, blue is a group class they teach, gold is a private already booked. Tap a free slot to book a private there.',tabs:[],def:true,spa:true},
   {k:'priv_self_move',g:'Training',n:'Customers move their own privates',d:'Customers move a confirmed private themselves to another time their coach is free, up to a set number of hours before it starts (Privates, Booking rules, 3 hours unless you change it). Closer than that the app asks them to message you. Off: they ask to move and a manager authorizes it.',tabs:[],def:false,spa:false},
   {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
@@ -1301,7 +1302,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=286; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=287; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -12507,6 +12508,57 @@ function vTimetable(){
   out.push(grdSection());
   return out;
 }
+/* privates day view (feature priv_day_view): coaches down, hours across. Free (their private hours), outside hours, group class, private booked. Tap free to book. */
+function pdgMin(t){ var m=String(t||'').match(/^(\d{1,2}):(\d{2})/); return m?Number(m[1])*60+Number(m[2]):null; }
+function pdgHM(n){ var hh=Math.floor(n/60), mm=n%60; return (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm; }
+function privDayGrid(){
+  if((!PAV||Date.now()-PAV.at>120000)&&!ui.pavBusy) privAvailLoad();
+  var today=ymd(new Date()), day=ui.pdgDay&&ui.pdgDay>=addDays(today,-30)?ui.pdgDay:today, wd=(parseYmd(day).getDay()+6)%7, ch=coaches();
+  if(!ch.length) return null;
+  var hrs={}; ((PAV&&PAV.list)||[]).forEach(function(c){ hrs[c.id]=(c.hours||[]).filter(function(x){ return Number(x.dow)===wd; }).map(function(x){ return [pdgMin(x.from),pdgMin(x.to)]; }); });
+  var cls=S.classes.filter(function(c){ return Number(c.day)===wd&&!classOff(c,day); });
+  var pv=S.privates.filter(function(p){ return p.date===day&&p.coach_id&&p.status!=='cancelled'&&!p.lead_id; });
+  var lo=7*60, hi=21*60;
+  ch.forEach(function(c){ (hrs[c.id]||[]).forEach(function(r){ if(r[0]!=null) lo=Math.min(lo,r[0]); if(r[1]!=null) hi=Math.max(hi,r[1]); }); });
+  pv.forEach(function(p){ var a=pdgMin(p.time); if(a!=null){ lo=Math.min(lo,a); hi=Math.max(hi,a+(Number(p.minutes)||60)); } });
+  lo=Math.floor(lo/60)*60; hi=Math.ceil(hi/60)*60; var N=(hi-lo)/30;
+  function col(m){ return Math.max(0,Math.min(N,Math.round((m-lo)/30)))+2; }
+  var cells=[h('div',{class:'pdg-h',style:'grid-row:1;grid-column:1'},'')];
+  for(var i=0;i<N;i+=2) cells.push(h('div',{class:'pdg-h',style:'grid-row:1;grid-column:'+(i+2)+' / span 2'},pdgHM(lo+i*30)));
+  var nowM=day===today?(new Date().getHours()*60+new Date().getMinutes()):null, mgr=me&&(me.role==='manager'||me.role==='admin');
+  ch.forEach(function(c,ri){ var row=ri+2, off=onHol(c.id,day);
+    cells.push(h('div',{class:'pdg-n',style:'grid-row:'+row+';grid-column:1'},c.name));
+    var busy=[];
+    cls.forEach(function(k){ if(classCoaches(k,day).indexOf(c.id)<0) return; var a=pdgMin(k.time), b=pdgMin(k.end)||(a!=null?a+60:null); if(a!=null) busy.push([a,b,'class',k.title]); });
+    pv.forEach(function(p){ if(p.coach_id!==c.id) return; var a=pdgMin(p.time); if(a!=null) busy.push([a,a+(Number(p.minutes)||60),p.status==='requested'?'req':'priv',p]); });
+    for(var j=0;j<N;j++){ (function(j){ var t0=lo+j*30, t1=t0+30, inH=!off&&(hrs[c.id]||[]).some(function(r){ return r[0]!=null&&r[1]!=null&&t0>=r[0]&&t1<=r[1]; }),
+        hit=busy.some(function(b){ return t0<b[1]&&t1>b[0]; }), past=nowM!=null&&t1<=nowM, free=inH&&!hit&&!past&&day>=today;
+      cells.push(free&&isDeskRole()?h('button',{type:'button',class:'pdg-c pdg-free',style:'grid-row:'+row+';grid-column:'+(j+2),title:c.name+' free at '+pdgHM(t0)+'. Tap to book.','aria-label':'Book '+c.name+' at '+pdgHM(t0),
+          onclick:function(){ editPrivate({date:day,time:pdgHM(t0),coach_id:c.id,minutes:60}); }}):
+        h('div',{class:'pdg-c'+(off?' pdg-off':inH?(past?' pdg-past':' pdg-in'):' pdg-out'),style:'grid-row:'+row+';grid-column:'+(j+2)})); })(j); }
+    busy.forEach(function(b){ var a=Math.max(b[0],lo), e=Math.min(b[1],hi); if(e<=a) return;
+      var p=b[2]==='class'?null:b[3], label=b[2]==='class'?b[3]:pWho(p)+(b[2]==='req'?' (asked)':'');
+      var st='grid-row:'+row+';grid-column:'+col(a)+' / '+col(e);
+      cells.push(p?h('button',{type:'button',class:'pdg-b pdg-'+b[2],style:st,title:pdgHM(b[0])+' '+label,onclick:function(){ editPrivate(p); }},h('span',{class:'notr'},label)):
+        h('div',{class:'pdg-b pdg-class',style:st,title:pdgHM(b[0])+' '+label},label)); });
+    if(off) cells.push(h('div',{class:'pdg-b pdg-hol',style:'grid-row:'+row+';grid-column:2 / '+(N+2)},'On holiday'));
+  });
+  if(nowM!=null&&nowM>lo&&nowM<hi) cells.push(h('div',{class:'pdg-now',style:'grid-row:1 / '+(ch.length+2)+';grid-column:'+(2+Math.floor((nowM-lo)/30))+';margin-left:'+Math.round(((nowM-lo)%30)/30*100)+'%'}));
+  var go=function(n){ var x=addDays(day,n); ui.pdgDay=x===today?null:x; schedule(); };
+  var nav=h('div',{class:'row'},btn('Earlier day',function(){ go(-1); },'small'),h('b',null,day===today?'Today':fmtDate(day)),btn('Later day',function(){ go(1); },'small'),day!==today?btn('Today',function(){ ui.pdgDay=null; schedule(); },'small'):null);
+  return section('Day view',nav,h('div',null,
+    h('style',null,'.pdg-w{overflow-x:auto;-webkit-overflow-scrolling:touch}.pdg{display:grid;grid-template-columns:110px repeat('+N+',minmax(22px,1fr));grid-auto-rows:34px;gap:0;min-width:'+(110+N*22)+'px;position:relative}'
+      +'.pdg-h{font-size:12px;color:var(--muted);padding:2px 4px;border-left:1px solid var(--line)}.pdg-n{font-weight:600;font-size:13px;padding:8px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-top:1px solid var(--line)}'
+      +'.pdg-c{border-top:1px solid var(--line);border-left:1px dashed var(--line);padding:0;margin:0;border-radius:0;min-height:0}.pdg-out{background:var(--sunken)}.pdg-past{background:transparent}.pdg-off{background:var(--sunken)}'
+      +'.pdg-free,.pdg-in{background:var(--ok-bg);cursor:pointer;border-right:0;border-bottom:0}.pdg-in{cursor:default}.pdg-free:hover{outline:2px solid var(--ok);outline-offset:-2px}'
+      +'.pdg-b{margin:3px 1px;border-radius:6px;font-size:12px;padding:2px 6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;z-index:1;border:0;text-align:left;line-height:24px}'
+      +'.pdg-priv{background:var(--gold);color:#1c1c1c;cursor:pointer}.pdg-req{background:var(--warn-bg);color:var(--warn);cursor:pointer}.pdg-class{background:#2F74D0;color:#fff}.pdg-hol{background:var(--bad-bg);color:var(--ink);text-align:center}'
+      +'.pdg-now{width:2px;background:#d33;z-index:2;pointer-events:none}.pdg-key{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin:8px 0 0}.pdg-key i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-2px}'),
+    h('div',{class:'pdg-w'},h('div',{class:'pdg'},cells)),
+    h('div',{class:'pdg-key'},h('span',null,h('i',{style:'background:var(--ok-bg)'}),'Free for a private, tap to book'),h('span',null,h('i',{style:'background:var(--gold)'}),'Private booked'),
+      h('span',null,h('i',{style:'background:var(--warn-bg)'}),'Asked, not confirmed'),h('span',null,h('i',{style:'background:#2F74D0'}),'Group class'),h('span',null,h('i',{style:'background:var(--sunken)'}),'Outside their hours')),
+    !PAV?h('small',{class:'sub'},'Loading coach hours.'):(PAV.err?h('small',{class:'sub'},PAV.err):null)));
+}
 function vPrivates(){
   var day=ymd(new Date());
   var list=S.privates.filter(function(p){ return !p.lead_id&&(ui.pfilter==='all'||(ui.pfilter==='upcoming'?p.date>=day:p.date<day)); });
@@ -12514,6 +12566,7 @@ function vPrivates(){
   var filter=h('select',{id:'pfilter','aria-label':'Show',onchange:function(ev){ ui.pfilter=ev.target.value; schedule(); }},
     [['upcoming','Today and upcoming'],['past','Past'],['all','All']].map(function(o){return h('option',{value:o[0],selected:ui.pfilter===o[0]},o[1]);}));
   return [pageHead('Privates','The coach or a manager confirms requests. Only a manager moves or cancels a private.',h('div',{class:'row'},me&&(me.role==='manager'||me.role==='admin')?btn('Coach hours',function(){ mgrHours(); }):null,me&&(me.role==='manager'||me.role==='admin')&&featOn('priv_self_move')?btn('Booking rules',privRulesDlg):null,btn('Book a private',function(){ editPrivate(); },'primary'))),
+    featOn('priv_day_view')?privDayGrid():null,
     h('div',{class:'row'},filter),
     table([
       {label:'When',cell:function(p){return [linkBtn(fmtDate(p.date)+' '+pSpan(p),function(){ editPrivate(p); }),exChip(p)];}},
