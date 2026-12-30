@@ -672,6 +672,7 @@ body.till main{padding-left:30px}
 .kdone{max-width:760px;border-color:var(--ok);background:var(--ok-bg);padding:32px;display:flex;flex-direction:column;gap:10px}
 .kdone .donebig{font-size:64px}
 .kdone .donewhat{font-size:26px}
+.kdone.kpay{border-color:var(--bad);background:var(--bad-bg)}.kdone.kpay .donebig{color:var(--bad)}.kdone .kamt{font-family:var(--display);font-weight:700;font-size:52px;line-height:1;color:var(--bad);font-variant-numeric:tabular-nums}
 .kfoot{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-size:15px}
 .paynow{display:flex;gap:14px;align-items:center;justify-content:space-between;flex-wrap:wrap;max-width:760px;margin:0 0 14px;padding:16px 20px;border-radius:12px;border:2px solid var(--bad,#b3261e);background:var(--bad-bg,#fdecea);color:var(--ink)}
 .paynow .paynowt{font-size:22px;color:var(--bad,#b3261e)}.paynow.big .paynowt{font-size:34px}.paynow.big{padding:24px}.paynow.staff{max-width:none;margin:0;border-width:0 0 1px;border-radius:0;border-color:var(--line)}
@@ -1308,7 +1309,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=295; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=296; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -15474,7 +15475,7 @@ function kBuy(c){
         var first=String(c.name||'').split(' ')[0];
         if(v.pay==='card'){ setTimeout(function(){ stripePay('purchase',id,pk.name); },300); return; }
         if(v.pay==='qr'){ setTimeout(function(){ kPromptPay(c,price,pk.name); },300); return; }
-        ui.kdone={name:first,what:pk.name,pack:v.pay==='room'?'It is on your room bill. You can check in now.':'Please pay '+thb(price)+' at reception and ask them to confirm your payment. Your package is active once reception confirms it.',kind:v.pay==='room'?'buy':'buy_unpaid'}; kIdle(8000); schedule(); }); }});
+        ui.kdone={name:first,what:pk.name,pack:v.pay==='room'?'It is on your room bill. You can check in now.':'Please pay '+thb(price)+' at reception and ask them to confirm your payment. Your package is active once reception confirms it.',kind:v.pay==='room'?'buy':'buy_unpaid',amt:v.pay==='room'?0:price}; kIdle(v.pay==='room'?8000:30000); schedule(); }); }});
 }
 function kPromptPay(c,amt,label){
   var go2=function(){ var acc=ppFor('gym'); if(!acc){ toast('PromptPay is not set up. Pay at the front desk.'); return; }
@@ -15492,8 +15493,10 @@ function vKiosk(){
   var dOwe=ui.kdone&&ui.kdone.cid&&ui.kdone.kind!=='buy'?owesNow(ui.kdone.cid):0;
   if(ui.kdone&&dOwe>0) return [head,h('div',{class:'panel kdone',role:'status'},h('div',{class:'donebig'},'Checked in'),h('div',{class:'donewhat'},ui.kdone.what)),
     payNowBox(byId('customers',ui.kdone.cid)||{id:ui.kdone.cid,name:ui.kdone.name},dOwe,true),h('div',null,h('button',{type:'button',class:'btn',onclick:kReset},'Done')),foot];
-  if(ui.kdone) return [head,h('div',{class:'panel kdone',role:'status'},h('div',{class:'donebig'},ui.kdone.kind==='buy'?'Added to your room bill':ui.kdone.kind==='buy_unpaid'?'Not paid yet':ui.kdone.kind==='private'?'Booked':'Checked in'),h('div',{class:'donewhat'},ui.kdone.what),
-    h('div',{class:'cnote'},ui.kdone.kind==='buy'||ui.kdone.kind==='buy_unpaid'?ui.kdone.name+', thank you. '+ui.kdone.pack:ui.kdone.name+', enjoy your session. '+ui.kdone.pack+'.'),h('div',null,h('button',{type:'button',class:'btn primary',onclick:kReset},'Done'))),foot];
+  if(ui.kdone&&ui.kdone.kind==='buy_unpaid') return [head,h('div',{class:'panel kdone kpay',role:'alert'},h('div',{class:'donebig'},'Pay now'),ui.kdone.amt?h('div',{class:'kamt'},thb(ui.kdone.amt)):null,h('div',{class:'donewhat'},ui.kdone.what),
+    h('div',{class:'cnote'},ui.kdone.pack),h('div',null,h('button',{type:'button',class:'btn',onclick:kReset},'OK'))),foot];
+  if(ui.kdone) return [head,h('div',{class:'panel kdone',role:'status'},h('div',{class:'donebig'},ui.kdone.kind==='buy'?'Added to your room bill':ui.kdone.kind==='private'?'Booked':'Checked in'),h('div',{class:'donewhat'},ui.kdone.what),
+    h('div',{class:'cnote'},ui.kdone.kind==='buy'?ui.kdone.name+', thank you. '+ui.kdone.pack:ui.kdone.name+', enjoy your session. '+ui.kdone.pack+'.'),h('div',null,h('button',{type:'button',class:'btn primary',onclick:kReset},'Done'))),foot];
   if(ui.kc){
     var c=byId('customers',ui.kc); if(!c){ kReset(); return [head]; }
     var ts=kTargets(c,day), pv=kPrivToday(c,day), kOwe=owesNow(c.id), block=kOwe>0&&payFirst()&&!(ui.kletin&&ui.kletin[c.id]);
