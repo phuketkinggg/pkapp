@@ -12625,7 +12625,8 @@ function privDayGrid(){
   if(!ch.length) return null;
   var hrs={}; ((PAV&&PAV.list)||[]).forEach(function(c){ hrs[c.id]=(c.hours||[]).filter(function(x){ return Number(x.dow)===wd; }).map(function(x){ return [pdgMin(x.from),pdgMin(x.to)]; }); });
   var cls=S.classes.filter(function(c){ return Number(c.day)===wd&&!classOff(c,day); });
-  var pv=S.privates.filter(function(p){ return p.date===day&&p.coach_id&&p.status!=='cancelled'&&!p.lead_id; });
+  /* extra coaches on a private are linked copies (lead_id): they block that coach too, and open the main private */
+  var pv=S.privates.filter(function(p){ return p.date===day&&p.coach_id&&p.status!=='cancelled'; });
   var lo=7*60, hi=21*60;
   ch.forEach(function(c){ (hrs[c.id]||[]).forEach(function(r){ if(r[0]!=null) lo=Math.min(lo,r[0]); if(r[1]!=null) hi=Math.max(hi,r[1]); }); });
   pv.forEach(function(p){ var a=pdgMin(p.time); if(a!=null){ lo=Math.min(lo,a); hi=Math.max(hi,a+(Number(p.minutes)||60)); } });
@@ -12638,7 +12639,8 @@ function privDayGrid(){
     cells.push(h('div',{class:'pdg-n',style:'grid-row:'+row+';grid-column:1'},c.name));
     var busy=[];
     cls.forEach(function(k){ if(classCoaches(k,day).indexOf(c.id)<0) return; var a=pdgMin(k.time), b=pdgMin(k.end)||(a!=null?a+60:null); if(a!=null) busy.push([a,b,'class',k.title]); });
-    pv.forEach(function(p){ if(p.coach_id!==c.id) return; var a=pdgMin(p.time); if(a!=null) busy.push([a,a+(Number(p.minutes)||60),p.status==='requested'?'req':'priv',p]); });
+    pv.forEach(function(p){ if(p.coach_id!==c.id) return; var lead=p.lead_id?(byId('privates',p.lead_id)||p):p, a=pdgMin(p.time||lead.time);
+      if(a!=null) busy.push([a,a+(Number(p.minutes||lead.minutes)||60),lead.status==='requested'?'req':'priv',lead]); });
     for(var j=0;j<N;j++){ (function(j){ var t0=lo+j*30, t1=t0+30, inH=!off&&(hrs[c.id]||[]).some(function(r){ return r[0]!=null&&r[1]!=null&&t0>=r[0]&&t1<=r[1]; }),
         hit=busy.some(function(b){ return t0<b[1]&&t1>b[0]; }), past=nowM!=null&&t1<=nowM, free=inH&&!hit&&!past&&day>=today;
       cells.push(free&&isDeskRole()?h('button',{type:'button',class:'pdg-c pdg-free',style:'grid-row:'+row+';grid-column:'+(j+2),title:c.name+' free at '+pdgHM(t0)+'. Tap to book.','aria-label':'Book '+c.name+' at '+pdgHM(t0),
