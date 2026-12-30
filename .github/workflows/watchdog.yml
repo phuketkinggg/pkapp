@@ -22,6 +22,14 @@ jobs:
       KEY: sb_publishable_Y-ecbe3vlPAa6QipGHD1zQ_W-sh8V4i
       TOKEN: ${{ secrets.SUPABASE_RESTART_TOKEN }}
     steps:
+      - name: Test the restart key (manual runs only, restarts nothing)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::No SUPABASE_RESTART_TOKEN secret found."; exit 1; fi
+          c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$REF")
+          echo "Key check: $c"
+          [ "$c" = "200" ] || { echo "::error::The restart key was refused ($c)."; exit 1; }
+          echo "Restart key works."
       - name: Check and restart if stuck
         run: |
           check() {
