@@ -1,0 +1,59 @@
+# Watchdog: checks every 10 minutes that the live database answers through its data service.
+# If it fails 3 checks in a row (about 2 minutes apart), it restarts the Supabase project,
+# then checks again. Needs the repo secret SUPABASE_RESTART_TOKEN (a Supabase access token
+# that can reach the live project). Without the secret it only checks and reports.
+name: Watchdog
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      REF: jijnshwduhgegacfvpkh
+      KEY: sb_publishable_Y-ecbe3vlPAa6QipGHD1zQ_W-sh8V4i
+      TOKEN: ${{ secrets.SUPABASE_RESTART_TOKEN }}
+    steps:
+      - name: Check and restart if stuck
+        run: |
+          check() {
+            # Healthy = the data service answers within 20 seconds with anything below 500.
+            # A 401 or 403 still means it is alive; 502, 503, 504 or a timeout means stuck.
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 \
+              -H "apikey: $KEY" "https://$REF.supabase.co/rest/v1/classes?select=day&limit=1" || echo 000)
+            echo "$(date -u +%H:%M:%S) status $code"
+            [ "$code" != "000" ] && [ "$code" -lt 500 ]
+          }
+          fails=0
+          for i in 1 2 3; do
+            if check; then echo "Healthy."; exit 0; fi
+            fails=$((fails+1))
+            [ $i -lt 3 ] && sleep 100
+          done
+          echo "Failed $fails checks in a row."
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Live data service is stuck, and no SUPABASE_RESTART_TOKEN is set, so it was not restarted."
+            exit 1
+          fi
+          echo "Restarting the project."
+          r=$(curl -s -o /tmp/r.txt -w '%{http_code}' -X POST \
+            -H "Authorization: Bearer $TOKEN" "https://api.supabase.com/v1/projects/$REF/restart")
+          echo "Restart request: $r $(head -c 300 /tmp/r.txt)"
+          sleep 240
+          for i in 1 2 3 4 5 6; do
+            if check; then
+              echo "::warning::Live data service was stuck and has been restarted. It is healthy again."
+              exit 1
+            fi
+            sleep 60
+          done
+          echo "::error::Restarted the project but it is still not answering. Check the Supabase dashboard."
+          exit 1
