@@ -1315,7 +1315,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=291; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=292; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -15423,12 +15423,12 @@ function kBuy(c){
         var first=String(c.name||'').split(' ')[0];
         if(v.pay==='card'){ setTimeout(function(){ stripePay('purchase',id,pk.name); },300); return; }
         if(v.pay==='qr'){ setTimeout(function(){ kPromptPay(c,price,pk.name); },300); return; }
-        ui.kdone={name:first,what:pk.name,pack:v.pay==='room'?'On your room bill. You can check in now.':'Pay '+thb(price)+' at the front desk, then check in.',kind:'buy'}; kIdle(8000); schedule(); }); }});
+        ui.kdone={name:first,what:pk.name,pack:v.pay==='room'?'It is on your room bill. You can check in now.':'Please pay '+thb(price)+' at reception and ask them to confirm your payment. Your package is active once reception confirms it.',kind:v.pay==='room'?'buy':'buy_unpaid'}; kIdle(8000); schedule(); }); }});
 }
 function kPromptPay(c,amt,label){
   var go2=function(){ var acc=ppFor('gym'); if(!acc){ toast('PromptPay is not set up. Pay at the front desk.'); return; }
     shopDlg(h('div',{class:'billbox'},h('h2',null,'Pay with PromptPay'),h('p',{class:'sub'},label),ppBox(acc,amt),
-      h('p',{class:'sub'},'Scan with your bank app and pay. Then show the front desk your payment, and they mark it paid.'),
+      h('p',{class:'sub'},'Scan with your bank app and pay. Then please confirm your payment with reception: show them the payment. Your package is active once reception confirms it.'),
       h('div',{class:'factions'},h('span'),btn('Done',function(){ $dlg.close(); kReset(); },'primary')))); kIdle(180000); };
   if(!PP) loadPP().then(go2); else go2();
 }
@@ -15441,8 +15441,8 @@ function vKiosk(){
   var dOwe=ui.kdone&&ui.kdone.cid&&ui.kdone.kind!=='buy'?owesNow(ui.kdone.cid):0;
   if(ui.kdone&&dOwe>0) return [head,h('div',{class:'panel kdone',role:'status'},h('div',{class:'donebig'},'Checked in'),h('div',{class:'donewhat'},ui.kdone.what)),
     payNowBox(byId('customers',ui.kdone.cid)||{id:ui.kdone.cid,name:ui.kdone.name},dOwe,true),h('div',null,h('button',{type:'button',class:'btn',onclick:kReset},'Done')),foot];
-  if(ui.kdone) return [head,h('div',{class:'panel kdone',role:'status'},h('div',{class:'donebig'},ui.kdone.kind==='buy'?'Bought':ui.kdone.kind==='private'?'Booked':'Checked in'),h('div',{class:'donewhat'},ui.kdone.what),
-    h('div',{class:'cnote'},ui.kdone.kind==='buy'?ui.kdone.name+', thank you. '+ui.kdone.pack:ui.kdone.name+', enjoy your session. '+ui.kdone.pack+'.'),h('div',null,h('button',{type:'button',class:'btn primary',onclick:kReset},'Done'))),foot];
+  if(ui.kdone) return [head,h('div',{class:'panel kdone',role:'status'},h('div',{class:'donebig'},ui.kdone.kind==='buy'?'Added to your room bill':ui.kdone.kind==='buy_unpaid'?'Not paid yet':ui.kdone.kind==='private'?'Booked':'Checked in'),h('div',{class:'donewhat'},ui.kdone.what),
+    h('div',{class:'cnote'},ui.kdone.kind==='buy'||ui.kdone.kind==='buy_unpaid'?ui.kdone.name+', thank you. '+ui.kdone.pack:ui.kdone.name+', enjoy your session. '+ui.kdone.pack+'.'),h('div',null,h('button',{type:'button',class:'btn primary',onclick:kReset},'Done'))),foot];
   if(ui.kc){
     var c=byId('customers',ui.kc); if(!c){ kReset(); return [head]; }
     var ts=kTargets(c,day), pv=kPrivToday(c,day), kOwe=owesNow(c.id), block=kOwe>0&&payFirst()&&!(ui.kletin&&ui.kletin[c.id]);
