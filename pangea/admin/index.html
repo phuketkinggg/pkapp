@@ -1195,6 +1195,7 @@ var FEATURES=[
   {k:'priv_instant',g:'Training',n:'Customers book privates straight away',d:'A private booked in the app is confirmed straight away when the coach, or any free coach, is free at that time. No waiting for the coach or the front desk. Off: every booking is a request someone confirms.',tabs:[],def:false,spa:false},
   {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
   {k:'priv_day_view',g:'Training',n:'Privates day view',d:'On the Privates page, a picture of the day: every coach in a row, the hours across. Green is free for a private, grey is outside their hours, blue is a group class they teach, gold is a private already booked. Tap a free slot to book a private there.',tabs:[],def:true,spa:true},
+  {k:'hk_minutes',g:'Rooms',n:'Cleaning time per room',d:'Set how many minutes a light clean, a full change and a deep clean take. The Housekeeping page then shows the minutes each room needs today, the total for the day and how much is still to do. Managers change the times with Change times.',spa:false},
   {k:'hk_clean_tomorrow',g:'Rooms',n:'Clean tomorrow instead',d:'Housekeeping get a Guest wants it cleaned tomorrow button on a room that is due a clean today. No clean today, and tomorrow the room gets the clean it was due today (light, full or deep), even if tomorrow was not a cleaning day.',spa:false},
   {k:'today_counts',g:'Training',n:'Big numbers on the Today page',d:'Three big numbers at the top of Today: people in the gym now, people in the class on now, and everyone checked in today. A group checked in as one counts as all its people. Updates every minute.'},
   {k:'staff_routine',g:'Team',n:'Daily jobs for the team',d:'Set the jobs each team member does every day (what, at what time, which days, who) in Staff, Daily jobs. They see today\'s jobs on their home screen, in their own language, and tick each one done. A lead sees and can tick everyone\'s jobs. You see the week: done with the time, or missed in red.',def:false,spa:false},
@@ -1307,7 +1308,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=294; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=295; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4902,7 +4903,7 @@ function hkCard(r,staffView){
   var t=hkTask(r), acts=[];
   if(r.stay_nights&&r.stay_night_no) bits.push(T('nightOf')(r.stay_night_no,r.stay_nights));
   if(t.kind&&!t.done){
-    bits.unshift(T(HK_NAME[t.kind])+': '+T(t.kind+'Do')); if(t.why==='mid') bits.unshift(T('deepMid'));
+    var hkm=hkMinOf(t.kind); bits.unshift(T(HK_NAME[t.kind])+(hkm?' ('+hkMinText(hkm)+')':'')+': '+T(t.kind+'Do')); if(t.why==='mid') bits.unshift(T('deepMid'));
     if(t.why==='after') bits.unshift(T('deepAfter'));
     if(t.why==='moved') bits.unshift(T('rqMoved'));
     acts.push(btn(T('doneK')(T(HK_NAME[t.kind])),function(){ hkDone(r,t.kind); },'primary small'));
@@ -5022,6 +5023,34 @@ function hkDeskSections(){
   return [
     issues.length?section('Problems reported',null,cards(issues.map(function(x){ return {when:x.room,right:fmtDate(x.i.at),title:x.i.text,act:btn('Fixed',function(){ fixIssue(x.i); },'primary small')}; }),'')):null,
     section('Housekeeping today',btn('Refresh',function(){ reloadHKDesk(); },'small'),cards(dirty.map(function(r){ return hkCard(r,!hkBoss()); }),'All rooms are clean.'))];
+}
+
+/* cleaning time (feature hk_minutes): minutes for each kind of clean, set by a manager (app_settings hk_minutes), and the minutes today's rooms need.
+   Only people who can read the setting see minutes, so nobody is shown times that differ from the manager's. */
+var HKMIN, HKMIN_DEF={light:20,full:35,deep:45};
+function hkMinLoad(){ if(HKMIN!==undefined) return; HKMIN=null;
+  sb.from('app_settings').select('value').eq('key','hk_minutes').maybeSingle().then(function(r){ var v=null; try{ v=r.data&&r.data.value?JSON.parse(r.data.value):null; }catch(e){ v=null; }
+    var boss=!!(me&&(me.role==='manager'||me.role==='front_desk'));
+    HKMIN=v&&typeof v==='object'?{light:Number(v.light)||0,full:Number(v.full)||0,deep:Number(v.deep)||0}:(boss&&!r.error?{light:HKMIN_DEF.light,full:HKMIN_DEF.full,deep:HKMIN_DEF.deep}:false); schedule(); },function(){ HKMIN=false; }); }
+function hkMinOn(){ if(!featOn('hk_minutes')) return false; if(HKMIN===undefined) hkMinLoad(); return !!HKMIN; }
+function hkMinOf(kind){ return kind&&hkMinOn()?Number(HKMIN[kind])||0:0; }
+function hkMinText(m){ m=Math.round(m); return m<60?m+' min':Math.floor(m/60)+' h'+(m%60?' '+(m%60)+' min':''); }
+function hkMinEdit(){ if(!guard()) return; var c=HKMIN||HKMIN_DEF;
+  openForm({title:'Cleaning time for each clean',note:'How many minutes one room takes, for one person. The app adds up the rooms due today.',saveLabel:'Save',doneMsg:'Saved.',fields:[
+    {key:'light',label:'Light clean, minutes',type:'number',def:c.light},{key:'full',label:'Full change, minutes',type:'number',def:c.full},{key:'deep',label:'Deep clean, minutes',type:'number',def:c.deep}],
+    onSave:function(v){ var n={}; ['light','full','deep'].forEach(function(k){ n[k]=Math.max(0,Math.round(Number(v[k])||0)); });
+      return sb.from('app_settings').upsert({key:'hk_minutes',value:JSON.stringify(n),updated_at:new Date().toISOString()}).select('key').then(must).then(function(d){ if(!d||!d.length) throw {message:'Only a manager can change this.'}; HKMIN=n; schedule(); }); }});
+}
+function hkMinutesSection(rooms){
+  if(!hkMinOn()||!rooms) return null;
+  var rows=[], total=0, left=0, cnt={light:0,full:0,deep:0};
+  rooms.forEach(function(r){ var t=hkTask(r); if(!t.kind) return; var m=hkMinOf(t.kind); rows.push({r:r,t:t,m:m}); total+=m; cnt[t.kind]++; if(!t.done) left+=m; });
+  var parts=['deep','full','light'].filter(function(k){ return cnt[k]; }).map(function(k){ return cnt[k]+' x '+T(HK_NAME[k])+' ('+HKMIN[k]+' min)'; });
+  return section('Cleaning time today',me&&me.role==='manager'?btn('Change times',hkMinEdit,'small'):null,h('div',null,
+    h('div',{class:'stats'},h('span',null,h('b',null,hkMinText(total)),'needed for rooms today'),h('span',null,h('b',null,hkMinText(left)),'still to do'),h('span',null,h('b',null,String(rows.length)),'rooms due a clean')),
+    parts.length?h('p',{class:'sub'},parts.join(', ')+'. '+'Times are for one person.'):null,
+    table([{label:'Room',cell:function(x){ return h('b',null,x.r.name); }},{label:'Clean',cell:function(x){ return T(HK_NAME[x.t.kind]); }},
+      {label:'Minutes',num:true,cell:function(x){ return String(x.m); }},{label:'Done',cell:function(x){ return x.t.done?chip('Yes','ok'):chip('Not yet','warn'); }}],rows,'No rooms are due a clean today.')));
 }
 
 /* ---------- messages: customers, coaches, desk and staff groups. Managers can read every chat. ---------- */
@@ -11344,6 +11373,7 @@ function vHousekeeping(){
   return [pageHead('Housekeeping',fmtDate(day)+(day===today?', today':''),h('div',{class:'row'},nav(-1),dateIn,day<today?nav(1):null)),
     h('div',{class:'stats'},h('span',null,h('b',null,cleaned+' of '+occ.length),'occupied rooms cleaned'),h('span',null,h('b',null,mb+' of '+occ.length),'mini bars checked'),
       h('span',null,h('b',null,thb(daySales)||'0 THB'),'mini bar sales this day'),h('span',null,h('b',null,String(DASH&&DASH.todos?DASH.todos.length:0)),'problems open')),
+    day===today&&featOn('hk_minutes')?hkMinutesSection(HKD&&HKD.rooms):null,
     section('Rooms',null,table([
       {label:'Room',cell:function(r){ return h('span',null,h('b',null,r.name),r.occupied?h('div',{class:'sub'},r.guest||'Guest'):h('div',{class:'sub'},'Empty')); }},
       {label:'Cleaned',cell:function(r){ return r.cleaned.length?h('span',null,chip('Yes','ok'),' '+r.cleaned.map(function(c){ return tm(c.at)+(c.by?' '+c.by:''); }).join(', ')):(r.occupied?chip('Not cleaned','bad'):h('span',{class:'sub'},'No')); }},
@@ -15530,7 +15560,7 @@ function staffTabs(row){
 var currentEmail='', authUser=null;
 function switchView(v){
   pref('pk_view',v==='member'?'member':null);
-  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; MYW=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; ui.fightsErr=null; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; allReady=false; TABS=[]; currentUser=null; ui.tab=v==='member'?'c_home':'today';
+  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; MYW=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; HKMIN=undefined; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; ui.fightsErr=null; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; allReady=false; TABS=[]; currentUser=null; ui.tab=v==='member'?'c_home':'today';
   enter(authUser);
 }
 
@@ -15573,7 +15603,7 @@ var signMode='in', recovering=false, linkNote='';
 function lostSession(e){ if(/session missing|not authenticated/i.test((e&&e.message)||'')) setTimeout(function(){ try{ $dlg.close(); }catch(x){} sb.auth.signOut({scope:'local'}); },2500); }
 function showSignIn(){
   try{ kWake(false); clearTimeout(kTimer); clearTimeout(KWAKE.t); }catch(e){}
-  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; MYW=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; CODE=null; document.body.classList.toggle('lang-my',I18N.l==='my'); document.documentElement.lang=I18N.l; allReady=false; TABS=[]; document.getElementById('mode').textContent=''; document.body.classList.remove('kiosk'); clearInterval(kRefresh); renderNav(); $who.replaceChildren();
+  closeChat(); CHAT.list=null; CHAT.unread=0; CHAT.contacts=null; FIGHTS=null; NAVL=undefined; CLOCK=null; MYW=null; HOURS=null; INV=null; ui.invZones=null; BOARD=null; HKR=null; HKS=null; HKMIN=undefined; ui.boardAsked=false; ui.hkrFor=null; ui.clockAsked=false; DASH=null; ui.dashDay=null; SHOP=null; SALES=null; KITCHEN=null; MYORDERS=null; ui.cart=null; ui.cartDisc=null; ui.kitAsked=false; ui.menuAsked=false; ui.shopView=''; me=null; db=null; CO=null; CU=null; HK=null; HKD=null; ui.hkAsked=false; cuDone=null; CODE=null; document.body.classList.toggle('lang-my',I18N.l==='my'); document.documentElement.lang=I18N.l; allReady=false; TABS=[]; document.getElementById('mode').textContent=''; document.body.classList.remove('kiosk'); clearInterval(kRefresh); renderNav(); $who.replaceChildren();
   var mode=signMode;
   function tab(m,label){ return h('button',{type:'button','aria-pressed':mode===m?'true':'false',onclick:function(){ signMode=m; showSignIn(); }},label); }
   var email=h('input',{id:'login-email',type:'email',autocomplete:'email',placeholder:'you@example.com'});
