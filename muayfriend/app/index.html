@@ -1204,6 +1204,7 @@ var FEATURES=[
   {k:'priv_instant',g:'Training',n:'Customers book privates straight away',d:'A private booked in the app is confirmed straight away when the coach, or any free coach, is free at that time. No waiting for the coach or the front desk. Off: every booking is a request someone confirms.',tabs:[],def:false,spa:false},
   {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
   {k:'priv_day_view',g:'Training',n:'Privates day view',d:'On the Privates page, a picture of the day: every coach in a row, the hours across. Green is free for a private, grey is outside their hours, blue is a group class they teach, gold is a private already booked. Tap a free slot to book a private there.',tabs:[],def:true,spa:true},
+  {k:'hk_clean_tomorrow',g:'Rooms',n:'Clean tomorrow instead',d:'Housekeeping get a Guest wants it cleaned tomorrow button on a room that is due a clean today. No clean today, and tomorrow the room gets the clean it was due today (light, full or deep), even if tomorrow was not a cleaning day.',spa:false},
   {k:'staff_routine',g:'Team',n:'Daily jobs for the team',d:'Set the jobs each team member does every day (what, at what time, which days, who) in Staff, Daily jobs. They see today\'s jobs on their home screen, in their own language, and tick each one done. A lead sees and can tick everyone\'s jobs. You see the week: done with the time, or missed in red.',def:false,spa:false},
   {k:'lunch_float',g:'Team',n:'Floating lunch break',d:'Team members with Floating lunch ticked (Staff, Edit) take one 1 hour lunch break a day, at any time they choose. In Clock in they tap Start lunch break, which clocks them out, and Back from lunch, which clocks them in again. Back after more than 1 hour: you get a notice saying how many minutes over.',tabs:[],def:false,spa:false},
   {k:'priv_self_move',g:'Training',n:'Customers move their own privates',d:'Customers move a confirmed private themselves to another time their coach is free, up to a set number of hours before it starts (Privates, Booking rules, 3 hours unless you change it). Closer than that the app asks them to message you. Off: they ask to move and a manager authorizes it.',tabs:[],def:false,spa:false},
@@ -1314,7 +1315,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=290; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=291; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4791,7 +4792,7 @@ var HKT={
     doneK:function(k){ return 'Done: '+k; },doneMsg:function(r,k){ return r+': '+k+' done.'; },doneToday:function(k){ return k+' done today'; },
     otherClean:'Other clean',otherTitle:function(r){ return 'Clean done in '+r; },whichClean:'Which clean did you do?',save:'Save',
     nightOf:function(k,n){ return 'Night '+k+' of '+n; },nextFull:function(d){ return d===1?'Full change tomorrow':'Next full change in '+d+' days'; },
-    reqBtn:'Guest request',reqTitle:function(r){ return 'Guest request, '+r; },reqKind:'What does the guest want?',reqExtra:'An extra clean today',reqSkip:'No clean today',reqTowels:'More towels',reqOther:'Something else',reqQty:'How many towels',reqNote:'What do they need?',reqSave:'Add',reqDone:'Added.',reqNeedNote:'Write what the guest asked for.',
+    reqBtn:'Guest request',reqTitle:function(r){ return 'Guest request, '+r; },reqKind:'What does the guest want?',reqExtra:'An extra clean today',reqSkip:'No clean today',reqTomorrow:'Clean it tomorrow instead',tmrBtn:'Guest wants it cleaned tomorrow',tmrDone:function(r){ return r+': no clean today. It is on tomorrow\'s list.'; },rqTomorrow:'Guest wants it cleaned tomorrow instead',rqMoved:'Guest asked yesterday to clean it today',reqTowels:'More towels',reqOther:'Something else',reqQty:'How many towels',reqNote:'What do they need?',reqSave:'Add',reqDone:'Added.',reqNeedNote:'Write what the guest asked for.',
     rqExtra:'Guest asked for a clean today',rqSkip:'Guest said no clean today',rqTowels:function(q){ return 'Guest wants '+q+' more towel'+(q>1?'s':''); },rqOther:'Guest asked: ',rqMinibar:'Guest wants the mini bar refilled',reqMinibar:'Mini bar refill',fromApp:' (guest app)',
     rqDoneBtn:'Done',rqDoneMsg:'Done.',skipChip:'No clean today',reqChip:'Guest request'},
   my:{ciToday:'ယနေ့ ဧည့်သည် ရောက်မည်',coToday:'ယနေ့ ဧည့်သည် ထွက်မည်',readyBy:'နေ့လည် 2 နာရီမတိုင်မီ အခန်း အဆင်သင့်ဖြစ်ရမည်',leavesBy:'နံနက် 11 နာရီမတိုင်မီ ထွက်မည်၊ ထို့နောက် အပြည့်အဝ သန့်ရှင်းပါ',guestsN:function(n){ return 'ဧည့်သည် '+n+' ဦး'; },nightsN:function(n){ return n+' ည'; },
@@ -4811,7 +4812,7 @@ var HKT={
     doneK:function(k){ return 'ပြီးပြီ - '+k; },doneMsg:function(r,k){ return r+' - '+k+' ပြီးပါပြီ။'; },doneToday:function(k){ return 'ယနေ့ '+k+' ပြီးပြီ'; },
     otherClean:'အခြား သန့်ရှင်းရေး',otherTitle:function(r){ return r+' တွင် သန့်ရှင်းပြီး'; },whichClean:'ဘယ်လို သန့်ရှင်းရေး လုပ်ခဲ့သလဲ',save:'သိမ်းရန်',
     nightOf:function(k,n){ return 'ည '+n+' ညအနက် '+k+' ည'; },nextFull:function(d){ return d===1?'မနက်ဖြန် အိပ်ယာခင်း တဘက် လဲရန်':d+' ရက်အကြာ အိပ်ယာခင်း တဘက် လဲရန်'; },
-    reqBtn:'ဧည့်သည် တောင်းဆိုချက်',reqTitle:function(r){ return 'ဧည့်သည် တောင်းဆိုချက် - '+r; },reqKind:'ဧည့်သည် ဘာလိုချင်သလဲ',reqExtra:'ယနေ့ ထပ်မံ သန့်ရှင်းပေးရန်',reqSkip:'ယနေ့ သန့်ရှင်းရန် မလို',reqTowels:'တဘက် ထပ်လို',reqOther:'အခြား',reqQty:'တဘက် ဘယ်နှစ်ထည်',reqNote:'ဘာလိုသလဲ',reqSave:'ထည့်ရန်',reqDone:'ထည့်ပြီးပါပြီ။',reqNeedNote:'ဧည့်သည် တောင်းဆိုသည်ကို ရေးပါ။',
+    reqBtn:'ဧည့်သည် တောင်းဆိုချက်',reqTitle:function(r){ return 'ဧည့်သည် တောင်းဆိုချက် - '+r; },reqKind:'ဧည့်သည် ဘာလိုချင်သလဲ',reqExtra:'ယနေ့ ထပ်မံ သန့်ရှင်းပေးရန်',reqSkip:'ယနေ့ သန့်ရှင်းရန် မလို',reqTomorrow:'မနက်ဖြန်မှ သန့်ရှင်းရန်',tmrBtn:'ဧည့်သည်က မနက်ဖြန်မှ သန့်ရှင်းစေချင်သည်',tmrDone:function(r){ return r+': ယနေ့ မသန့်ရှင်းပါ။ မနက်ဖြန် စာရင်းတွင် ပါပါပြီ။'; },rqTomorrow:'ဧည့်သည်က မနက်ဖြန်မှ သန့်ရှင်းစေချင်သည်',rqMoved:'ဧည့်သည်က မနေ့က ယနေ့ သန့်ရှင်းရန် တောင်းထားသည်',reqTowels:'တဘက် ထပ်လို',reqOther:'အခြား',reqQty:'တဘက် ဘယ်နှစ်ထည်',reqNote:'ဘာလိုသလဲ',reqSave:'ထည့်ရန်',reqDone:'ထည့်ပြီးပါပြီ။',reqNeedNote:'ဧည့်သည် တောင်းဆိုသည်ကို ရေးပါ။',
     rqExtra:'ဧည့်သည်က ယနေ့ သန့်ရှင်းပေးရန် တောင်းဆိုသည်',rqSkip:'ဧည့်သည်က ယနေ့ သန့်ရှင်းရန် မလိုဟု ပြောသည်',rqTowels:function(q){ return 'ဧည့်သည်က တဘက် '+q+' ထည် ထပ်လိုသည်'; },rqOther:'ဧည့်သည် တောင်းဆိုချက် - ',rqMinibar:'ဧည့်သည်က မီနီဘား ပြန်ဖြည့်ပေးရန် လိုသည်',reqMinibar:'မီနီဘား ပြန်ဖြည့်ရန်',fromApp:' (ဧည့်သည် app)',
     rqDoneBtn:'ပြီးပြီ',rqDoneMsg:'ပြီးပါပြီ။',skipChip:'ယနေ့ မသန့်ရှင်းရ',reqChip:'ဧည့်သည် တောင်းဆိုချက်'}
 };
@@ -4852,6 +4853,8 @@ function hkTask(r){
   else if(r.leaving&&r.done_rank_today<3){ kind='deep'; why='after'; }
   else if(r.plan){ kind=r.plan; why=r.plan==='deep'?'mid':'plan'; }
   if(extra&&(!kind||HK_RANK[kind]<1)&&why!=='after'){ kind='light'; why='guest'; }
+  var mv=null; reqs.forEach(function(q){ var m=q.kind==='extra_clean'&&/^moved:(light|full|deep)$/.exec(q.note||''); if(m&&(!mv||HK_RANK[m[1]]>HK_RANK[mv])) mv=m[1]; });
+  if(mv&&why!=='checkout'&&why!=='after'&&(!kind||HK_RANK[kind]<HK_RANK[mv])){ kind=mv; why='moved'; }
   if(skip&&why!=='checkout'&&why!=='after'){ kind=null; why='skip'; }
   var done=!!kind&&r.done_rank_today>=HK_RANK[kind];
   return {kind:kind,why:why,done:done,skip:skip,other:other};
@@ -4874,13 +4877,15 @@ function hkOtherClean(r){
 }
 function hkRequest(r){
   openForm({title:T('reqTitle')(r.name),saveLabel:T('reqSave'),cancelLabel:T('cancel'),doneMsg:T('reqDone'),fields:[
-    {key:'kind',label:T('reqKind'),type:'select',def:'towels',options:[['towels',T('reqTowels')],['extra_clean',T('reqExtra')],['no_clean',T('reqSkip')]].concat(featOn('guest_minibar_ask')?[['minibar',T('reqMinibar')]]:[]).concat([['other',T('reqOther')]]),
+    {key:'kind',label:T('reqKind'),type:'select',def:'towels',options:[['towels',T('reqTowels')],['extra_clean',T('reqExtra')],['no_clean',T('reqSkip')]].concat(featOn('hk_clean_tomorrow')?[['clean_tomorrow',T('reqTomorrow')]]:[]).concat(featOn('guest_minibar_ask')?[['minibar',T('reqMinibar')]]:[]).concat([['other',T('reqOther')]]),
       onChange:function(k,set,get,so,show){ show('qty',k==='towels'); show('note',k==='other'); }},
     {key:'qty',label:T('reqQty'),type:'number',def:1},{key:'note',label:T('reqNote'),hide:true}],
     onSave:function(v){ if(v.kind==='other'&&!v.note) return T('reqNeedNote');
-      return hkDo('hk_request_add',{p_room:r.id,p_kind:v.kind,p_qty:v.kind==='towels'?Math.max(1,Math.round(Number(v.qty)||1)):null,p_note:v.kind==='other'?v.note:null}); }});
+      return hkDo('hk_request_add',{p_room:r.id,p_kind:v.kind,p_qty:v.kind==='towels'?Math.max(1,Math.round(Number(v.qty)||1)):null,p_note:v.kind==='other'?v.note:v.kind==='clean_tomorrow'?(hkTask(r).kind||'light'):null}); }});
 }
-function hkReqText(q){ var t=q.kind==='extra_clean'?T('rqExtra'):q.kind==='no_clean'?T('rqSkip'):q.kind==='towels'?T('rqTowels')(q.qty||1):q.kind==='minibar'?T('rqMinibar'):T('rqOther')+(q.note||'');
+/* the guest wants the room cleaned tomorrow instead: no clean today, and tomorrow the clean that was due today */
+function hkTomorrow(r,kind){ run(hkDo('hk_request_add',{p_room:r.id,p_kind:'clean_tomorrow',p_qty:null,p_note:kind||'light'}),T('tmrDone')(r.name)); }
+function hkReqText(q){ var t=q.kind==='extra_clean'?T(/^moved:/.test(q.note||'')?'rqMoved':'rqExtra'):q.kind==='no_clean'?T(q.note==='tomorrow'?'rqTomorrow':'rqSkip'):q.kind==='towels'?T('rqTowels')(q.qty||1):q.kind==='minibar'?T('rqMinibar'):T('rqOther')+(q.note||'');
   return t+(q.source==='guest'?T('fromApp'):'')+', '+q.at; }
 function hkMinibar(r){
   var MB=(me&&me.role==='housekeeping'?HK:HKD)||HK||HKD;
@@ -4907,9 +4912,11 @@ function hkCard(r,staffView){
   if(t.kind&&!t.done){
     bits.unshift(T(HK_NAME[t.kind])+': '+T(t.kind+'Do')); if(t.why==='mid') bits.unshift(T('deepMid'));
     if(t.why==='after') bits.unshift(T('deepAfter'));
+    if(t.why==='moved') bits.unshift(T('rqMoved'));
     acts.push(btn(T('doneK')(T(HK_NAME[t.kind])),function(){ hkDone(r,t.kind); },'primary small'));
+    if(featOn('hk_clean_tomorrow')&&r.occupied&&!r.leaving&&t.why!=='checkout'&&t.why!=='after'&&t.why!=='moved') acts.push(btn(T('tmrBtn'),function(){ hkTomorrow(r,t.kind); },'small'));
   } else if(t.done) bits.unshift(T('doneToday')(T(HK_NAME[t.kind])));
-  else if(t.skip) bits.unshift(T('rqSkip'));
+  else if(t.skip) bits.unshift(T((r.requests||[]).some(function(q){ return q.kind==='no_clean'&&q.note==='tomorrow'; })?'rqTomorrow':'rqSkip'));
   else if(r.occupied) bits.unshift(T('noDue'));
   if(r.next_full&&!(t.kind&&t.kind!=='light'&&!t.done)) bits.push(T('nextFull')(r.next_full));
   acts.push(btn(T('otherClean'),function(){ hkOtherClean(r); },'small'));
