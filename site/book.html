@@ -269,6 +269,19 @@ footer{max-width:980px;margin:0 auto;padding:20px 16px 40px;color:var(--muted);f
 'use strict';
 var FN='https://jijnshwduhgegacfvpkh.supabase.co/functions/v1/book', KEY='sb_publishable_Y-ecbe3vlPAa6QipGHD1zQ_W-sh8V4i';
 var INFO=null, Q=null, pick=null, EX={}, GUESTS=1;
+/* Pangea mode (book.html?for=pangea): the Pangea package is booked with the room. The package is the stay extra in category pangea_base
+   (a per night price, tiers allowed); its options list the extras it already covers, which are hidden here. Extras in a pangea_<category>
+   are only offered in Pangea mode, under that category. Outside Pangea mode every pangea_ extra is hidden. */
+var PG=new URLSearchParams(location.search).get('for')==='pangea';
+if(PG) (function(){ document.title='Build your Pangea stay | Pangea Phuket, Kathu';
+  var h=document.querySelector('.hero h1'), p=document.querySelector('.hero p'), b=document.querySelector('.hero .brand');
+  if(b) b.textContent='PANGEA PHUKET';
+  if(h){ h.removeAttribute('data-text'); h.textContent='Build your Pangea stay'; }
+  if(p){ p.removeAttribute('data-text'); p.textContent='Pick your dates and your bungalow. Your Pangea package comes with it: your own concierge, your meals, unlimited group training and unlimited recovery. Then add what you want on top.'; } })();
+function pgExtras(){ var L=INFO.extras||[], base=L.filter(function(e){ return e.cat==='pangea_base'; })[0];
+  if(PG&&base){ var cov=(base.options||[]).map(function(o){ return o.id; });
+    INFO.pbase=base; INFO.extras=L.filter(function(e){ return cov.indexOf(e.id)<0; }).map(function(e){ if(/^pangea_/.test(e.cat)&&e.cat!=='pangea_base') e.cat=e.cat.slice(7); return e; }); }
+  else { INFO.pbase=null; INFO.extras=L.filter(function(e){ return !/^pangea/.test(e.cat||''); }); } }
 /* two guests in one room: add-ons can be for one guest or both, and some extras (like group training) are only for the second guest */
 function twoOn(){ return !!INFO&&INFO.two_guests!==false&&(Number(INFO.max_guests)||2)>=2; }
 function ppl(e,sel){ return twoOn()&&GUESTS>1&&e.kind!=='qty'&&e.kind!=='rental'&&!e.second&&sel&&sel.ppl>1?GUESTS:1; }
@@ -506,9 +519,14 @@ function renderExtras(){
   if(twoOn()){ var gm=Number(INFO.max_guests)||2, gb=[]; for(var gi=1;gi<=gm;gi++) (function(k){ gb.push(el('button',{type:'button',cls:'chip'+(GUESTS===k?' on':''),onclick:function(){ setGuests(k); T('stay_guests',String(k)); changed(); }},k+' guest'+(k===1?'':'s'))); })(gi);
     box.appendChild(el('div',{cls:'excat c-misc'},el('h3',null,'Who is staying'),el('span',{cls:'sub'},'The room sleeps '+gm+'. Group classes are included for one guest.')));
     box.appendChild(el('div',{cls:'exrow',style:'margin:4px 0 14px'},gb.concat([GUESTS>1?el('span',{cls:'sub'},'Each add-on below can be for one guest or both.'):null]))); }
-  var CATS=[['cafe','Cafe','Breakfast, shakes and meal plans'],['training','Training','One to one with a coach'],['recovery','Recovery','Spa, massage and yoga'],['gear','Muay Thai gear','Wraps, shorts and tops'],['misc','Other','Transfers and more']];
-  var grid=null, curCat=null;
-  CATS.forEach(function(c){ (INFO.extras||[]).filter(function(e){ return !(e.second&&GUESTS<2); }).filter(function(e){ return (CATS.some(function(k){ return k[0]===e.cat; })?e.cat:'misc')===c[0]; }).forEach(function(e,ix){
+  var CATS=[['cafe','Cafe','Breakfast, shakes and meal plans'],['training','Training','One to one with a coach'],['recovery','Recovery','Spa, massage and yoga'],['health','Health and testing','Blood work, genetics and peptides'],['gear','Muay Thai gear','Wraps, shorts and tops'],['misc','Other','Transfers and more']];
+  var grid=null, curCat=null, pb=INFO.pbase;
+  if(pb){ EX[pb.id]={on:true,days:n,ppl:GUESTS}; var pbp=exPrice(pb,EX[pb.id]);
+    box.appendChild(el('div',{cls:'excat c-recovery'},el('h3',null,'Your Pangea package'),el('span',{cls:'sub'},'Included with your room')));
+    box.appendChild(el('div',{cls:'exgrid'},el('div',{cls:'ex c-recovery on'},el('div',{cls:'exrow',style:'justify-content:space-between'},el('h4',null,pb.name),el('span',{cls:'exprice'},thb(pbp))),
+      pb.note?el('div',{cls:'exnote'},pb.note):null,
+      el('div',{cls:'sub'},n+' night'+(n===1?'':'s')+(GUESTS>1?', for '+(GUESTS===2?'both guests':GUESTS+' guests'):'')+'. Add anything else below, or later in the Pangea app.')))); }
+  CATS.forEach(function(c){ (INFO.extras||[]).filter(function(e){ return !(e.second&&GUESTS<2)&&e.cat!=='pangea_base'; }).filter(function(e){ return (CATS.some(function(k){ return k[0]===e.cat; })?e.cat:'misc')===c[0]; }).forEach(function(e,ix){
     if(ix===0){ box.appendChild(el('div',{cls:'excat c-'+c[0]},el('h3',null,c[1]),el('span',{cls:'sub'},c[2]))); grid=el('div',{cls:'exgrid'}); box.appendChild(grid); curCat=c[0]; }
     renderOne(e,grid,curCat); }); });
   function renderOne(e,grid,cat){ var sel=EX[e.id]||(EX[e.id]={}), price=exPrice(e,sel), on=price>0, body=[];
@@ -645,7 +663,7 @@ $('guest').addEventListener('submit',function(e){ e.preventDefault(); var b=$('p
   if(name.length<2){ err.textContent='Type your full name.'; err.hidden=false; $('g-name').focus(); return; }
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ err.textContent='Type your email, so we can send your booking.'; err.hidden=false; $('g-email').focus(); return; }
   if(pick.plan&&!$('plan-ok').checked){ err.textContent='Tick that you agree to the payment plan.'; err.hidden=false; $('plan-ok').focus(); return; }
-  var req={mode:'reserve',guests_n:GUESTS,room_id:pick.id,from:pick.from,to:pick.to,name:name,email:email,phone:$('g-phone').value.trim(),guests:$('g-guests').value,note:$('g-note').value.trim(),ref:(window.PKREF&&PKREF())||null,ref_at:window.PKREFAT?PKREFAT():null,currency:cur(),pay:payWith(),deposit:!!pick.dep,plan:!!pick.plan,agree:!!pick.plan&&$('plan-ok').checked,extras:exPicks(),course:crsPrice()?INFO.course.id:null,back:location.origin+location.pathname};
+  var req={mode:'reserve',guests_n:GUESTS,room_id:pick.id,from:pick.from,to:pick.to,name:name,email:email,phone:$('g-phone').value.trim(),guests:$('g-guests').value,note:(PG&&INFO.pbase?'Pangea package. ':'')+$('g-note').value.trim(),ref:(window.PKREF&&PKREF())||null,ref_at:window.PKREFAT?PKREFAT():null,currency:cur(),pay:payWith(),deposit:!!pick.dep,plan:!!pick.plan,agree:!!pick.plan&&$('plan-ok').checked,extras:exPicks(),course:crsPrice()?INFO.course.id:null,back:location.origin+location.pathname};
   function fail(x){ b.disabled=false; payLabel(); err.textContent=x.message; err.hidden=false; if(/just booked/.test(x.message)) $('dates').requestSubmit(); }
   /* step 1, Book now: the room is held and the timer starts */
   if(INFO.hold_min>0&&!holdOk()){ T('stay_hold',pick.id); b.disabled=true; b.textContent='Holding your room';
@@ -712,7 +730,7 @@ function offerText(o){ var a=[]; (o.promos||[]).filter(function(p){ return p.pct
     a.push('<b>'+esc((p.name||'Special offer').toUpperCase())+': '+(p.pct>0?p.pct+'% OFF':'')+(fe?(p.pct>0?' + ':'')+'FREE '+esc(fe.name.split(':')[0].toUpperCase()):'')+'</b><span>stays from '+dShort(p.from)+' to '+dShort(p.to)+(p.to.slice(0,4)!==p.from.slice(0,4)||p.from.slice(0,4)!==String(new Date().getFullYear())?' '+p.to.slice(0,4):'')+(p.book_by?', book by '+dShort(p.book_by):'')+(p.left!=null?', only '+p.left+' left':'')+'</span>'+(p.text?'<span>'+esc(p.text)+'</span>':'')); });
   if(o.pct>0) a.push('<b>BOOK DIRECT: '+o.pct+'% OFF</b><span>every room booked on this page</span>'); if(o.gift&&o.gift_nights) a.push('<span>Stay '+o.gift_nights+' nights or more and get '+esc(o.gift)+'</span>'); return a.join(''); }
 function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-call({mode:'info'}).then(function(d){ INFO=d; tour360();
+call({mode:'info'}).then(function(d){ INFO=d; pgExtras(); tour360();
   if(d.offer&&(d.offer.pct>0||d.offer.gift||(d.offer.promos||[]).length)){ $('offer').innerHTML=offerText(d.offer); $('offer').hidden=false; }
   (function(){ var sel=$('g-cur'); ['usd','gbp','eur'].forEach(function(c){ if(d.fx&&d.fx[c]) sel.appendChild(el('option',{value:c},CURN[c])); }); sel.onchange=function(){ summary(); }; if(sel.options.length<2) sel.parentNode.hidden=true; })();
   (function(){ var o=d.offer||{}, ms=(d.groups||[]).map(function(g){ return g.month; }).filter(Boolean), a=[];
