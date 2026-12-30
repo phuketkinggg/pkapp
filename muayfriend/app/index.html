@@ -1316,7 +1316,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=293; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=294; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5474,9 +5474,13 @@ function chatCustBar(c){
     shopDlg(h('div',{class:'billbox'},h('h2',null,'Link to a customer'),h('p',{class:'sub'},'Their messages then show on that customer, with everything else about them.'),q,list,
       h('div',{class:'factions'},c.customer_id?btn('Unlink',function(){ set(null); }):h('span'),btn('Close',function(){ $dlg.close(); }))));
     find(); setTimeout(function(){ q.focus(); },50); }
-  function add(){ sb.rpc('chat_customer_find',{p_chat:c.id}).then(must).then(function(r){ var ct=r.contact||'', em=/@/.test(ct);
-    openForm({title:'Add as customer',saveLabel:'Add',note:'Where they came from is filled in as '+(r.source||'this chat')+'. If the email or phone is already a customer, the chat is linked to them instead.',
-      values:{name:r.name||'',email:em?ct:'',phone:em?'':ct},
+  /* an email address the person wrote in the chat (their newest one) fills the Email box */
+  function chatEmail(){ return sb.rpc('chat_messages',{p_chat:c.id,p_after:null}).then(function(res){ var l=(res&&res.data)||[], found='';
+    for(var i=l.length-1;i>=0&&!found;i--){ var m=l[i]; if(m.mine||m.staff||!m.body) continue; var x=/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.exec(m.body); if(x) found=x[0].replace(/\.$/,'').toLowerCase(); }
+    return found; },function(){ return ''; }); }
+  function add(){ Promise.all([sb.rpc('chat_customer_find',{p_chat:c.id}).then(must),chatEmail()]).then(function(rr){ var r=rr[0], ct=r.contact||'', em=/@/.test(ct), said=rr[1];
+    openForm({title:'Add as customer',saveLabel:'Add',note:'Where they came from is filled in as '+(r.source||'this chat')+'.'+(said&&!em?' The email is the one they wrote in the chat.':'')+' If the email or phone is already a customer, the chat is linked to them instead.',
+      values:{name:r.name||'',email:em?ct:(said||''),phone:em?'':ct},
       fields:[{key:'name',label:'Name',required:true},{key:'email',label:'Email',type:'email'},{key:'phone',label:'Phone, with the country code'}],
       onSave:function(v){ return sb.rpc('chat_customer_add',{p_chat:c.id,p_name:v.name,p_email:v.email||null,p_phone:v.phone||null}).then(must).then(function(x){ done(x.customer_id,x.existing?'Already a customer, so the chat is linked to them.':'Customer added and linked.'); }); }}); }).catch(function(e){ toast(errText(e)); }); }
   draw(); return bar; }
