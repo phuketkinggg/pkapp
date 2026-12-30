@@ -1197,6 +1197,7 @@ var FEATURES=[
   {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
   {k:'priv_day_view',g:'Training',n:'Privates day view',d:'On the Privates page, a picture of the day: every coach in a row, the hours across. Green is free for a private, grey is outside their hours, blue is a group class they teach, gold is a private already booked. Tap a free slot to book a private there.',tabs:[],def:true,spa:true},
   {k:'hk_clean_tomorrow',g:'Rooms',n:'Clean tomorrow instead',d:'Housekeeping get a Guest wants it cleaned tomorrow button on a room that is due a clean today. No clean today, and tomorrow the room gets the clean it was due today (light, full or deep), even if tomorrow was not a cleaning day.',spa:false},
+  {k:'today_counts',g:'Training',n:'Big numbers on the Today page',d:'Three big numbers at the top of Today: people in the gym now, people in the class on now, and everyone checked in today. A group checked in as one counts as all its people. Updates every minute.'},
   {k:'staff_routine',g:'Team',n:'Daily jobs for the team',d:'Set the jobs each team member does every day (what, at what time, which days, who) in Staff, Daily jobs. They see today\'s jobs on their home screen, in their own language, and tick each one done. A lead sees and can tick everyone\'s jobs. You see the week: done with the time, or missed in red.',def:false,spa:false},
   {k:'lunch_float',g:'Team',n:'Floating lunch break',d:'Team members with Floating lunch ticked (Staff, Edit) take one 1 hour lunch break a day, at any time they choose. In Clock in they tap Start lunch break, which clocks them out, and Back from lunch, which clocks them in again. Back after more than 1 hour: you get a notice saying how many minutes over.',tabs:[],def:false,spa:false},
   {k:'priv_self_move',g:'Training',n:'Customers move their own privates',d:'Customers move a confirmed private themselves to another time their coach is free, up to a set number of hours before it starts (Privates, Booking rules, 3 hours unless you change it). Closer than that the app asks them to message you. Off: they ask to move and a manager authorizes it.',tabs:[],def:false,spa:false},
@@ -1307,7 +1308,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=292; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=293; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -11722,6 +11723,30 @@ function ciExtra(e){ openForm({title:'People with '+nameOf('customers',e.custome
     {key:'extra',label:'How many people came with them?',type:'number',hint:'For a group: check in one person and put the others here. A group of 4 is 3 with them. They count in the class head count. Make sure all of them have paid.'}],
     onSave:function(v){ var n=Math.round(Number(v.extra)||0); if(n<0||n>30) return 'Between 0 and 30.';
       return sb.rpc('checkin_set_extra',{p_checkin:e.key,p_extra:n}).then(must).then(function(){ return reload('checkin_days'); }); },doneMsg:'Saved.'}); }
+/* Today: three big numbers at the top: in the gym now, in the class on now, checked in today (feature today_counts).
+   A group checked in as one counts as all its people. In the gym now = checked in to a class that is on now, or to the gym,
+   fitness zone or spa in the last 2 hours. The class on now runs from 15 minutes before it starts until it ends. */
+function todayCounts(day,entries,todays){
+  if(!featOn('today_counts')) return null;
+  var now=new Date(), nm=now.getHours()*60+now.getMinutes();
+  function mins(t){ var m=/^(\d{1,2}):(\d{2})/.exec(String(t||'')); return m?Number(m[1])*60+Number(m[2]):null; }
+  function ppl(e){ return 1+(Number(e.extra)||0); }
+  var live=entries.filter(function(e){ return e.facility!==MEAL; });
+  var on=todays.filter(function(c){ var a=mins(c.time), b=mins(c.end)||(a!=null?a+60:null); return a!=null&&nm>=a-15&&nm<=b; });
+  var onIds={}; on.forEach(function(c){ onIds[c.id]=1; });
+  var inGym=live.filter(function(e){ if(e.class_id) return !!onIds[e.class_id]; var t=mins(e.time); return t!=null&&nm-t<=120&&nm>=t; }).reduce(function(n,e){ return n+ppl(e); },0);
+  var dayTotal=live.reduce(function(n,e){ return n+ppl(e); },0);
+  var cls=on.map(function(c){ return {c:c,n:live.filter(function(e){ return e.class_id===c.id; }).reduce(function(n,e){ return n+ppl(e); },0)}; });
+  var next=null; if(!cls.length) todays.some(function(c){ var a=mins(c.time); if(a!=null&&a>nm&&a-nm<=90){ next={c:c,n:live.filter(function(e){ return e.class_id===c.id; }).reduce(function(n,e){ return n+ppl(e); },0)}; return true; } return false; });
+  function tile(n,label,sub){ return h('div',{class:'tcount'},h('div',{class:'tcount-n'},String(n)),h('div',{class:'tcount-l'},label),sub?h('div',{class:'tcount-s'},sub):null); }
+  var classTile=cls.length?tile(cls.reduce(function(t,x){ return t+x.n; },0),cls.length>1?'In the classes on now':'In the class on now',cls.map(function(x){ return (x.c.time||'')+' '+x.c.title+(cls.length>1?': '+x.n:''); }).join('. ')):
+    next?tile(next.n,'Checked in for the next class',(next.c.time||'')+' '+next.c.title):tile('-','In the class on now','No class on now');
+  return h('div',null,h('style',null,'.tcounts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0 16px}.tcount{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;text-align:center}'
+      +'.tcount-n{font-size:clamp(40px,8vw,72px);font-weight:800;line-height:1.05}.tcount-l{font-size:16px;font-weight:700;margin-top:4px}.tcount-s{font-size:13px;color:var(--muted);margin-top:2px}@media(max-width:520px){.tcounts{grid-template-columns:1fr}}'),
+    h('div',{class:'tcounts',role:'status','aria-live':'polite'},tile(inGym,'In the gym now'),classTile,tile(dayTotal,'Checked in today')));
+}
+/* keep the numbers fresh while the Today page is open */
+setInterval(function(){ if(document.visibilityState!=='hidden'&&typeof allReady!=='undefined'&&allReady&&ui.tab==='today'&&featOn('today_counts')&&me&&isDeskRole()) reload('checkin_days'); },60000);
 function vToday(){
   var day=ymd(new Date()), wd=(new Date().getDay()+6)%7;
   var entries=entriesOf(day), todays=sortBy(S.classes.filter(function(c){return Number(c.day)===wd&&!classOff(c,day);}),'time');
@@ -11818,6 +11843,7 @@ function vToday(){
     pageHead('Today',new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}),h('div',{class:'row'},me&&me.role==='manager'&&can('settings')?btn('Arrange',todayArrange,'small'):null,gymOn?btn('Desk mode',startDeskMode):null)),
     stepsBanner(),
     setupGuide(),
+    gymOn?todayCounts(day,entries,todays):null,
     h('div',{class:'stats'},gymOn?h('span',null,h('b',null,entries.length),'checked in'):null,gymOn?h('span',null,h('b',null,pToday.length),'privates today'):null,h('span',null,h('b',null,waiting.length+moves.length),'waiting for a manager'),orders.length?h('span',null,h('b',null,orders.length),'app orders to pay'):null)
   ].concat(todayWidgets(PART));
 }
