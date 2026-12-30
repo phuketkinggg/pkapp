@@ -1,7 +1,7 @@
 // Uptime alert: the app's watchdogs call this when the app stops answering, when it was restarted, and when it is back.
 //   {what:'down'|'up'}            from the watchdog job in another database (checks every 5 minutes)
 //   {what:'restarted'|'still_down'} from the GitHub watchdog that restarts the project when it is stuck
-// It emails the business (ALERT_TO, else the reply-to address) and, when app_settings key 'uptime_alert' has {"wa":"<number>"},
+// It emails the business (ALERT_TO, else the reply-to address) and, when app_settings key 'uptime_alert' has {"wa":["<number>", ...]} (up to 5),
 // sends a WhatsApp from the business number (approved template 'app_alert'). The WhatsApp texts are fixed: callers cannot put words in them.
 // At most one of each kind every 30 minutes. It must work when the data service is stuck, so it reads the database directly (SUPABASE_DB_URL), never through the REST API.
 //   {mode:'template'} asks WhatsApp to create the 'app_alert' template; {mode:'status'} says if it is approved; {mode:'test'} sends a test WhatsApp to the alert number.
@@ -23,9 +23,9 @@ async function setup() {
     const [w] = await sql`select phone_id, waba_id, token from private.wa_link limit 1`;
     const [a] = await sql`select value from public.app_settings where key = 'uptime_alert'`;
     const [n] = await sql`select value from public.app_settings where key = 'acc_names'`;
-    let to = "", biz = "your business";
-    try { to = String(JSON.parse(a?.value ?? "{}").wa ?? "").replace(/\D/g, ""); } catch { /* none */ }
-    if (to.startsWith("00")) to = to.slice(2); else if (to.startsWith("0")) to = "66" + to.slice(1);
+    let to: string[] = [], biz = "your business";
+    try { const w = JSON.parse(a?.value ?? "{}").wa; to = (Array.isArray(w) ? w : [w]).map((x) => String(x ?? "").replace(/\D/g, "")).filter(Boolean)
+      .map((x) => x.startsWith("00") ? x.slice(2) : x.startsWith("0") ? "66" + x.slice(1) : x).filter((x) => x.length >= 8).slice(0, 5); } catch { /* none */ }
     try { biz = String(JSON.parse(n?.value ?? "{}").main || biz).trim(); } catch { /* default */ }
     return { phone: w?.phone_id ?? "", waba: w?.waba_id ?? "", tok: (w?.token || WA_TOKEN()) as string, to, biz };
   } finally { await sql.end({ timeout: 2 }).catch(() => {}); }
@@ -49,14 +49,13 @@ const WA_TEXT: Record<string, () => string> = {
 
 async function sendWa(kind: string) {
   const s = await setup();
-  if (!s.to || !s.phone || !s.tok) return { wa: "not set up" };
-  try {
-    await graph(`${s.phone}/messages`, s.tok, "POST", {
-      messaging_product: "whatsapp", to: s.to, type: "template",
-      template: { name: TPL, language: { code: "en" }, components: [{ type: "body", parameters: [s.biz.slice(0, 60), WA_TEXT[kind]()].map((t) => ({ type: "text", text: t })) }] },
-    });
-    return { wa: "sent" };
-  } catch (e) { return { wa: (e as Error).message }; }
+  if (!s.to.length || !s.phone || !s.tok) return { wa: "not set up" };
+  const text = WA_TEXT[kind]();
+  const res = await Promise.all(s.to.map((to) => graph(`${s.phone}/messages`, s.tok, "POST", {
+      messaging_product: "whatsapp", to, type: "template",
+      template: { name: TPL, language: { code: "en" }, components: [{ type: "body", parameters: [s.biz.slice(0, 60), text].map((t) => ({ type: "text", text: t })) }] },
+    }).then(() => "sent", (e) => (e as Error).message)));
+  return { wa: res };
 }
 
 Deno.serve(async (req) => {
@@ -77,7 +76,7 @@ Deno.serve(async (req) => {
     }
     const j = await graph(`${s.waba}/message_templates?name=${TPL}&fields=name,status,language,rejected_reason`, s.tok).catch((e) => ({ error: (e as Error).message }));
     const t = ((j as { data?: { status: string; rejected_reason?: string }[] }).data ?? [])[0];
-    return json({ ok: true, status: t?.status ?? "MISSING", reason: t?.rejected_reason ?? (j as { error?: string }).error ?? null, alert_number_set: !!s.to });
+    return json({ ok: true, status: t?.status ?? "MISSING", reason: t?.rejected_reason ?? (j as { error?: string }).error ?? null, alert_numbers: s.to.length });
   }
 
   const what = b.mode === "test" ? "test" : (["up", "restarted", "still_down"].includes(b.what) ? b.what : "down");
