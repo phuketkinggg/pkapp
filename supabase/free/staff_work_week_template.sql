@@ -27,9 +27,9 @@ begin
   n := regexp_replace(n, $r$'time',\s*to_char\(s\.work_start,\s*'HH24:MI'\),\s*'what',\s*'Shift '\s*\|\|\s*to_char\(s\.work_start,\s*'HH24:MI'\)\s*\|\|\s*coalesce\(' to '\s*\|\|\s*to_char\(s\.work_end,\s*'HH24:MI'\),\s*''\)$r$,
     $s$'time', to_char(__Q__.staff_start(s, d::date),'HH24:MI'), 'what', 'Shift ' || to_char(__Q__.staff_start(s, d::date),'HH24:MI') || coalesce(' to ' || to_char(__Q__.staff_end(s, d::date),'HH24:MI'),'')$s$);
   n := regexp_replace(n, $r$order\s+by\s+d\s+desc,\s*s\.work_start\)$r$, $s$order by d desc, __Q__.staff_start(s, d::date))$s$);
-  n := regexp_replace(n, $r$join\s+public\.staff\s+s\s+on\s+s\.active\s+and\s+s\.work_start\s+is\s+not\s+null\s+and\s+\(extract\(isodow\s+from\s+d\)::int\s*-\s*1\)\s*=\s*any\s*\(coalesce\(s\.work_days,\s*array\[0,1,2,3,4,5,6\]\)\)$r$,
+  n := regexp_replace(n, $r$join\s+__P__\.staff\s+s\s+on\s+s\.active\s+and\s+s\.work_start\s+is\s+not\s+null\s+and\s+\(extract\(isodow\s+from\s+d\)::int\s*-\s*1\)\s*=\s*any\s*\(coalesce\(s\.work_days,\s*array\[0,1,2,3,4,5,6\]\)\)$r$,
     $s$join __P__.staff s on s.active and __Q__.staff_start(s, d::date) is not null$s$);
-  n := regexp_replace(n, $r$or\s+s\.work_start\s*<\s*\(now\(\)\s+at\s+time\s+zone\s+private\.tz\(\)\)::time\)$r$, $s$or __Q__.staff_start(s, d::date) < (now() at time zone __Q__.tz())::time)$s$);
+  n := regexp_replace(n, $r$or\s+s\.work_start\s*<\s*\(now\(\)\s+at\s+time\s+zone\s+__Q__\.tz\(\)\)::time\)$r$, $s$or __Q__.staff_start(s, d::date) < (now() at time zone __Q__.tz())::time)$s$);
   if position('work_start' in n) > 0 or position('staff_start' in n) = 0 then raise notice 'staff_hours: older version, skipped'; return; end if;
   execute n;
 end $m$;$TPL$);
