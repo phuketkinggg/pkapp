@@ -1320,7 +1320,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=298; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=299; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1681,7 +1681,7 @@ function editStaff(s){ s=s||{}; var own=isOwner();
   if(featOn('clock_points')&&CLKPTS===null&&me&&me.role==='manager'){ CLKPTS=[]; loadClkPts().then(function(){ editStaff(s); }); return; }
   if(!own&&(s.role==='manager'||s.role==='admin')){ toast('Only the owner can change owners and admins.'); return; }
   var WK=s.work_week&&typeof s.work_week==='object'?s.work_week:{}, weekOn=featOn('staff_week_hours')&&Object.keys(WK).length>0, wkv={week_on:weekOn};
-  for(var wi=0;wi<7;wi++){ var wd0=WK[String(wi)]||{}; wkv['w'+wi+'s']=wd0.start||''; wkv['w'+wi+'e']=wd0.end||''; }
+  for(var wi=0;wi<7;wi++){ var wd0=WK[String(wi)]||{}; wkv['w'+wi+'s']=wd0.start||''; wkv['w'+wi+'e']=wd0.end||''; var hasB=('bs' in wd0); wkv['w'+wi+'bs']=hasB?(wd0.bs||''):(wd0.start&&s.break_start?String(s.break_start).slice(0,5):''); wkv['w'+wi+'be']=hasB?(wd0.be||''):(wd0.start&&s.break_end?String(s.break_end).slice(0,5):''); }
   var sv=Object.assign({},s,wkv,{branches:(s.branches||[]).slice(),privates_any:s.privates_any!==false,x_ai:!!(s.access&&s.access.ai),x_areas:(s.access&&s.access.areas)||[],x_perms:(s.access&&s.access.perms)||(s.id?[]:['edit']),work_days:(s.work_days||[]).map(String),work_start:s.work_start?String(s.work_start).slice(0,5):'',work_end:s.work_end?String(s.work_end).slice(0,5):'',break_start:s.break_start?String(s.break_start).slice(0,5):'',break_end:s.break_end?String(s.break_end).slice(0,5):''});
   openForm({title:s.id?'Edit staff member':'New staff member',values:sv,fields:[
     {key:'name',label:'Name',required:true},
@@ -1708,29 +1708,30 @@ function editStaff(s){ s=s||{}; var own=isOwner();
     {key:'web_sort',hide:!featOn('web_team'),label:'Order on the website',type:'number',def:100,hint:'Smaller numbers show first.'},
     {key:'phone',label:'Phone'},
     featOn('staff_week_hours')?{key:'week_on',label:'Different hours each day',type:'checkbox',hint:'Tick to set a start and finish for each day. A day left empty is a day off.',
-      onChange:function(v,set,get,o,show){ for(var i=0;i<7;i++){ show('w'+i+'s',!!v); show('w'+i+'e',!!v); } show('work_days',!v); show('work_start',!v); show('work_end',!v);
-        if(v&&get('work_start')){ var dd=(get('work_days')||[]).map(String); for(var j=0;j<7;j++) if((!dd.length||dd.indexOf(String(j))>=0)&&!get('w'+j+'s')){ set('w'+j+'s',get('work_start')); set('w'+j+'e',get('work_end')||''); } } }}:null,
-  ].concat(featOn('staff_week_hours')?DAYS.reduce(function(a,d,i){ return a.concat([{key:'w'+i+'s',label:d+' starts',type:'time',hide:!weekOn},{key:'w'+i+'e',label:d+' finishes',type:'time',hide:!weekOn}]); },[]):[]).concat([
+      onChange:function(v,set,get,o,show){ for(var i=0;i<7;i++){ show('w'+i+'s',!!v); show('w'+i+'e',!!v); show('w'+i+'bs',!!v); show('w'+i+'be',!!v); } show('work_days',!v); show('work_start',!v); show('work_end',!v); show('break_start',!v); show('break_end',!v);
+        if(v&&get('work_start')){ var dd=(get('work_days')||[]).map(String); for(var j=0;j<7;j++) if((!dd.length||dd.indexOf(String(j))>=0)&&!get('w'+j+'s')){ set('w'+j+'s',get('work_start')); set('w'+j+'e',get('work_end')||''); if(get('break_start')&&!get('w'+j+'bs')){ set('w'+j+'bs',get('break_start')); set('w'+j+'be',get('break_end')||''); } } } }}:null,
+  ].concat(featOn('staff_week_hours')?DAYS.reduce(function(a,d,i){ return a.concat([{key:'w'+i+'s',label:d+' starts',type:'time',hide:!weekOn},{key:'w'+i+'e',label:d+' finishes',type:'time',hide:!weekOn},{key:'w'+i+'bs',label:d+' lunch break from',type:'time',hide:!weekOn,hint:i===0?'Leave the lunch times empty for no lunch break that day.':''},{key:'w'+i+'be',label:d+' lunch break until',type:'time',hide:!weekOn}]); },[]):[]).concat([
     {key:'work_days',hide:weekOn,label:'Working days',type:'checks',options:DAYS.map(function(d,i){ return [String(i),d]; }),hint:'With a start time the app shows if they are late or did not check in. Coaches go by their classes and privates instead.'},
     {key:'clock_point_id',label:'Clocks in with',type:'select',hide:!featOn('clock_points')||!(CLKPTS||[]).length,options:[['','The office staff QR code']].concat((CLKPTS||[]).filter(function(p){ return p.active||p.id===s.clock_point_id; }).map(function(p){ return [p.id,p.name+' QR code']; })),
       hint:'With a department, they can only clock in and out with that department\'s QR code.',onChange:function(v,set,get){ var p=(CLKPTS||[]).filter(function(x){ return x.id===v; })[0]; if(!p||get('work_start')) return; set('work_start',p.work_start||''); set('work_end',p.work_end||''); set('break_start',p.break_start||''); set('break_end',p.break_end||''); }},
     {key:'work_start',hide:weekOn,label:'Starts work at',type:'time'},
     {key:'work_end',hide:weekOn,label:'Finishes at',type:'time'},
-    {key:'break_start',label:'Lunch break from',type:'time',hint:'Leave empty for no break. Online bookings are never put in their break.'},
-    {key:'break_end',label:'Lunch break until',type:'time'},
+    {key:'break_start',hide:weekOn,label:'Lunch break from',type:'time',hint:'Leave empty for no break. Online bookings are never put in their break.'},
+    {key:'break_end',hide:weekOn,label:'Lunch break until',type:'time'},
     featOn('room_bill_lock')?{key:'settle_rooms',label:'Can settle room bills (check out bills)',type:'checkbox',hint:'Managers and admins always can. Tick this for the gym reception.'}:null,
     featOn('staff_routine')?{key:'routine_lead',label:'Leads the daily jobs: sees and can tick everyone\'s jobs',type:'checkbox'}:null,
     featOn('lunch_float')?{key:'lunch_float',label:'Floating lunch: 1 hour a day, at a time they choose',type:'checkbox',hint:'They tap Start lunch break and Back from lunch in Clock in. More than 1 hour and you get a notice. Leave the lunch break times above empty.'}:null,
     {key:'active',label:'Working here now',type:'checkbox',def:true,hint:'Leave it ticked for anyone who should still log in, investors too. Untick only when someone has left: their login then stops working.'}]).filter(Boolean),
     onSave:function(v){ if(brOn()&&own) v.branches=(v.branches||[]).length?v.branches:null; else delete v.branches; delete v.photo_btn; delete v.video_btn; v.video_url=v.video_url||null; v.web_name=v.web_name||null; v.web_title=v.web_title||null; v.web_about=v.web_about||null; v.web_sort=v.web_sort==null?100:Math.round(Number(v.web_sort)); v.web_show=!!v.web_show;
-      if(v.video_url&&!/^https:\/\//.test(v.video_url)) return 'The video link must start with https://'; if(v.role==='coach') v.also_coach=false; v.private_rate_thb=v.private_rate_thb?Math.round(Number(v.private_rate_thb)):null; v.bio=v.bio||null; v.photo_url=v.photo_url||null; if(v.work_end&&!v.work_start) return 'Add the start time too.'; if(v.work_start&&v.work_end&&v.work_end<=v.work_start) return 'The finish time must be after the start time.'; if(!!v.break_start!==!!v.break_end) return 'Add both times of the lunch break, or leave both empty.'; if(v.break_start&&v.break_end<=v.break_start) return 'The lunch break must end after it starts.'; if(v.break_start&&v.work_start&&v.work_end&&(v.break_start<v.work_start||v.break_end>v.work_end)) return 'The lunch break must be inside their working hours.';
+      if(v.video_url&&!/^https:\/\//.test(v.video_url)) return 'The video link must start with https://'; if(v.role==='coach') v.also_coach=false; v.private_rate_thb=v.private_rate_thb?Math.round(Number(v.private_rate_thb)):null; v.bio=v.bio||null; v.photo_url=v.photo_url||null; if(v.work_end&&!v.work_start) return 'Add the start time too.'; if(v.work_start&&v.work_end&&v.work_end<=v.work_start) return 'The finish time must be after the start time.'; if(!(featOn('staff_week_hours')&&v.week_on)){ if(!!v.break_start!==!!v.break_end) return 'Add both times of the lunch break, or leave both empty.'; if(v.break_start&&v.break_end<=v.break_start) return 'The lunch break must end after it starts.'; if(v.break_start&&v.work_start&&v.work_end&&(v.break_start<v.work_start||v.break_end>v.work_end)) return 'The lunch break must be inside their working hours.'; }
       var b=Object.assign({},s,v); b.work_days=(v.work_days||[]).length?v.work_days.map(Number):null; b.work_start=v.work_start||null; b.work_end=v.work_end||null;
-      if(featOn('staff_week_hours')){ if(v.week_on){ var ww={}, ks=[], st0=null, en0=null;
+      if(featOn('staff_week_hours')){ if(v.week_on){ var ww={}, ks=[], st0=null, en0=null, bk0=null;
           for(var k=0;k<7;k++){ var a1=v['w'+k+'s'], b1=v['w'+k+'e']; if(!a1){ if(b1) return DAYS[k]+': add the start time too.'; continue; } if(b1&&b1<=a1) return DAYS[k]+': the finish must be after the start.';
-            ww[String(k)]={start:a1,end:b1||null}; ks.push(k); if(!st0||a1<st0) st0=a1; if(b1&&(!en0||b1>en0)) en0=b1; }
+            var c1=v['w'+k+'bs']||'', d1=v['w'+k+'be']||''; if(!!c1!==!!d1) return DAYS[k]+': add both times of the lunch break, or leave both empty.'; if(c1&&d1<=c1) return DAYS[k]+': the lunch break must end after it starts.'; if(c1&&(c1<a1||(b1&&d1>b1))) return DAYS[k]+': the lunch break must be inside their working hours.';
+            ww[String(k)]={start:a1,end:b1||null,bs:c1||null,be:d1||null}; ks.push(k); if(c1&&!bk0) bk0=[c1,d1]; if(!st0||a1<st0) st0=a1; if(b1&&(!en0||b1>en0)) en0=b1; }
           if(!ks.length) return 'Set a start time on at least one day, or untick Different hours each day.';
-          b.work_week=ww; b.work_days=ks; b.work_start=st0; b.work_end=en0; } else b.work_week=null;
-        for(var k2=0;k2<7;k2++){ delete b['w'+k2+'s']; delete b['w'+k2+'e']; } delete b.week_on; } b.break_start=v.break_start||null; b.break_end=v.break_end||null; if(featOn('clock_points')&&(CLKPTS||[]).length) b.clock_point_id=v.clock_point_id||null; else delete b.clock_point_id; delete b.work_days_s;
+          b.work_week=ww; b.work_days=ks; b.work_start=st0; b.work_end=en0; v.break_start=bk0?bk0[0]:''; v.break_end=bk0?bk0[1]:''; } else b.work_week=null;
+        for(var k2=0;k2<7;k2++){ delete b['w'+k2+'s']; delete b['w'+k2+'e']; delete b['w'+k2+'bs']; delete b['w'+k2+'be']; } delete b.week_on; } b.break_start=v.break_start||null; b.break_end=v.break_end||null; if(featOn('clock_points')&&(CLKPTS||[]).length) b.clock_point_id=v.clock_point_id||null; else delete b.clock_point_id; delete b.work_days_s;
       if(own){ b.access=v.role==='admin'||v.role==='front_desk'?{areas:v.x_areas||[],perms:v.role==='admin'?(v.x_perms||[]):[]}:null; if(v.x_ai&&v.role!=='manager') b.access=Object.assign(b.access||{},{ai:true}); if(v.role==='admin'&&!(v.x_perms||[]).length&&!confirm('No rights ticked: they can only look. Save?')) return 'Tick what they can do.'; } delete b.x_areas; delete b.x_perms; delete b.x_ai; return save('staff',s.id,b); },
     onDelete:s.id?function(){ return db.doc('staff/'+s.id).delete(); }:null});
   var pb=document.getElementById('f-photo_btn'); if(pb) pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
@@ -9046,7 +9047,7 @@ function vMyWork(){
     h('div',{class:'stats'},h('span',null,h('b',null,worksToday?myDay.start+(myDay.end?' to '+myDay.end:''):'Day off'),'today'),
       h('span',null,h('b',null,hm(mins)),ui.mwMonth==='last'?'worked last month':'worked this month')),
     section('My usual hours',null,h('div',{class:'panel pad'},h('p',null,usual),
-      d.break_start&&d.break_end?h('p',null,'Lunch break: '+d.break_start+' to '+d.break_end+'. Check out for your break, and check in again when you are back.'):null,
+      (myDay?myDay.bs:d.break_start&&d.break_end)?h('p',null,'Lunch break'+(myDay?' today':'')+': '+(myDay?myDay.bs+' to '+myDay.be:d.break_start+' to '+d.break_end)+'. Check out for your break, and check in again when you are back.'):null,
       h('p',{class:'sub'},'Clock in with: '+(d.point?'the '+d.point+' QR code':'the office staff QR code')+'.'),
       h('div',{class:'row'},btn('Clock in or out',function(){ ui.tab='clock'; schedule(); },'primary'),chatOn()?btn('Messages',function(){ ui.tab='chat'; schedule(); }):null))),
     section('My hours',seg,table([{label:'Day',cell:function(e){ return fmtDate(e.day); }},{label:'In',cell:function(e){ return bkkTime(e.in_at); }},
@@ -11351,8 +11352,9 @@ function loadBoard(){ var d=ymd(new Date()); return sb.rpc('staff_hours',{p_from
 setInterval(function(){ if(me&&me.role==='manager'&&allReady&&(ui.tab==='today'||ui.tab==='hours')&&document.visibilityState!=='hidden') loadBoard(); },60000);
 /* a staff member's hours on a weekday (0 = Monday): their own times for that day (feature staff_week_hours), else the usual times on their working days. Null on a day off. */
 function staffDay(x,wd){ if(!x) return null; var W=x.work_week&&typeof x.work_week==='object'?x.work_week:null;
-  if(W&&Object.keys(W).length){ var d=W[String(wd)]; return d&&d.start?{start:String(d.start).slice(0,5),end:d.end?String(d.end).slice(0,5):null}:null; }
-  var days=(x.work_days||[]).map(Number); return x.work_start&&(!days.length||days.indexOf(wd)>=0)?{start:String(x.work_start).slice(0,5),end:x.work_end?String(x.work_end).slice(0,5):null}:null; }
+  if(W&&Object.keys(W).length){ var d=W[String(wd)]; if(!d||!d.start) return null; var hb=('bs' in d), bs=hb?d.bs:x.break_start, be=hb?d.be:x.break_end;
+    return {start:String(d.start).slice(0,5),end:d.end?String(d.end).slice(0,5):null,bs:bs&&be?String(bs).slice(0,5):null,be:bs&&be?String(be).slice(0,5):null}; }
+  var days=(x.work_days||[]).map(Number); return x.work_start&&(!days.length||days.indexOf(wd)>=0)?{start:String(x.work_start).slice(0,5),end:x.work_end?String(x.work_end).slice(0,5):null,bs:x.break_start&&x.break_end?String(x.break_start).slice(0,5):null,be:x.break_start&&x.break_end?String(x.break_end).slice(0,5):null}:null; }
 function boardItems(){
   var day=ymd(new Date()), wd=(new Date().getDay()+6)%7, now=timeNow(), E=(BOARD&&BOARD.entries)||[], out=[];
   function late(e,t){ if(!e||!e.in_at||!t) return 0; var m=Math.round((new Date(e.in_at)-new Date(day+'T'+t+':00'+TZS()))/60000); return m>5?m:0; }
@@ -11368,7 +11370,7 @@ function boardItems(){
   function sched(sid){ var d=staffDay(byId('staff',sid),wd); return d?d.start:null; }
   E.filter(function(e){ return e.kind==='shift'; }).forEach(function(e){ var st0=sched(e.staff_id); out.push({t:bkkTime(e.in_at),staff:e.staff,what:'Shift'+(st0?' (starts '+st0+')':''),st:e.out_at?['Worked '+bkkTime(e.in_at)+' - '+bkkTime(e.out_at),'ok','done']:['In since '+bkkTime(e.in_at),'ok','in'],late:late(e,st0),e:e}); });
   S.staff.filter(function(x){ return x.active!==false&&x.role!=='coach'&&x.role!=='investor'&&sched(x.id)&&!E.some(function(e){ return e.kind==='shift'&&e.staff_id===x.id; }); }).forEach(function(x){
-    var t=sched(x.id), te=(staffDay(x,wd)||{}).end; out.push({t:t,staff:x.name,what:'Shift'+(te?' '+t+' to '+te:'')+(x.break_start&&x.break_end?', lunch break '+String(x.break_start).slice(0,5)+' to '+String(x.break_end).slice(0,5):''),st:shiftTime(t,5)<now?['Missed, not checked in','bad','missed']:[shiftTime(t,-60)<=now?'Starts soon':'Coming up','',''],late:0,kind:'shift',ref:null,staff_id:x.id}); });
+    var sd0=staffDay(x,wd)||{}, t=sched(x.id), te=sd0.end; out.push({t:t,staff:x.name,what:'Shift'+(te?' '+t+' to '+te:'')+(sd0.bs?', lunch break '+sd0.bs+' to '+sd0.be:''),st:shiftTime(t,5)<now?['Missed, not checked in','bad','missed']:[shiftTime(t,-60)<=now?'Starts soon':'Coming up','',''],late:0,kind:'shift',ref:null,staff_id:x.id}); });
   return out.sort(function(a,b){ return a.t<b.t?-1:a.t>b.t?1:0; });
 }
 function staffToday(full){
