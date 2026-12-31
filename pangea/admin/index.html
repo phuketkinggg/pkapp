@@ -1196,7 +1196,7 @@ var FEATURES=[
   {k:'priv_instant',g:'Training',n:'Customers book privates straight away',d:'A private booked in the app is confirmed straight away when the coach, or any free coach, is free at that time. No waiting for the coach or the front desk. Off: every booking is a request someone confirms.',tabs:[],def:false,spa:false},
   {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
   {k:'priv_day_view',g:'Training',n:'Privates day view',d:'On the Privates page, a picture of the day: every coach in a row, the hours across. Green is free for a private, grey is outside their hours, blue is a group class they teach, gold is a private already booked. Tap a free slot to book a private there.',tabs:[],def:true,spa:true},
-  {k:'hk_minutes',g:'Rooms',n:'Cleaning time per room',d:'Set how many minutes a light clean, a full change and a deep clean take. The Housekeeping page then shows the minutes each room needs today, the total for the day and how much is still to do. Managers change the times with Change times.',spa:false},
+  {k:'hk_staff_view',g:'Rooms',n:'Housekeeper view',d:'A Housekeeper view button on the Housekeeping page: managers and the resort manager see and use exactly what the cleaners see on their phones (rooms to clean, requests, mini bar, supplies, problems, daily jobs).',spa:false},
   {k:'hk_clean_tomorrow',g:'Rooms',n:'Clean tomorrow instead',d:'Housekeeping get a Guest wants it cleaned tomorrow button on a room that is due a clean today. No clean today, and tomorrow the room gets the clean it was due today (light, full or deep), even if tomorrow was not a cleaning day.',spa:false},
   {k:'today_counts',g:'Training',n:'Big numbers on the Today page',d:'Three big numbers at the top of Today: people in the gym now, people in the class on now, and everyone checked in today. A group checked in as one counts as all its people. Updates every minute.'},
   {k:'staff_routine',g:'Team',n:'Daily jobs for the team',d:'Set the jobs each team member does every day (what, at what time, which days, who) in Staff, Daily jobs. They see today\'s jobs on their home screen, in their own language, and tick each one done. A lead sees and can tick everyone\'s jobs. You see the week: done with the time, or missed in red.',def:false,spa:false},
@@ -1309,7 +1309,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=295; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=296; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4836,7 +4836,7 @@ function hkCalendar(){ if(!featOn('hk_calendar')||!HKCAL) return null; var t=HKC
   return h('div',{class:'panel pad'},h('h3',{style:'margin:0 0 4px'},T('calTitle')),h('p',{class:'sub',style:'margin:0 0 8px'},T('calNote')),
     h('div',{class:'hkleg'},h('span',{class:'hkc in'},T('inL')),h('span',{class:'hkc out'},T('outL')),h('span',{class:'hkc full'},T('stayL')),h('span',{class:'hkc'},T('emptyL'))),
     h('div',{class:'hkcalw'},h('table',{class:'hkcal'},h('thead',null,head),h('tbody',null,rows)))); }
-function hkDo(fn,args){ return sb.rpc(fn,args).then(must).then(function(d){ return (me&&me.role==='housekeeping'?loadHK():reloadHKDesk()).then(function(){ return d; }); }); }
+function hkDo(fn,args){ return sb.rpc(fn,args).then(must).then(function(d){ return (me&&(me.role==='housekeeping'||ui.hkAsStaff)?loadHK():reloadHKDesk()).then(function(){ return d; }); }); }
 var HK_RANK={light:1,full:2,deep:3}, HK_NAME={light:'light',full:'fullc',deep:'deep'};
 /* what clean the room needs today, from the cleaning rules (set in the database) and the guest's requests */
 function hkTask(r){
@@ -11359,6 +11359,11 @@ var HKR=null, HKS=null;
 function loadHkr(){ var d=ui.hkDay||ymd(new Date()), f=addDays(d,-6);
   return Promise.all([sb.rpc('dash_hk',{p_day:d}),sb.rpc('hk_sales',{p_from:f,p_to:d})]).then(function(r){ HKR=r[0].error?null:r[0].data; HKS=r[1].error?null:r[1].data; ui.hkrErr=r[0].error?errText(r[0].error):null; schedule(); }); }
 function vHousekeeping(){
+  /* the housekeeper's own screen, for a manager or resort manager to see and use exactly what the cleaners see (feature hk_staff_view) */
+  if(ui.hkAsStaff&&featOn('hk_staff_view')){
+    if(!HK&&!ui.hkStaffAsked){ ui.hkStaffAsked=true; loadHK().catch(function(e){ toast(errText(e)); }); }
+    return [h('div',{class:'panel pad row wrap',style:'justify-content:space-between;align-items:center'},h('span',null,h('b',null,'Housekeeper view. '),'This is what the cleaners see. Anything you tap here is done for real.'),
+        h('div',{class:'row'},btn('Refresh',function(){ HK=null; ui.hkStaffAsked=false; schedule(); },'small'),btn('Back to the manager view',function(){ ui.hkAsStaff=false; schedule(); },'primary small')))].concat(vHK()); }
   var day=ui.hkDay||ymd(new Date()), today=ymd(new Date());
   if(!HKR||HKR.day!==day){ if(ui.hkrFor!==day){ ui.hkrFor=day; loadHkr(); } return [pageHead('Housekeeping',''),h('div',{class:'panel empty'},ui.hkrErr||'Loading.')]; }
   if(!DASH&&!ui.dashBusy) loadDash();
@@ -11371,7 +11376,7 @@ function vHousekeeping(){
   var items={}; (HKS?HKS.checks:[]).forEach(function(c){ String(c.items||'').split(/,\s*/).forEach(function(x){ var m=x.match(/^(\d+)\s*x?\s*(.+)$/i); if(!m) return; items[m[2].trim()]=(items[m[2].trim()]||0)+Number(m[1]); }); });
   var dateIn=h('input',{type:'date',value:day,max:today,onchange:function(e){ ui.hkDay=e.target.value||null; HKR=null; schedule(); }});
   function nav(n){ return btn(n<0?'Previous day':'Next day',function(){ ui.hkDay=addDays(day,n); if(ui.hkDay>today) ui.hkDay=today; HKR=null; schedule(); },'small'); }
-  return [pageHead('Housekeeping',fmtDate(day)+(day===today?', today':''),h('div',{class:'row'},nav(-1),dateIn,day<today?nav(1):null)),
+  return [pageHead('Housekeeping',fmtDate(day)+(day===today?', today':''),h('div',{class:'row'},nav(-1),dateIn,day<today?nav(1):null,featOn('hk_staff_view')?btn('Housekeeper view',function(){ ui.hkAsStaff=true; HK=null; ui.hkStaffAsked=false; schedule(); },'small'):null)),
     h('div',{class:'stats'},h('span',null,h('b',null,cleaned+' of '+occ.length),'occupied rooms cleaned'),h('span',null,h('b',null,mb+' of '+occ.length),'mini bars checked'),
       h('span',null,h('b',null,thb(daySales)||'0 THB'),'mini bar sales this day'),h('span',null,h('b',null,String(DASH&&DASH.todos?DASH.todos.length:0)),'problems open')),
     day===today&&featOn('hk_minutes')?hkMinutesSection(HKD&&HKD.rooms):null,
@@ -11382,6 +11387,7 @@ function vHousekeeping(){
       rooms,'No rooms in the app yet.')),
     hkRoomsFull(),
     dashTodo(),
+    me&&(me.role==='resort'||me.role==='manager'||me.role==='admin')?routineBox():null,
     section('Mini bar sales, last 7 days',null,h('div',null,
       h('p',{class:'sub'},'Total '+(thb(weekSales)||'0 THB')+' on room bills.'+(Object.keys(items).length?' Most used: '+Object.keys(items).sort(function(a,b){ return items[b]-items[a]; }).slice(0,6).map(function(k){ return items[k]+' '+k; }).join(', ')+'.':'')),
       table([{label:'Day',cell:function(c){ return fmtDate(c.day); }},{label:'Room',cell:function(c){ return c.room+(c.guest?', '+c.guest:''); }},{label:'What',cell:function(c){ return c.what; }},
