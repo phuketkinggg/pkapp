@@ -1197,6 +1197,7 @@ var FEATURES=[
   {k:'priv_instant',g:'Training',n:'Customers book privates straight away',d:'A private booked in the app is confirmed straight away when the coach, or any free coach, is free at that time. No waiting for the coach or the front desk. Off: every booking is a request someone confirms.',tabs:[],def:false,spa:false},
   {k:'class_headcount',g:'Training',n:'Class head count',d:'Coaches see how many people should be in each class today and who, so they can count the room. If it does not match, they tap Count does not match and the front desk gets a notice to find who has not checked in or not paid. A group walking in can be checked in as one person with people with them (Checked in today, With them), and they all count.',tabs:[],def:false,spa:false},
   {k:'priv_day_view',g:'Training',n:'Privates day view',d:'On the Privates page, a picture of the day: every coach in a row, the hours across. Green is free for a private, grey is outside their hours, blue is a group class they teach, gold is a private already booked. Tap a free slot to book a private there.',tabs:[],def:true,spa:true},
+  {k:'room_bill_lock',g:'Rooms',n:'Only reception or a manager settles room bills',d:'Settling a room bill (or settling it up to a day) needs a manager, an admin, or a team member with Can settle room bills ticked on their staff page, such as the gym reception. Everyone else can still add to the bill and send a card link, and a guest paying online still settles it. The app checks this on the server too.',def:false,spa:false},
   {k:'hk_staff_view',g:'Rooms',n:'Housekeeper view',d:'A Housekeeper view button on the Housekeeping page: managers and the resort manager see and use exactly what the cleaners see on their phones (rooms to clean, requests, mini bar, supplies, problems, daily jobs).',spa:false},
   {k:'hk_clean_tomorrow',g:'Rooms',n:'Clean tomorrow instead',d:'Housekeeping get a Guest wants it cleaned tomorrow button on a room that is due a clean today. No clean today, and tomorrow the room gets the clean it was due today (light, full or deep), even if tomorrow was not a cleaning day.',spa:false},
   {k:'today_counts',g:'Training',n:'Big numbers on the Today page',d:'Three big numbers at the top of Today: people in the gym now, people in the class on now, and everyone checked in today. A group checked in as one counts as all its people. Updates every minute.'},
@@ -1310,7 +1311,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=296; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=297; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1702,6 +1703,7 @@ function editStaff(s){ s=s||{}; var own=isOwner();
     {key:'work_end',label:'Finishes at',type:'time'},
     {key:'break_start',label:'Lunch break from',type:'time',hint:'Leave empty for no break. Online bookings are never put in their break.'},
     {key:'break_end',label:'Lunch break until',type:'time'},
+    featOn('room_bill_lock')?{key:'settle_rooms',label:'Can settle room bills (check out bills)',type:'checkbox',hint:'Managers and admins always can. Tick this for the gym reception.'}:null,
     featOn('staff_routine')?{key:'routine_lead',label:'Leads the daily jobs: sees and can tick everyone\'s jobs',type:'checkbox'}:null,
     featOn('lunch_float')?{key:'lunch_float',label:'Floating lunch: 1 hour a day, at a time they choose',type:'checkbox',hint:'They tap Start lunch break and Back from lunch in Clock in. More than 1 hour and you get a notice. Leave the lunch break times above empty.'}:null,
     {key:'active',label:'Working here now',type:'checkbox',def:true,hint:'Leave it ticked for anyone who should still log in, investors too. Untick only when someone has left: their login then stops working.'}].filter(Boolean),
@@ -2386,6 +2388,9 @@ var PAYOPTS=[['cash','Cash'],['card','Card machine'],['transfer','Bank transfer 
 /* ways to pay the desk is offered (Settings, Card fee and tax, Ways to pay): a business turns off what it does not take, for example no card machine.
    Kept in app_settings pay_extras.pay_off. Past payments keep their method; only the choices offered change. */
 var PAYWAYS=[['cash','Cash'],['card','Card machine'],['transfer','Bank transfer'],['qr','PromptPay QR'],['stripe','Stripe card link (QR for their phone)'],['room','Charge to room'],['bill','Bill to customer'],['staff','Staff tab'],['agent','Paid through an agent']];
+/* room bills (feature room_bill_lock): only managers, admins and staff with settle_rooms settle them */
+function canSettleRooms(){ if(!featOn('room_bill_lock')) return true; return !!(me&&(me.role==='manager'||me.role==='admin'||me.settle_rooms)); }
+var SETTLE_ASK='A room bill is settled at the gym reception or by a manager. Please ask them.';
 function payOk(m){ if(m==='qr'&&!inThai()) return false; var off=(PX&&PX.pay_off)||[]; return off.indexOf(m)<0; }
 function payList(list){ var l=list.filter(function(o){ return payOk(o[0]); }).map(function(o){ return !inThai()&&/ or PromptPay$/.test(o[1])?[o[0],o[1].replace(/ or PromptPay$/,'')].concat(o.slice(2)):o; }); return l.length?l:list.slice(0,1); }
 function owedOf(p){ return p.cancelled?0:Math.max(0,(Number(p.price_thb)||0)-(Number(p.paid_thb)||0)); }
@@ -3318,13 +3323,14 @@ function openBill(st,msg,thenOut){
     h('div',{class:'factions'},
       st.settled?(mgr?btn('Reopen bill',function(){ db.doc('stays/'+st.id).update({settled:false,settled_method:null,settled_on:null}).then(function(){ close(); toast('Bill reopened.'); },function(e){ err.textContent=errText(e); err.hidden=false; }); }):h('span'))
         :h('div',{class:'row'},btn('Add to bill',function(){ close(); addCharge(st,function(){ openBill(byId('stays',st.id),msg,thenOut); }); }),
-          (upto||st.check_in)<st.check_out&&!wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); }):null),
+          (upto||st.check_in)<st.check_out&&!wk&&canSettleRooms()?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); }):null),
       h('div',{class:'row'},btn('Close',close),
         !st.settled||exOwe?h('label',{class:'row',for:'bill-method'},h('span',{class:'sub'},'Paid by'),method):null,
         !st.settled&&total>=20&&!exOwe?btn('Card link',function(){ close(); cardLinkAsk('stay',st.id,nameOf('rooms',st.room_id),total,true); },'small'):null,
         exOwe&&allOwe>=20?btn('Card link',function(){ close(); cardLinkAsk('customer',st.customer_id,nameOf('customers',st.customer_id),allOwe); },'small'):null,
-        wk?btn('Settle all and close',settle,'small'):null,
-        wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); },'primary')
+        !canSettleRooms()&&(!st.settled||exOwe)?h('span',{class:'sub'},SETTLE_ASK):null,
+        wk&&canSettleRooms()?btn('Settle all and close',settle,'small'):null,
+        !canSettleRooms()?null:wk?btn('Settle up to a day',function(){ close(); closePeriod(st,function(s2){ openBill(s2,msg,thenOut); }); },'primary')
         :!st.settled?btn(thenOut?'Settle and check out':(exOwe?'Settle everything, '+thb(allOwe):'Settle bill'),settle,'primary'):exOwe?btn('Pay the rest, '+thb(exOwe),settle,'primary'):null)));
   $dlg.replaceChildren(box);
   if($dlg.showModal) $dlg.showModal(); else $dlg.setAttribute('open','');
@@ -13064,7 +13070,7 @@ function icalLine(){
 }
 /* ---------- backups: download everything as one file, and see the nightly copies ---------- */
 var BK=null;
-var STAFF_COLS='id,user_id,name,email,role,commission_pct,phone,active,created_at,investor_zones,branches,work_days,work_start,work_end,break_start,break_end,lunch_float,routine_lead,clock_point_id,access,bio,photo_url,also_coach,private_rate_thb,privates_any,video_url,web_show,web_name,web_title,web_about,web_sort,support';
+var STAFF_COLS='id,user_id,name,email,role,commission_pct,phone,active,created_at,investor_zones,branches,work_days,work_start,work_end,break_start,break_end,lunch_float,routine_lead,settle_rooms,clock_point_id,access,bio,photo_url,also_coach,private_rate_thb,privates_any,video_url,web_show,web_name,web_title,web_about,web_sort,support';
 function cols(t){ return t==='staff'?STAFF_COLS:'*'; }
 var BACKUP_TABLES=['staff','customers','packages','purchases','classes','checkins','booking_sources','privates','holidays','rooms','stays','room_charges','minibar_items','room_cleanings','room_issues','app_settings'];
 function downloadBackup(){
@@ -13755,7 +13761,7 @@ var SB_URL='https://phjekupadmjwzrocahiv.supabase.co', SB_KEY='sb_publishable_lb
 var sb=null, me=null, currentUser=null, lastLoad=0;
 var MAP={
   packages:{t:'packages',r:{class_limit:'visit_limit'},w:['name','price_thb','price_local_thb','price_thai_thb','addon_fz_thb','addon_fz_local_thb','audience','covers','times','class_limit','per_week_limit','duration_days','start_within_days','clock','active','notes','tiers','tiers_local','qty_default','qty_unit','service_ids','badge','was_thb','group_prices','class_value_thb']},
-  staff:{t:'staff',r:{},w:['name','email','role','commission_pct','phone','active','investor_zones','work_days','work_start','work_end','break_start','break_end','lunch_float','routine_lead','clock_point_id','access','bio','photo_url','also_coach','private_rate_thb','privates_any','video_url','web_show','web_name','web_title','web_about','web_sort','branches']},
+  staff:{t:'staff',r:{},w:['name','email','role','commission_pct','phone','active','investor_zones','work_days','work_start','work_end','break_start','break_end','lunch_float','routine_lead','settle_rooms','clock_point_id','access','bio','photo_url','also_coach','private_rate_thb','privates_any','video_url','web_show','web_name','web_title','web_about','web_sort','branches']},
   customers:{t:'customers',r:{},w:['name','email','phone','tier','price_group','notes','tags','marketing_ok','lead_source','country','is_fighter','fighter_name','fighter_free','fight_weight','home_branch']},
   purchases:{t:'purchases',r:{class_limit:'visit_limit',classes_left:'visits_left'},w:['customer_id','package_id','package_name','price_thb','price_group','paid','method','source_id','purchased_on','covers','times','class_limit','classes_left','per_week_limit','duration_days','start_by','starts_on','expires_on','cancelled','paid_thb','stay_id','used_before','for_stay','fee_thb','tax_thb','people','coaches']},
   classes:{t:'classes',r:{time:'start_time',end:'end_time'},clear:['end'],w:['day','time','end','title','discipline','coach_ids','off_from','off_to','off_note','no_checkin','blocks_privates','grading','pay_share','pay_min_thb','pay_pct']},
