@@ -26,6 +26,9 @@ async function exportRoom(roomId: string, token: string) {
   const from = addDays(bkkToday(), -30);
   const { data: stays } = await admin.from("stays").select("id,check_in,check_out,status,ical_feed").eq("room_id", roomId)
     .neq("status", "cancelled").gte("check_out", from).order("check_in");
+  // Airbnb requests still waiting (feature ota_requests) keep their dates closed on the other sites too
+  const { data: reqs } = await admin.from("stay_requests").select("id,check_in,check_out").eq("room_id", roomId).eq("status", "waiting").gte("check_out", from);
+  for (const q of reqs ?? []) (stays ?? []).push({ id: "rq-" + q.id, check_in: q.check_in, check_out: q.check_out, status: "booked", ical_feed: null });
   const now = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Phuket King//Rooms//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH", `X-WR-CALNAME:${esc("Pangea " + room.name)}`];
   for (const s of stays ?? []) {
@@ -69,7 +72,10 @@ async function sourceId(name: string) {
 async function importAll() {
   const today = bkkToday();
   const { data: rooms } = await admin.from("rooms").select("id,name,ical_feeds").eq("active", true);
-  const res = { at: new Date().toISOString(), created: 0, updated: 0, cancelled: 0, feeds: 0, errors: [] as string[] };
+  const res = { at: new Date().toISOString(), created: 0, updated: 0, cancelled: 0, requests: 0, feeds: 0, errors: [] as string[] };
+  // feature ota_requests: an Airbnb calendar booking may only be a request to book, so it waits (stay_requests) until it is accepted
+  const { data: feats } = await admin.rpc("app_features");
+  const holdOn = (feats as Record<string, unknown> | null)?.ota_requests === true;
   for (const room of rooms ?? []) {
     const feeds: Feed[] = Array.isArray(room.ical_feeds) ? room.ical_feeds : [];
     for (const f of feeds) {
@@ -88,6 +94,7 @@ async function importAll() {
       const feedKey = `${room.id}:${name.toLowerCase()}`;
       const src = await sourceId(name);
       const seen = new Set<string>();
+      const hold = holdOn && /airbnb/i.test(name);
       for (const ev of evs) {
         const ext = `ical:${feedKey}:${ev.uid}`.slice(0, 300);
         seen.add(ext);
@@ -109,6 +116,25 @@ async function importAll() {
           if (fromSameSite) res.errors.push(`${room.name}: ${name} has a booking ${ev.start} to ${ev.end} that clashes with another site's booking. Check for a double booking.`);
           continue;
         }
+        if (hold) {
+          const { data: rq } = await admin.from("stay_requests").select("id,status,first_seen").eq("external_id", ext).maybeSingle();
+          if (!rq) {
+            const { error: qe } = await admin.from("stay_requests").insert({ room_id: room.id, feed: feedKey, external_id: ext, source_id: src, site: name,
+              check_in: ev.start, check_out: ev.end, summary: `${ev.summary}${ev.desc ? ". " + ev.desc : ""}`.slice(0, 300) });
+            if (qe) { res.errors.push(`${room.name}: ${name} request ${ev.start} to ${ev.end} could not be kept: ${qe.message}`); continue; }
+            const day = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+            await admin.from("notices").insert({ kind: "stay", title: `${name} booking request: ${room.name}`,
+              detail: `${day(ev.start)} to ${day(ev.end)}. Accept or decline it on ${name}. It shows in Stays, Booking requests: tap Accepted once you accept it. Still on ${name} after 24 hours, it is added by itself.` });
+            res.requests++;
+          } else if (rq.status === "waiting") {
+            await admin.from("stay_requests").update({ check_in: ev.start, check_out: ev.end, last_seen: new Date().toISOString() }).eq("id", rq.id);
+            if (Date.now() - Date.parse(rq.first_seen) > 24 * 3600e3) {
+              const { error: ae } = await admin.rpc("stay_request_auto", { p_id: rq.id });
+              if (ae) res.errors.push(`${room.name}: ${name} booking ${ev.start} could not be added: ${ae.message}`); else res.created++;
+            } else res.requests++;
+          }
+          continue;
+        }
         const label = `${name} guest, ${new Date(ev.start + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
         const { data: cust, error: ce } = await admin.from("customers").insert({ name: label, tags: ["ota"], lead_source: name, notes: `From the ${name} calendar. Rename or merge when the guest arrives.` }).select("id").single();
         if (ce || !cust) { res.errors.push(`${room.name}: could not add the ${name} guest (${ce?.message}).`); continue; }
@@ -120,6 +146,10 @@ async function importAll() {
       // bookings gone from their calendar were cancelled there. Only after they are missing for an hour (several checks),
       // and never when the whole calendar comes back empty, which is more likely a glitch on their side.
       const { data: ours } = await admin.from("stays").select("id,external_id,check_in,ical_seen_at").eq("ical_feed", feedKey).in("status", ["booked"]).gte("check_in", today);
+      if (hold && evs.length) {
+        const { data: wait } = await admin.from("stay_requests").select("id,external_id,last_seen").eq("feed", feedKey).eq("status", "waiting");
+        for (const q of wait ?? []) if (!seen.has(q.external_id) && Date.parse(q.last_seen) < Date.now() - 3600e3) await admin.from("stay_requests").update({ status: "gone" }).eq("id", q.id);
+      }
       if (!evs.length && (ours ?? []).length) { res.errors.push(`${room.name}, ${name}: the calendar came back empty, so no bookings were cancelled. Check ${name}.`); continue; }
       const cutoff = Date.now() - 3600e3;
       for (const s of ours ?? []) {

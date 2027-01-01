@@ -1059,6 +1059,7 @@ var FEATURES=[
   {k:'month_dates',g:'Selling',n:'Month packages end on the same date',d:'A package that lasts whole months ends on the same date it started: started 26 Oct, ends 26 Nov (3 months: 26 Jan). Off: it ends after the number of days set on the package, so 30 days ends 24 Nov. End dates set by hand, moved by a pause or tied to a stay are never changed.'},
   {k:'chat_link',g:'Customers',n:'Link chats to customers',d:'At the top of every Instagram, Facebook, WhatsApp and website chat: who the customer is, or Add as customer and Link to a customer. Their messages then show on the customer with their stays, packages and payments, and where they came from is filled in. Website and WhatsApp chats link by themselves when the email or phone matches one customer.'},
   {k:'meal_checkout',g:'Rooms',n:'Meal plans run to the check-out day',d:'Check-in is in the afternoon, so a guest with a meal plan gets dinner the day they arrive, and breakfast and lunch the day they leave: 3 meals a night in all. Their meal plan runs to the check-out day, and the kitchen list says Arrived today: dinner, or Leaving today: breakfast and lunch. Off: the plan ends the day before check-out.'},
+  {k:'ota_requests',g:'Rooms',n:'Airbnb booking requests wait for you',d:'Airbnb\'s calendar shows a request to book the same as a confirmed booking. With this on, a new Airbnb booking from its calendar is not added to Stays straight away: it waits in Stays, Booking requests, and you get a notice. Tap Accepted once you accept it on Airbnb, or Not accepting. Its dates stay closed on the other sites while it waits, and a request still on Airbnb after 24 hours is added by itself. Airbnb\'s confirmation email (Settings, Booking emails) also adds it, with the guest name and price.',tabs:[],def:false,spa:false},
   {k:'stay_move_extras',g:'Rooms',n:'Packages move with the stay',d:'When you change the dates of a stay, its meal plans, deal items and booking extras move with it, not only the included training. A package that ran to the end of the stay keeps running to the new end.'},
   {k:'area_map',g:'Rooms',n:'Map of the area for guests',d:'Guests with a stay get a Map of the area button in their app, opening a map of your place and what is nearby (shops, cash machines, a run route). Add the link in Settings, Rooms and stays.',def:false},
   {k:'one_customer',g:'Customers',n:'One customer, one file',d:'Merging two customers moves everything to the one you keep: payments, invoices, food plans, notes, health, courses and every other record, not only stays and packages. When a package, private or stay moves to another customer, its payments, check-ins and food plans move too. Removing a customer who has payments or invoices keeps them as Deleted customer, so the money stays on one record.'},
@@ -1320,7 +1321,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=299; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=300; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4776,7 +4777,7 @@ function vStays(){
   var free=rooms.filter(function(r){ return !here.some(function(st){ return st.room_id===r.id&&st.check_out>day; }); });
   var view=ui.stayView||'calendar';
   var seg=h('div',{class:'seg',role:'group','aria-label':'Show'},[['calendar','Calendar'],featOn('stays_list')?['all','Bookings']:null,['list','Today and bills'],['extras','Meals and extras'],featOn('stay_searches')?['searches','Searched dates']:null,['aff','Referrals']].filter(Boolean).map(function(o){ return h('button',{type:'button','aria-pressed':view===o[0]?'true':'false',onclick:function(){ ui.stayView=o[0]; schedule(); }},o[1]); }));
-  var head=[pageHead('Stays',tonight+' of '+rooms.length+' rooms taken tonight',h('div',{class:'row'},seg,btn('Check availability',function(){ availability(); }),featOn('stay_tidy')?btn('Tidy up rooms',stayTidy):null,btn('Add a stay',function(){ editStay(); },'primary'))),syncLine(),icalLine(),me&&me.role==='resort'?noticesBox():null];
+  var head=[pageHead('Stays',tonight+' of '+rooms.length+' rooms taken tonight',h('div',{class:'row'},seg,btn('Check availability',function(){ availability(); }),featOn('stay_tidy')?btn('Tidy up rooms',stayTidy):null,btn('Add a stay',function(){ editStay(); },'primary'))),syncLine(),icalLine(),stayReqBox(),me&&me.role==='resort'?noticesBox():null];
   if(view==='calendar') return head.concat(vCalendar());
   if(view==='aff') return head.concat(vAff());
   if(view==='searches'&&featOn('stay_searches')) return head.concat(vStaySearches());
@@ -13092,7 +13093,7 @@ function loadIcal(){ return sb.from('app_settings').select('value').eq('key','ic
 function syncCalendars(){
   if(ui.icalBusy) return; ui.icalBusy=true; schedule();
   sb.functions.invoke('ical',{body:{mode:'import'}}).then(function(res){ var d=res.data||{}; if(res.error||d.error) throw {message:d.error||'Could not reach the calendars.'};
-    ICAL=d; toast('Calendars checked: '+(d.created||0)+' new, '+(d.updated||0)+' moved, '+(d.cancelled||0)+' cancelled'+(d.errors&&d.errors.length?', '+d.errors.length+' to check':'')+'.');
+    ICAL=d; STAYREQ=null; toast('Calendars checked: '+(d.created||0)+' new, '+(d.updated||0)+' moved, '+(d.cancelled||0)+' cancelled'+(d.requests?', '+d.requests+' booking request'+(d.requests>1?'s':'')+' waiting':'')+(d.errors&&d.errors.length?', '+d.errors.length+' to check':'')+'.');
     return Promise.all([reload('stays'),reload('customers'),reload('sources')]); }).catch(function(e){ toast(errText(e)); }).then(function(){ ui.icalBusy=false; schedule(); });
 }
 function icalLine(){
@@ -13103,6 +13104,21 @@ function icalLine(){
   return h('div',{class:'row'},h('span',{class:'sub'},'Booking site calendars are read every 15 minutes'+(when?'. Last checked '+(mins<1?'just now':mins<60?mins+' min ago':when.toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):'')+'.'),
     btn(ui.icalBusy?'Checking.':'Check calendars now',syncCalendars,'small'),
     errs.length?h('details',null,h('summary',{class:'sub',style:'color:var(--bad)'},errs.length+' to check'),h('ul',{class:'plain'},errs.map(function(e){ return h('li',null,e); }))):null);
+}
+/* booking requests (feature ota_requests): an Airbnb calendar booking waits here until it is accepted */
+var STAYREQ=null;
+function stayReqBox(){
+  if(!featOn('ota_requests')) return null;
+  if(STAYREQ===null){ STAYREQ=false; sb.rpc('stay_requests_list').then(must).then(function(d){ STAYREQ=d||[]; schedule(); },function(){ STAYREQ=[]; }); return null; }
+  if(!STAYREQ||!STAYREQ.length) return null;
+  function day(d){ return new Date(d+'T00:00:00').toLocaleDateString(LOC(),{weekday:'short',day:'numeric',month:'short'}); }
+  function decide(q,yes){ sb.rpc('stay_request_decide',{p_id:q.id,p_accept:yes}).then(must).then(function(){ toast(yes?'Added to Stays.':'Request removed.'); STAYREQ=null; return reload('stays').then(function(){ return Promise.all([reload('customers')]); }); },function(e){ toast(errText(e)); }).then(function(){ schedule(); }); }
+  return section('Booking requests',null,h('div',{class:'panel pad'},
+    h('p',{class:'sub'},'Requests to book on a booking site. They are not bookings yet, but their dates stay closed on the other sites. Accept or decline on the site, then tap here. Still on the site after 24 hours, a request is added by itself.'),
+    h('ul',{class:'plain'},STAYREQ.map(function(q){ var auto=q.auto_at?new Date(q.auto_at):null;
+      return h('li',null,h('div',{class:'row'},chip(q.site||'Booking site','warn'),h('b',null,q.room),h('span',null,day(q.check_in)+' to '+day(q.check_out)),
+        auto?h('span',{class:'sub'},'Added by itself '+auto.toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):null,
+        btn('Accepted',function(){ decide(q,true); },'primary small'),btn('Not accepting',function(){ decide(q,false); },'small'))); }))));
 }
 /* ---------- backups: download everything as one file, and see the nightly copies ---------- */
 var BK=null;

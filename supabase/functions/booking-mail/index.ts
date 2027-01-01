@@ -99,7 +99,10 @@ If it is a booking confirmation, change or cancellation from an agency or bookin
  "kind": "class" (a group class, drop in or tour of classes) | "private" (a private or one to one lesson) | "stay" (a room or accommodation booking) | "other",
  "cancel": true if the booking is cancelled, else false, "name": "the lead guest's full name", "email": "guest email if shown, not the agency's", "phone": "guest phone if shown",
  "people": number of people, "date": "YYYY-MM-DD (the class or private day, or the check in day)", "time": "HH:MM 24 hour if shown",
- "end_date": "YYYY-MM-DD check out day for a stay", "minutes": length in minutes if shown, "product": "the product or option name", "notes": "anything the staff need to know, short"}
+ "end_date": "YYYY-MM-DD check out day for a stay", "minutes": length in minutes if shown, "product": "the product or option name", "notes": "anything the staff need to know, short",
+ "price_thb": the total the guest pays or paid for the booking, as a number in Thai baht, only if shown in THB, "payout_thb": what the business gets after the site's commission, as a number in THB, only if shown}
+A request to book that the business still has to accept or decline (for example Airbnb "Booking request" or "Reservation request", or "respond within 24 hours") is not a booking yet:
+reply {"booking": false, "about": "a booking request to accept or decline on the site, not confirmed yet"}. The site's later confirmation ("Reservation confirmed", "New booking") is the booking.
 If it is not a booking email, reply {"booking": false, "about": "a few words on what it is"}. Never guess dates or names: leave them empty if not shown.`;
   const slot = await admin.rpc("ai_usage_take", { p_fn: "booking-mail" });
   if (slot.error || !slot.data) throw new Error("This month's AI allowance is used up.");
@@ -170,6 +173,8 @@ Deno.serve(async (req) => {
       await admin.rpc("inbound_mail_done", { p_id: mid, p_status: "skipped", p_result: "Not a booking: " + str(o?.about, 200) });
       return json({ ok: true, what: "Not a booking email: " + str(o?.about, 200) });
     }
+    // prices as plain numbers: "THB 4,500.00" becomes 4500
+    for (const k of ["price_thb", "payout_thb"]) { const n = Number(String(o[k] ?? "").replace(/[^0-9.]/g, "")); o[k] = n > 0 ? String(Math.round(n)) : ""; }
     const { data, error } = await admin.rpc("agency_mail_ingest", { p: o, p_mail: mid });
     if (error) throw new Error(error.message);
     const r = data as { ok: boolean; booking?: string; what: string };
