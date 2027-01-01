@@ -1245,6 +1245,7 @@ var FEATURES=[
   {k:'social_stories',g:'Marketing',n:'Stories',d:'Send Instagram and Facebook stories from Social media: one photo or one video that shows for 24 hours, at the time you choose.'},
   {k:'tiktok',g:'Marketing',n:'TikTok',d:'Reels can also go to your TikTok account as a draft. Open TikTok, add a sound and the caption, and post.'},
   {k:'youtube_shorts',g:'Marketing',n:'YouTube Shorts',d:'Reels and trial reels can also go to your YouTube channel as Shorts, with the same caption and cover, and their own YouTube title.'},
+  {k:'staff_pay',g:'Team',n:'Staff pay and lateness',d:'Set each person\'s pay by the day (for example 400 THB for 9 hours) or by the hour, and your lateness rules (for example more than 5 minutes late takes off 30 minutes, more than 15 minutes late takes off 3 hours). Staff hours then works out the paid hours, what was taken off and the pay for every shift, automatically. Only managers, and admins with the Staff right, see pay.',tabs:[],def:false,spa:true},
   {k:'hours',g:'Team',n:'Staff hours',d:'Clock in and out, late and missed shifts, hours for pay.',tabs:['hours']},
   {k:'clock_points',g:'Team',n:'Department QR codes',d:'Besides the office staff QR code, make a QR code for each department, for example Kitchen or Spa, with its own usual hours and lunch break. A team member set to a department clocks in and out with that department\'s code only, and every clock in shows where it was scanned. Make them in Staff hours, QR codes.',def:true,spa:true},
   {k:'hours_clear',g:'Team',n:'Clear staff hours alerts',d:'On Staff hours, a manager can tick items in Needs a look (not checked in, never checked out), or select all, and clear them, so the list only shows what still needs doing. Cleared items can be brought back.'},
@@ -1324,7 +1325,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=303; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=304; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -9087,7 +9088,41 @@ function vClock(){
 /* manager: staff hours */
 function mins(a,b){ return Math.max(0,Math.round((new Date(b)-new Date(a))/60000)); }
 function hm(m){ return Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'; }
-function loadHours(){ var f=ui.hFrom||weekStart(ymd(new Date())), t=ui.hTo||ymd(new Date()); ui.hBusy=true;
+/* staff pay and lateness (feature staff_pay): rates from staff_pay (managers only), rules from app_settings late_rules */
+var PAYR=null, LATE_DEF=[{over:5,dock:30},{over:15,dock:180}];
+function wageOk(){ return featOn('staff_pay')&&!!me&&(me.role==='manager'||(me.role==='admin'&&can('staff'))); }
+function loadPay(){ if(!wageOk()) return Promise.resolve();
+  return Promise.all([sb.from('staff_pay').select('*'),sb.from('app_settings').select('value').eq('key','late_rules').maybeSingle()]).then(function(r){
+    var rates={}; (r[0].data||[]).forEach(function(x){ rates[x.staff_id]=x; }); var rules=LATE_DEF;
+    try{ var v=r[1].data&&r[1].data.value; var j=v?(typeof v==='string'?JSON.parse(v):v):null; if(j&&Array.isArray(j.rules)) rules=j.rules; }catch(e){}
+    PAYR={rates:rates,rules:rules.slice().sort(function(a,b){ return a.over-b.over; }),err:r[0].error?errText(r[0].error):null}; schedule(); }); }
+function payRate(sid){ var x=PAYR&&PAYR.rates[sid]; if(!x) return 0; return x.kind==='hour'?Number(x.hour_thb)||0:(Number(x.day_thb)||0)/(Number(x.day_hours)||9); }
+function lateDock(lateMin){ var d=0; (PAYR&&PAYR.rules||LATE_DEF).forEach(function(r){ if(lateMin>Number(r.over)) d=Number(r.dock)||0; }); return d; }
+/* one shift: paid from the later of check in and the shift start, to the earlier of check out and the shift end, less the lateness rule */
+function shiftPay(e){ if(e.kind&&e.kind!=='shift') return null; if(!e.in_at||!e.out_at) return null;
+  var st=e.starts?new Date(e.day+'T'+e.starts.slice(0,5)+':00'+TZS()):null, a=new Date(e.in_at), b=new Date(e.out_at);
+  var x=(S.staff||[]).filter(function(y){ return y.id===e.staff_id; })[0], sd=x&&typeof staffDay==='function'?staffDay(x,(new Date(e.day+'T12:00:00').getDay()+6)%7):null;
+  var en=sd&&sd.end?new Date(e.day+'T'+sd.end+':00'+TZS()):null; if(en&&st&&en<=st) en=new Date(en.getTime()+864e5);
+  var from=st&&st>a?st:a, to=en&&en<b?en:b, worked=Math.max(0,Math.round((to-from)/60000));
+  var late=st&&!e.manual?Math.max(0,Math.round((a-st)/60000)):0, dock=late?lateDock(late):0, paid=Math.max(0,worked-dock), rate=payRate(e.staff_id);
+  return {late:late,dock:dock,paid:paid,pay:Math.round(paid/60*rate)}; }
+function payRulesEdit(){ var R=(PAYR&&PAYR.rules||LATE_DEF), v={};
+  [0,1,2,3].forEach(function(i){ v['o'+i]=R[i]?String(R[i].over):''; v['d'+i]=R[i]?String(R[i].dock):''; });
+  openForm({title:'Lateness rules',note:'Late is counted from the start of their shift. The biggest rule that fits is used. Leave a row empty to not use it.',values:v,
+    fields:[0,1,2,3].reduce(function(a,i){ return a.concat([{key:'o'+i,label:'Rule '+(i+1)+': late by more than (minutes)',type:'number'},{key:'d'+i,label:'Rule '+(i+1)+': take off (minutes of pay)',type:'number',hint:i===0?'For example: more than 5 minutes late takes off 30 minutes, more than 15 minutes late takes off 180 minutes (3 hours).':''}]); },[]),
+    onSave:function(x){ var rules=[0,1,2,3].map(function(i){ return {over:Number(x['o'+i]),dock:Number(x['d'+i])}; }).filter(function(r){ return x['o'+r.over]!==''&&r.over>=0&&r.dock>0; });
+      rules=[0,1,2,3].filter(function(i){ return x['o'+i]!==''&&x['d'+i]!==''; }).map(function(i){ return {over:Math.max(0,Math.round(Number(x['o'+i])||0)),dock:Math.max(0,Math.round(Number(x['d'+i])||0))}; });
+      return sb.from('app_settings').upsert({key:'late_rules',value:JSON.stringify({rules:rules}),updated_at:new Date().toISOString()}).select('key').then(must).then(loadPay); }}); }
+function payEdit(st){ var x=PAYR&&PAYR.rates[st.id]||{};
+  openForm({title:'Pay: '+st.name,values:{kind:x.kind||'day',day_thb:x.day_thb!=null?String(x.day_thb):'',day_hours:x.day_hours!=null?String(x.day_hours):'9',hour_thb:x.hour_thb!=null?String(x.hour_thb):''},
+    fields:[{key:'kind',label:'Paid',type:'select',options:[['day','By the day'],['hour','By the hour']],onChange:function(v,set,get,o,show){ show('day_thb',v==='day'); show('day_hours',v==='day'); show('hour_thb',v==='hour'); }},
+      {key:'day_thb',label:'Pay for a full day (THB)',type:'number',hide:x.kind==='hour'},{key:'day_hours',label:'Hours in a full day',type:'number',hide:x.kind==='hour',hint:'Paid pro rata: a short day pays only the hours worked.'},
+      {key:'hour_thb',label:'Pay an hour (THB)',type:'number',hide:x.kind!=='hour'}],
+    onDelete:x.staff_id?function(){ return sb.from('staff_pay').delete().eq('staff_id',st.id).then(must).then(loadPay); }:null,
+    onSave:function(v){ var row={staff_id:st.id,kind:v.kind,day_thb:v.kind==='day'?Number(v.day_thb)||0:null,day_hours:Number(v.day_hours)||9,hour_thb:v.kind==='hour'?Number(v.hour_thb)||0:null,updated_at:new Date().toISOString()};
+      if(v.kind==='day'&&!row.day_thb) return 'Type the pay for a full day.'; if(v.kind==='hour'&&!row.hour_thb) return 'Type the pay an hour.';
+      return sb.from('staff_pay').upsert(row).select('staff_id').then(must).then(loadPay); }}); }
+function loadHours(){ var f=ui.hFrom||weekStart(ymd(new Date())), t=ui.hTo||ymd(new Date()); ui.hBusy=true; if(wageOk()&&!PAYR) loadPay().catch(function(){});
   return sb.rpc('staff_hours',{p_from:f,p_to:t}).then(must).then(function(d){ HOURS=d; ui.hBusy=false; schedule(); }).catch(function(e){ ui.hBusy=false; toast(errText(e)); }); }
 function editHours(e,pre){
   e=e||{}; pre=pre||{};
@@ -9276,7 +9311,9 @@ function vHours(){
   function late(e){ if(!e.starts||!e.in_at||e.manual) return 0; var st=new Date(e.day+'T'+e.starts.slice(0,5)+':00'+TZS()); var m=Math.round((new Date(e.in_at)-st)/60000); return m>5?m:0; }
   var devs={}; d.entries.forEach(function(e){ [e.in_device,e.out_device].forEach(function(x){ if(!x) return; (devs[x]=devs[x]||{})[e.staff]=1; }); });
   function shared(e){ var n=[]; [e.in_device,e.out_device].forEach(function(x){ if(x&&devs[x]&&Object.keys(devs[x]).length>1) Object.keys(devs[x]).forEach(function(k){ if(k!==e.staff&&n.indexOf(k)<0) n.push(k); }); }); return n; }
-  var tot={}; E.forEach(function(e){ var t=tot[e.staff_id]||(tot[e.staff_id]={name:e.staff,role:e.role,m:0,priv:0,cls:0,open:0}); if(e.out_at) t.m+=mins(e.in_at,e.out_at); else t.open++; if(e.kind==='private') t.priv++; if(e.kind==='class') t.cls++; });
+  var showPay=wageOk()&&PAYR;
+  var tot={}; E.forEach(function(e){ var t=tot[e.staff_id]||(tot[e.staff_id]={staff_id:e.staff_id,name:e.staff,role:e.role,m:0,priv:0,cls:0,open:0,paid:0,dock:0,pay:0}); if(e.out_at) t.m+=mins(e.in_at,e.out_at); else t.open++; if(e.kind==='private') t.priv++; if(e.kind==='class') t.cls++;
+    if(showPay){ var sp=shiftPay(e); if(sp){ t.paid+=sp.paid; t.dock+=sp.dock; t.pay+=sp.pay; } } });
   miss.forEach(function(m){ var t=tot[m.staff_id]||(tot[m.staff_id]={name:m.staff,m:0,priv:0,cls:0,open:0}); t.missed=(t.missed||0)+1; });
   var cleared={}; (d.cleared_entries||[]).forEach(function(id){ cleared[id]=1; });
   var forgot=E.filter(function(e){ return !e.out_at&&e.day<today&&!cleared[e.id]; });
@@ -9317,17 +9354,23 @@ function vHours(){
     coachBoard(),
     h('div',{class:'row wrap'},staffSel,h('label',{class:'row sub'},'From ',from),h('label',{class:'row sub'},'to ',to)),
     !HOURS?h('div',{class:'panel empty'},'Loading.'):null,
-    section('Totals',null,table([{label:'Who',cell:function(t){ return t.name; }},{label:'Hours',num:true,cell:function(t){ return hm(t.m); }},
+    section('Totals',showPay?h('div',{class:'row'},btn('Lateness rules',payRulesEdit,'small'),btn('Pay rates',function(){ ui.hRates=!ui.hRates; schedule(); },'small')):null,table([{label:'Who',cell:function(t){ return t.name; }},{label:'Hours',num:true,cell:function(t){ return hm(t.m); }}].concat(showPay?[
+      {label:'Paid hours',num:true,cell:function(t){ return payRate(t.staff_id)?hm(t.paid):''; }},{label:'Taken off',num:true,cell:function(t){ return t.dock?hm(t.dock):''; }},
+      {label:'Pay',num:true,cell:function(t){ return payRate(t.staff_id)?thb(t.pay):h('span',{class:'sub'},'No rate'); }}]:[]).concat([
       {label:'Privates',num:true,cell:function(t){ return String(t.priv); }},{label:'Classes',num:true,cell:function(t){ return String(t.cls); }},
-      {label:'',cell:function(t){ return h('span',{class:'row'},t.missed?chip(t.missed+' not checked in','bad'):null,t.open?chip(t.open+' still in','warn'):null); }}],
+      {label:'',cell:function(t){ return h('span',{class:'row'},t.missed?chip(t.missed+' not checked in','bad'):null,t.open?chip(t.open+' still in','warn'):null); }}]),
       Object.keys(tot).map(function(k){ return tot[k]; }).sort(function(a,b){ return b.m-a.m; }),'No hours in these dates.')),
+    showPay&&ui.hRates?section('Pay rates',h('span',{class:'sub'},'Only managers see this.'),table([{label:'Who',cell:function(x){ return x.name; }},
+      {label:'Pay',cell:function(x){ var r=PAYR.rates[x.id]; return !r?h('span',{class:'sub'},'Not set'):r.kind==='hour'?thb(r.hour_thb)+' an hour':thb(r.day_thb)+' for '+(r.day_hours||9)+' hours ('+thb(Math.round((r.day_thb/(r.day_hours||9))*100)/100)+' an hour)'; }},
+      {label:'',cell:function(x){ return btn('Edit',function(){ payEdit(x); },'small'); }}],sortBy(S.staff.filter(function(x){ return x.active!==false&&x.role!=='investor'; }),'name'),'No staff.')):null,
+    showPay?h('p',{class:'sub'},'Lateness: '+PAYR.rules.map(function(r){ return 'more than '+r.over+' min late takes off '+hm(r.dock); }).join(', ')+'. Pay counts from the shift start, or later if they are late, to the shift end or when they check out. Hours added by hand are not docked.'):null,
     miss.length||forgot.length?section('Needs a look',lookTools(),cards(miss.map(function(m){ return {when:lookTick(m,fmtDate(m.day)+' '+m.time),title:m.staff+': '+m.what,right:chip('Not checked in','bad'),act:btn('Add times',function(){ editHours(null,m); },'small')}; })
       .concat(forgot.map(function(e){ return {when:lookTick({entry_id:e.id,day:e.day},fmtDate(e.day)+' '+bkkTime(e.in_at)),title:e.staff+': '+(e.what||'Shift'),right:chip('Never checked out','warn'),act:btn('Fix',function(){ editHours(e); },'small')}; })),'')):
       (canClear&&HOURS&&ui.hCleared?h('div',{class:'row'},btn('Bring back cleared',unclear,'small')):null),
     section('All check ins',null,table([{label:'Day',cell:function(e){ return fmtDate(e.day); }},{label:'Who',cell:function(e){ return e.staff; }},{label:'What',cell:function(e){ return e.what||'Shift'; }},
       {label:'In',cell:function(e){ return e.in_at?bkkTime(e.in_at):''; }},{label:'Out',cell:function(e){ return e.out_at?bkkTime(e.out_at):chip('still in','warn'); }},
       {label:'Time',num:true,cell:function(e){ return e.out_at?hm(mins(e.in_at,e.out_at)):''; }},
-      {label:'',cell:function(e){ var l=late(e), sh=shared(e); return h('span',{class:'row'},l?chip(l+' min late','warn'):null,e.manual?chip('Added by hand'):null,sh.length?chip('Same phone as '+sh.join(', '),'bad'):null,e.note?h('span',{class:'sub'},e.note):null); }},
+      {label:'',cell:function(e){ var l=late(e), sh=shared(e), sp=showPay?shiftPay(e):null; return h('span',{class:'row'},l?chip(l+' min late','warn'):null,sp&&sp.dock?chip(hm(sp.dock)+' taken off','bad'):null,sp&&payRate(e.staff_id)?h('span',{class:'sub'},thb(sp.pay)):null,e.manual?chip('Added by hand'):null,sh.length?chip('Same phone as '+sh.join(', '),'bad'):null,e.note?h('span',{class:'sub'},e.note):null); }},
       {label:'',cell:function(e){ return btn('Edit',function(){ editHours(e); },'small'); }}],E,'No check ins in these dates.'))];
 }
 
