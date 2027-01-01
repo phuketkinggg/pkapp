@@ -1147,6 +1147,7 @@ var FEATURES=[
   {k:'file_views_member',g:'Training',n:'Members see who opened their file',d:'In their app, members see every time someone in your team opened their member file, with the name and when. Builds trust: their health details are never looked at quietly.'},
   {k:'auto_refresh',g:'Team',n:'Screens update by themselves',d:'Stays, privates, customers and the rest of the back office update by themselves every 2 minutes, so new bookings from the website, booking sites and agency emails, and changes other staff make, show without reloading. Never while a form is open or someone is typing.'},
   {k:'branches',g:'Team',n:'Branches',d:'For a business with several branches (set as centres in Settings, Website). Give each staff member their branches in Staff: they see only the customers and staff of those branches. Staff with no branch set see everything and can pick one branch or all. Customers have a home branch and one file that works at every branch.',def:false,spa:false},
+  {k:'course_day_pages',g:'Training',n:'Course days on their own pages',d:'In the member app, a course opens as a simple list of days. Tapping a day opens it on its own page with everything for that day, the lesson video and notes right there, and buttons to the day before and after. The phone Back button goes from a lesson to its day, from the day to the list of days, then out of the course. Works with Courses day by day.',tabs:[],def:true,spa:true},
   {k:'course_days',g:'Training',n:'Courses day by day',d:'In the member app, a course opens as Day 1, Day 2 and so on (or Lesson 1, Lesson 2 when it has no days), with every step of the day on one screen. Completed lessons stay in place, ticked, and open again any time to review. Courses stand out with their own colour, and the member\'s courses come first in Learn, marked Completed when finished.'},
   {k:'course_pace',g:'Training',n:'Members choose the course pace',d:'When a course has lessons that open on set days, the member chooses: one lesson at a time (recommended, on the days you set) or every lesson open now. They can change it any time. A lesson that opened stays open.'},
   {k:'gym_import',g:'Customers',n:'Moving from another system',d:'Settings, General: say what you use now, see how to export your members from it, and bring them over in one upload with their current packages, so they check in from day one. Upload again any time: nobody is doubled.'},
@@ -1313,7 +1314,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=300; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=301; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5997,7 +5998,7 @@ setInterval(function(){ if(isDeskRole()&&allReady&&ui.tab==='chat'&&document.vis
 
 /* ---------- online courses: videos (YouTube unlisted) and learning materials. Managers build them, members learn in the Learn tab ---------- */
 var SITE_URL='https://karahillnail.com';
-var CRS={list:null,view:null,lesson:null,busy:false};
+var CRS={list:null,view:null,lesson:null,busy:false,day:null};
 function ytId(u){ var m=String(u||'').match(/^https:\/\/(?:www\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,20})/); return m?m[1]:null; }
 function ytFrame(u){ var id=ytId(u); if(!id) return null; return h('div',{class:'lvideo'},h('iframe',{src:'https://www.youtube-nocookie.com/embed/'+id+'?rel=0&modestbranding=1',title:'Lesson video',allow:'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen',allowfullscreen:'',loading:'lazy'})); }
 /* lesson text: a blank line starts a paragraph, ## heading, - list, **bold**, links [text](https://...) */
@@ -6218,7 +6219,7 @@ function vLearn(){
 }
 function crsCourseView(asMgr){
   var c=CRS.view, L=c.lessons||[], cur=CRS.lesson?L.filter(function(l){ return l.id===CRS.lesson; })[0]:null;
-  var back=btn(CRS.lesson?'Back to the course':'Back',function(){ if(CRS.lesson){ CRS.lesson=null; } else { CRS.view=null; crsLoad(); } schedule(); window.scrollTo(0,0); },'small pvok');
+  var back=btn(CRS.lesson?(featOn('course_day_pages')&&CRS.day!=null&&CRS.dayFor===c.id?'‹ Back to the day':'Back to the course'):'Back',function(){ if(CRS.lesson){ CRS.lesson=null; } else { CRS.view=null; CRS.day=null; crsLoad(); } schedule(); window.scrollTo(0,0); },'small pvok');
   if(cur){ var i=L.indexOf(cur), nxt=L[i+1];
     return [h('div',{class:'row'},back),pageHead(cur.title,c.title+', lesson '+(i+1)+' of '+L.length+(cur.minutes?', '+cur.minutes+' min':'')),
       cur.opens?h('div',{class:'panel pad crslock'},h('b',null,'This lesson opens '+lessonOpens(cur.opens)),h('p',{class:'sub'},'Lessons open one by one as you go through the course. Come back then.')):cur.open?h('div',{class:'panel pad lesson'},learnVideo(cur),cur.body?lessonText(cur.body):null,fileList(cur.files),
@@ -6269,6 +6270,7 @@ function crsDays(c,back,steps){
   days.sort(function(a,b){ return a-b; });
   var word=hasDay?'Day':'Lesson';
   function dst(d){ var l=byDay[d]; return l.every(function(x){ return x.state==='done'; })?'done':l.every(function(x){ return x.state==='later'; })?'later':'open'; }
+  if(featOn('course_day_pages')) return crsDayPages(c,back,steps,byDay,days,word,dst);
   var k='crsday'+c.id, sel=COACHM.open[k];
   if(sel==null||!byDay[sel]){ sel=days.filter(function(d){ return dst(d)==='open'; })[0]; if(sel==null){ var op=days.filter(function(d){ return dst(d)!=='later'; }); sel=op.length?op[op.length-1]:days[0]; } }
   var done=steps.filter(function(x){ return x.state==='done'; }).length, n=steps.length, pct=n?Math.round(done*100/n):0, finished=n&&done===n;
@@ -6303,6 +6305,46 @@ function crsDays(c,back,steps){
         h('span',{class:'lnum'+(l.done?' ok':'')},l.done?'✓':String(i+1)),h('span',{class:'lt'},h('b',null,l.title),h('small',{class:'sub'},l.done?'Completed, watch again any time':l.opens?'Opens '+lessonOpens(l.opens):l.has_video?'Video lesson':'Lesson'))); }))):null,
     c.about?section('About this course',null,h('div',{class:'panel pad'},lessonText(c.about))):null];
 }
+/* the course as a list of days, and each day on its own page (feature course_day_pages). Back goes lesson, day, list of days, courses. */
+function crsDayPages(c,back,steps,byDay,days,word,dst){
+  if(CRS.dayFor!==c.id){ CRS.dayFor=c.id; CRS.day=null; }
+  var done=steps.filter(function(x){ return x.state==='done'; }).length, n=steps.length, pct=n?Math.round(done*100/n):0, finished=n&&done===n;
+  function openDay(d){ CRS.day=d; schedule(); window.scrollTo(0,0); }
+  function dayLine(d){ var s=dst(d), l=byDay[d], first=l[0];
+    return s==='done'?'✓ Done':s==='later'?(first.when?'Opens '+first.when:'Coming soon'):l.filter(function(x){ return x.state==='todo'; }).length===l.length?'Ready to start':'In progress'; }
+  var sel=CRS.day;
+  if(sel==null||!byDay[sel]){
+    var nextDay=days.filter(function(d){ return dst(d)==='open'; })[0];
+    return [h('div',{class:'row'},back),
+      h('div',{class:'crshero'+(finished?' fin':'')},c.cover?h('img',{src:c.cover,alt:''}):null,
+        h('div',{class:'in'},h('span',{class:'crsbadge'},finished?'Course complete ✓':'Course'),h('h1',null,c.title),
+          h('div',{class:'crsbar',role:'progressbar','aria-valuenow':String(pct),'aria-valuemin':'0','aria-valuemax':'100'},h('i',{style:'width:'+pct+'%'})),
+          h('p',null,n?done+' of '+n+' complete':'No lessons yet.'))),
+      crsPaceBox(c),
+      nextDay!=null?h('div',{class:'row'},btn(dst(nextDay)==='open'&&byDay[nextDay].some(function(x){ return x.state==='done'; })?'Carry on with '+word+' '+nextDay:'Start '+word+' '+nextDay,function(){ openDay(nextDay); },'primary pvok')):null,
+      h('div',{class:'panel lessonlist crsdaylist'},days.map(function(d){ var s=dst(d), l=byDay[d];
+        return h('button',{type:'button',class:'lrow pvok'+(s==='later'?' locked':''),disabled:s==='later'?'':null,onclick:s==='later'?null:function(){ openDay(d); }},
+          h('span',{class:'lnum'+(s==='done'?' ok':'')},s==='done'?'✓':s==='later'?'🔒':String(d)),
+          h('span',{class:'lt'},h('b',null,word+' '+d+(l.length===1?': '+l[0].title:'')),h('small',{class:'sub'},(l.length>1?l.map(function(x){ return x.title; }).join(', ')+'. ':'')+dayLine(d)))); })),
+      done?h('div',{class:'row'},crsRestartBtn(c)):null,
+      c.about?section('About this course',null,h('div',{class:'panel pad'},lessonText(c.about))):null];
+  }
+  var list=byDay[sel], di=days.indexOf(sel), prev=days[di-1], next=days[di+1], s=dst(sel), firstTodo=list.filter(function(x){ return x.state==='todo'; })[0];
+  function row(x){ var key=x.key, o=COACHM.open[key]!==undefined?COACHM.open[key]:(list.length===1||x===firstTodo), isDone=x.state==='done', isLater=x.state==='later';
+    return h('div',{class:'panel pad gstep crsstep '+x.state},
+      h('div',{class:'hrow'},
+        h('span',{class:'lnum'},isDone?'✓':isLater?'🔒':'•'),
+        h('button',{type:'button',class:'gsteph pvok',disabled:isLater?'':null,onclick:isLater?null:function(){ COACHM.open[key]=!o; schedule(); }},
+          h('small',{class:'sub'},isDone?'Completed, tap to review':isLater?(x.when?'Opens '+x.when:'Opens later'):x.kind),h('b',null,x.title)),
+        isLater?null:h('button',{type:'button',class:'gtick'+(isDone?' on':''),'aria-pressed':isDone?'true':'false','aria-label':isDone?'Completed, tap to undo':'Mark complete',onclick:function(e){ e.currentTarget.disabled=true; x.tick(!isDone).then(function(ok){ if(ok&&!isDone) toast('Marked complete.'); }); }},isDone?'✓':'')),
+      o&&!isLater?h('div',{class:'gstepb'},x.body()):null); }
+  return [h('div',{class:'row'},btn('‹ All days',function(){ CRS.day=null; schedule(); window.scrollTo(0,0); },'small pvok')),
+    h('div',{class:'crseye'},c.title),
+    h('div',{class:'crsdayhead'},h('h2',null,word+' '+sel+' of '+days.length),s==='done'?chip('Completed','ok'):s==='later'?chip('Coming up'):null),
+    h('div',{class:'hlist'},list.map(row)),
+    h('div',{class:'row crsnav'},prev!=null?btn('‹ '+word+' '+prev,function(){ openDay(prev); },'pvok'):h('span'),
+      next!=null?(dst(next)==='later'?h('span',{class:'sub'},word+' '+next+' '+(byDay[next][0].when?'opens '+byDay[next][0].when:'opens soon')):btn(word+' '+next+' ›',function(){ openDay(next); },'primary pvok')):btn('All days',function(){ CRS.day=null; schedule(); window.scrollTo(0,0); },'primary pvok'))];
+}
 function crsSteps(c,back){
   var L=c.lessons||[], d=COACHM.data;
   if((c.groups||[]).length&&!d){ if(!COACHM.busy) cmLoad(); return [h('div',{class:'row'},back),h('div',{class:'crseye'},'Course'),pageHead(c.title,''),h('div',{class:'panel empty'},COACHM.err||'Loading.')]; }
@@ -6322,7 +6364,7 @@ function crsSteps(c,back){
   L.forEach(function(l){ if(used[l.id]) return;
     steps.push({key:'l'+l.id,day:l.open_day||null,title:l.title,kind:[l.has_video?'Video lesson':'Lesson',l.minutes?l.minutes+' min':null].filter(Boolean).join(', '),
       state:l.opens?'later':!l.open?'later':l.done?'done':'todo',when:l.opens?lessonOpens(l.opens):'',
-      body:function(){ return [btn(l.has_video?'Watch the lesson':'Open the lesson',function(){ CRS.lesson=l.id; schedule(); window.scrollTo(0,0); },'primary small pvok')]; },
+      body:function(){ return featOn('course_day_pages')&&l.open&&!l.opens?[learnVideo(l),l.body?lessonText(l.body):null,fileList(l.files)]:[btn(l.has_video?'Watch the lesson':'Open the lesson',function(){ CRS.lesson=l.id; schedule(); window.scrollTo(0,0); },'primary small pvok')]; },
       tick:function(on){ return crsLessonDone(c,l,on); }});
   });
   if(featOn('course_days')) return crsDays(c,back,steps);
@@ -13754,7 +13796,9 @@ function render(){
 var NAVB={key:null};
 /* older code rewrites the address with no page saved; keep the saved page so Back can still find it */
 (function(){ try{ var rs=history.replaceState.bind(history); history.replaceState=function(st,t,u){ if(st==null&&history.state&&history.state.nav) st=history.state; return rs(st,t,u); }; }catch(e){} })();
-function navState(){ return {t:ui.tab,c:ui.customerId||null,ct:ui.customerId?(ui.ctab||null):null,ch:CHAT.open?CHAT.open.id:null}; }
+function navState(){ var o={t:ui.tab,c:ui.customerId||null,ct:ui.customerId?(ui.ctab||null):null,ch:CHAT.open?CHAT.open.id:null};
+  if(CRS.view&&CRS.view.id){ o.cv=CRS.view.id; if(CRS.day!=null&&CRS.dayFor===CRS.view.id) o.cd=CRS.day; if(CRS.lesson) o.cl=CRS.lesson; }
+  return o; }
 function navTrack(){ try{ if(!me||!featOn('nav_back')||document.body.classList.contains('kiosk')) return;
   var st=navState(), k=JSON.stringify(st); if(k===NAVB.key) return;
   var first=NAVB.key===null; NAVB.key=k; var url=location.pathname+location.search+'#'+st.t;
@@ -13766,6 +13810,8 @@ window.addEventListener('popstate',function(e){ try{ if(!me||!featOn('nav_back')
   NAVB.key=JSON.stringify(st); history.replaceState({nav:st},'',location.pathname+location.search+'#'+st.t);
   if(CHAT.open&&CHAT.open.id!==st.ch) closeChat();
   ui.tab=st.t; ui.customerId=st.c||null; if(st.ct) ui.ctab=st.ct;
+  if(st.cv){ CRS.day=st.cd!=null?st.cd:null; CRS.dayFor=st.cv; if(CRS.view&&CRS.view.id===st.cv) CRS.lesson=st.cl||null; else crsOpen(st.cv,st.cl||null).then(function(){ CRS.day=st.cd!=null?st.cd:null; CRS.dayFor=st.cv; schedule(); }).catch(function(){}); }
+  else if(CRS.view){ CRS.view=null; CRS.lesson=null; CRS.day=null; if(typeof crsLoad==='function') crsLoad(); }
   if(st.ch&&!CHAT.open){ var oc=(CHAT.list||[]).filter(function(x){ return x.id===st.ch; })[0]; if(oc) setTimeout(function(){ openChat(oc); },30); else { ui.openChatId=st.ch; CHAT.list=null; chatRefresh(); } }
   window.scrollTo(0,0); schedule(); }catch(x){} });
 function noDb(msg){ $banner.textContent=msg; $banner.hidden=false; }
