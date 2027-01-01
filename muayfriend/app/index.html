@@ -1232,6 +1232,7 @@ var FEATURES=[
   {k:'delivery_apps',g:'Selling',n:'Delivery app orders',d:'Grab, LINE MAN, foodpanda or any delivery app. Each app gets a button at the till: add the items, type the app\'s order number and total, and it goes to the kitchen. Accounts books the sale and the app\'s commission. Upload the app\'s statement in Accounts to match every order, book the real commission and see any order that was missed. Set the apps in Settings, Money.',def:false,spa:false},
   {k:'priv_pick_coach',g:'Training',n:'Choose the coach for each private',d:'When staff book a private (and on the kiosk), the coach starts empty and someone has to choose one, so privates do not land on the first coach in the list by mistake. A coach the customer asked for is still filled in. Off, the first coach (or the next in line at the till) is filled in.',def:true,spa:true},
   {k:'staff_access_pick',g:'Team',n:'Choose tabs, shops and bills for each person',d:'On a staff page (front desk and admin): tick the tabs they see, the shops or tills they can sell at, and whether they can take payment for a customer\'s whole bill (room, packages, privates and other shops). Leave the tabs and shops empty for the usual ones of their role and departments.',tabs:[],def:true,spa:true},
+  {k:'food_plan_pay',g:'Selling',n:'Pay with a food plan at the till',d:'Customers with a food plan today (breakfast, a meal plan) order at the till like anyone else, and staff tap Food plan. The kitchen gets it as normal and the sale is kept on the customer at 0 THB, marked as their food plan, so it is not counted twice. Works with Food plans.',tabs:[],def:true,spa:true},
   {k:'bill_remind',g:'Selling',n:'Remind the till when a customer owes more',d:'When the till takes payment for a sale or a tab from a customer who owes more on their bill (other tabs, room, packages, privates), it shows what else they owe and asks: only this sale, or everything. Staff who cannot take the whole bill are told to send the customer to reception.',tabs:[],def:true,spa:true},
   {k:'bill_remove',g:'Selling',n:'Remove from a bill',d:'A Remove button on each line of a customer\'s bill: shop items come off the tab (with the PIN when the kitchen already has them), managers can take off an unpaid package or a private (keep it with no charge, or cancel it) with a reason saved in the customer\'s notes, and the room bill opens to remove charges.',def:true,spa:true},
   {k:'app_order_expiry',g:'Selling',n:'Clear unpaid app orders',d:'Packages a customer orders in the app to pay at the desk cancel themselves if nobody pays or uses them within 7 days (change the days in Settings, Money). Keeps what people owe clean. Nothing paid is touched, and room booking extras follow their booking.',def:true,spa:true},
@@ -1325,7 +1326,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=304; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=305; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -2423,7 +2424,7 @@ var PAYWAYS=[['cash','Cash'],['card','Card machine'],['transfer','Bank transfer'
 /* room bills (feature room_bill_lock): only managers, admins and staff with settle_rooms settle them */
 function canSettleRooms(){ if(!featOn('room_bill_lock')) return true; return !!(me&&(me.role==='manager'||me.role==='admin'||me.settle_rooms)); }
 var SETTLE_ASK='A room bill is settled at the gym reception or by a manager. Please ask them.';
-function payOk(m){ if(m==='qr'&&!inThai()) return false; var off=(PX&&PX.pay_off)||[]; return off.indexOf(m)<0; }
+function payOk(m){ if(m==='qr'&&!inThai()) return false; if(m==='plan'&&!(featOn('food_plans')&&featOn('food_plan_pay'))) return false; var off=(PX&&PX.pay_off)||[]; return off.indexOf(m)<0; }
 function payList(list){ var l=list.filter(function(o){ return payOk(o[0]); }).map(function(o){ return !inThai()&&/ or PromptPay$/.test(o[1])?[o[0],o[1].replace(/ or PromptPay$/,'')].concat(o.slice(2)):o; }); return l.length?l:list.slice(0,1); }
 function owedOf(p){ return p.cancelled?0:Math.max(0,(Number(p.price_thb)||0)-(Number(p.paid_thb)||0)); }
 function customerOwes(cid){ var a=S.purchases.filter(function(p){ return p.customer_id===cid; }).reduce(function(t,p){ return t+owedOf(p); },0);
@@ -9376,7 +9377,7 @@ function vHours(){
 
 /* ---------- shop: till, kitchen screen and food ordering in the member app (replaces Loyverse) ---------- */
 var SHOP=null, SALES=null, APPROVALS=[], KITCHEN=null, MYORDERS=null, KINFO=null, TOPP=null;
-var PAYS=[['cash','Cash'],['qr','PromptPay QR'],['card','Card machine'],['transfer','Bank transfer'],['room','Charge to room'],['bill','Bill to customer'],['staff','Staff tab'],['stripe','Stripe card link']];
+var PAYS=[['cash','Cash'],['qr','PromptPay QR'],['card','Card machine'],['transfer','Bank transfer'],['room','Charge to room'],['bill','Bill to customer'],['staff','Staff tab'],['plan','Food plan'],['stripe','Stripe card link']];
 function payName(m){ var x=PAYS.filter(function(p){ return p[0]===m; })[0]; return x?x[1]:({agent:'Agent',before_app:'Paid before the app',stripe:'Stripe (card online)',delivery:'Delivery app'})[m]||(m||''); }
 function isBoss(){ return me&&((me.role==='manager'&&can('refunds'))||me.role==='resort'); }
 /* access: the owner has everything; an admin has the rights ticked; departments limit admins and front desk */
@@ -9635,6 +9636,18 @@ function payDlg(method,waitingOrder){
     staffSel=h('select',{id:'pay-staff'},[h('option',{value:''},'Choose who')].concat(team.map(function(x){ return h('option',{value:x.id},x.name+(ROLES[x.role]?' ('+ROLES[x.role]+')':'')); })));
     extra.push(field('pay-staff','Who is it for',staffSel),h('p',{class:'sub'},'Goes on their staff tab. A manager settles it later, in cash or from their wages.'));
   }
+  /* food plan (feature food_plan_pay): the customer has a food plan today, the sale comes out of it at 0 THB */
+  var planSel=null;
+  if(method==='plan'){
+    if(FTODAY===null){ loadFoodToday().then(function(){ payDlg(method,waitingOrder); }); return; }
+    var seen={}, fp=(FTODAY||[]).filter(function(f){ if(seen[f.customer_id]) return false; seen[f.customer_id]=1; return true; });
+    if(!fp.length){ toast('Nobody has a food plan today. Add one on the customer, under Food plans.'); return; }
+    var pre=waitingOrder?waitingOrder.customer_id:cartCust();
+    planSel=h('select',{id:'pay-plan'},[h('option',{value:''},'Choose who')].concat(fp.map(function(f){ return h('option',{value:f.customer_id},f.who+(f.room?', '+f.room:'')+': '+f.plan+(f.per_day?', '+f.per_day+' a day':'')); })));
+    if(pre&&seen[pre]) planSel.value=pre;
+    totEl.textContent='Comes out of their food plan ('+thb(base)+')';
+    extra.push(field('pay-plan','Whose food plan',planSel),h('p',{class:'sub'},'Nothing to pay. The kitchen gets it as normal, and the sale is kept on the customer at 0 THB, marked as their food plan.'));
+  }
   var custSel=null, custNew=null;
   if(method==='bill'){
     var cs=sortBy(S.customers.filter(function(c){ return !c.is_agency; }),'name'), cc=cartCust();
@@ -9680,6 +9693,9 @@ function payDlg(method,waitingOrder){
     if(custSel){ if(cartCust()&&custSel.value&&custSel.value!==cartCust()){ err.textContent='This sale already has a package for '+nameOf('customers',cartCust())+'. Choose them.'; err.hidden=false; return; }
       if(!custSel.value&&!custNew.value.trim()){ err.textContent='Choose the customer, or type a new name.'; err.hidden=false; return; } }
     if(staffSel){ if(!staffSel.value){ err.textContent='Choose who it is for.'; err.hidden=false; return; } p.staff_id=staffSel.value; }
+    if(planSel){ if(!planSel.value){ err.textContent='Choose whose food plan it is.'; err.hidden=false; return; }
+      if(!waitingOrder&&cartCust()&&cartCust()!==planSel.value){ err.textContent='This sale is for '+nameOf('customers',cartCust())+'. Choose them.'; err.hidden=false; return; }
+      p.customer_id=planSel.value; p.discount=0; p.pin=null; p.approval_id=null; }
     var b=this; if(b) b.disabled=true;
     var hadPk=!waitingOrder&&cart().some(function(l){ return l.pkg; });
     var first=custSel&&!custSel.value&&!go.newCid?sb.from('customers').insert({name:custNew.value.trim(),tier:'train',price_group:'standard'}).select('id').single().then(must).then(function(d){ go.newCid=d.id; reload('customers'); return d.id; }):Promise.resolve(custSel?(custSel.value||go.newCid):null);
@@ -9696,7 +9712,7 @@ function payDlg(method,waitingOrder){
     }).catch(function(e){ if(b) b.disabled=false; err.textContent=errText(e); err.hidden=false; });
   }
   shopDlg(h('div',{class:'billbox'},h('h2',null,payName(method)),totEl,extra,err,
-    h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),btn(method==='room'?'Charge to room':method==='staff'?'Put on their tab':method==='bill'?'Put on their bill':'Payment received',go,'primary')))));
+    h('div',{class:'factions'},h('span'),h('div',{class:'row'},btn('Cancel',function(){ $dlg.close(); }),btn(method==='room'?'Charge to room':method==='staff'?'Put on their tab':method==='bill'?'Put on their bill':method==='plan'?'Use their food plan':'Payment received',go,'primary')))));
   if(given) setTimeout(function(){ given.focus(); },30);
 }
 /* delivery apps (feature delivery_apps): Grab, LINE MAN, foodpanda or any app. Settings, Money, Delivery apps: the name, its
