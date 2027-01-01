@@ -1223,6 +1223,8 @@ var FEATURES=[
   {k:'receipt_send',g:'Selling',n:'Send receipts',d:'A Receipt button on packages, privates and till sales: send the customer a receipt by email, WhatsApp, LINE or text, show a QR to scan, or copy the link. The receipt page can be saved as a PDF.'},
   {k:'delivery_apps',g:'Selling',n:'Delivery app orders',d:'Grab, LINE MAN, foodpanda or any delivery app. Each app gets a button at the till: add the items, type the app\'s order number and total, and it goes to the kitchen. Accounts books the sale and the app\'s commission. Upload the app\'s statement in Accounts to match every order, book the real commission and see any order that was missed. Set the apps in Settings, Money.',def:false,spa:false},
   {k:'priv_pick_coach',g:'Training',n:'Choose the coach for each private',d:'When staff book a private (and on the kiosk), the coach starts empty and someone has to choose one, so privates do not land on the first coach in the list by mistake. A coach the customer asked for is still filled in. Off, the first coach (or the next in line at the till) is filled in.',def:true,spa:true},
+  {k:'staff_access_pick',g:'Team',n:'Choose tabs, shops and bills for each person',d:'On a staff page (front desk and admin): tick the tabs they see, the shops or tills they can sell at, and whether they can take payment for a customer\'s whole bill (room, packages, privates and other shops). Leave the tabs and shops empty for the usual ones of their role and departments.',tabs:[],def:true,spa:true},
+  {k:'bill_remind',g:'Selling',n:'Remind the till when a customer owes more',d:'When the till takes payment for a sale or a tab from a customer who owes more on their bill (other tabs, room, packages, privates), it shows what else they owe and asks: only this sale, or everything. Staff who cannot take the whole bill are told to send the customer to reception.',tabs:[],def:true,spa:true},
   {k:'bill_remove',g:'Selling',n:'Remove from a bill',d:'A Remove button on each line of a customer\'s bill: shop items come off the tab (with the PIN when the kitchen already has them), managers can take off an unpaid package or a private (keep it with no charge, or cancel it) with a reason saved in the customer\'s notes, and the room bill opens to remove charges.',def:true,spa:true},
   {k:'app_order_expiry',g:'Selling',n:'Clear unpaid app orders',d:'Packages a customer orders in the app to pay at the desk cancel themselves if nobody pays or uses them within 7 days (change the days in Settings, Money). Keeps what people owe clean. Nothing paid is touched, and room booking extras follow their booking.',def:true,spa:true},
   {k:'desk_code',g:'Selling',n:'Front desk code',d:'A 6 digit code a manager sets in Settings, Money. On the check in screen the front desk types it to confirm what you allow: mark cash or PromptPay as paid so the person can check in, let someone check in now and pay later, and leave desk mode. After 5 wrong codes it locks for 15 minutes, and every use is listed for the manager.'},
@@ -1314,7 +1316,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=302; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=303; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1676,12 +1678,15 @@ function editStaff(s){ s=s||{}; var own=isOwner();
   if(!own&&(s.role==='manager'||s.role==='admin')){ toast('Only the owner can change owners and admins.'); return; }
   var WK=s.work_week&&typeof s.work_week==='object'?s.work_week:{}, weekOn=featOn('staff_week_hours')&&Object.keys(WK).length>0, wkv={week_on:weekOn};
   for(var wi=0;wi<7;wi++){ var wd0=WK[String(wi)]||{}; wkv['w'+wi+'s']=wd0.start||''; wkv['w'+wi+'e']=wd0.end||''; var hasB=('bs' in wd0); wkv['w'+wi+'bs']=hasB?(wd0.bs||''):(wd0.start&&s.break_start?String(s.break_start).slice(0,5):''); wkv['w'+wi+'be']=hasB?(wd0.be||''):(wd0.start&&s.break_end?String(s.break_end).slice(0,5):''); }
-  var sv=Object.assign({},s,wkv,{lunch_min:String(s.lunch_min||60),branches:(s.branches||[]).slice(),privates_any:s.privates_any!==false,x_ai:!!(s.access&&s.access.ai),x_areas:(s.access&&s.access.areas)||[],x_perms:(s.access&&s.access.perms)||(s.id?[]:['edit']),work_days:(s.work_days||[]).map(String),work_start:s.work_start?String(s.work_start).slice(0,5):'',work_end:s.work_end?String(s.work_end).slice(0,5):'',break_start:s.break_start?String(s.break_start).slice(0,5):'',break_end:s.break_end?String(s.break_end).slice(0,5):''});
+  var sv=Object.assign({},s,wkv,{lunch_min:String(s.lunch_min||60),branches:(s.branches||[]).slice(),privates_any:s.privates_any!==false,x_ai:!!(s.access&&s.access.ai),x_areas:(s.access&&s.access.areas)||[],x_tabs:(s.access&&s.access.tabs)||[],x_shops:(s.access&&s.access.shops)||[],x_wholebill:!(s.access&&s.access.whole_bill===false),x_perms:(s.access&&s.access.perms)||(s.id?[]:['edit']),work_days:(s.work_days||[]).map(String),work_start:s.work_start?String(s.work_start).slice(0,5):'',work_end:s.work_end?String(s.work_end).slice(0,5):'',break_start:s.break_start?String(s.break_start).slice(0,5):'',break_end:s.break_end?String(s.break_end).slice(0,5):''});
   openForm({title:s.id?'Edit staff member':'New staff member',values:sv,fields:[
     {key:'name',label:'Name',required:true},
     {key:'email',label:'Login email',type:'email',hint:'They sign in with this address. Coaches see only their own work and their share. Leave empty if they do not need a login.'},
-    {key:'role',onChange:function(v,set,get,o,show){ show('x_areas',own&&(v==='admin'||v==='front_desk')); show('x_perms',own&&v==='admin'); },label:'Role',type:'select',def:'coach',options:(own?[['manager','Manager: everything'],['admin','Admin: only the departments and rights you tick below']]:[]).concat([['coach','Coach'],['front_desk','Front desk: only the departments you tick below'],['resort','Resort: stays, room bills and meals'],['housekeeping','Housekeeping: cleaning, problems and mini bar'],['staff','Team member: clock in, messages, holidays and their own hours only'],['kitchen','Kitchen: the kitchen order screen, plus clock in, messages and holidays'],['maintenance','Maintenance: jobs to fix, check in and out'],['investor','Investor: sees the numbers only, for the parts you tick below']])},
+    {key:'role',onChange:function(v,set,get,o,show){ show('x_areas',own&&(v==='admin'||v==='front_desk')); ['x_tabs','x_shops','x_wholebill'].forEach(function(k){ show(k,own&&(v==='admin'||v==='front_desk')); }); show('x_perms',own&&v==='admin'); },label:'Role',type:'select',def:'coach',options:(own?[['manager','Manager: everything'],['admin','Admin: only the departments and rights you tick below']]:[]).concat([['coach','Coach'],['front_desk','Front desk: only the departments you tick below'],['resort','Resort: stays, room bills and meals'],['housekeeping','Housekeeping: cleaning, problems and mini bar'],['staff','Team member: clock in, messages, holidays and their own hours only'],['kitchen','Kitchen: the kitchen order screen, plus clock in, messages and holidays'],['maintenance','Maintenance: jobs to fix, check in and out'],['investor','Investor: sees the numbers only, for the parts you tick below']])},
     {key:'x_areas',label:'Departments',type:'checks',hide:!(own&&(s.role==='admin'||s.role==='front_desk')),options:[['gym','Gym: training, classes, privates, gym shop'],['spa','Spa'],['resort',BIZ_STAY+': rooms, stays, housekeeping'],['cafe',DEPT_CAFE]],hint:'What they look after. Tick none for all departments.'},
+    featOn('staff_access_pick')?{key:'x_tabs',label:'Tabs they see',type:'checks',hide:!(own&&(s.role==='admin'||s.role==='front_desk')),options:ALLTABS.map(function(t){ return [t[0],t[1]]; }),hint:'Tick none and they get the usual tabs for their role and departments. Clock is always there.'}:null,
+    featOn('staff_access_pick')?{key:'x_shops',label:'Shops they can sell at',type:'checks',hide:!(own&&(s.role==='admin'||s.role==='front_desk')),options:(SHOP&&SHOP.locations||[]).map(function(l){ return [l.id,l.name]; }),hint:(SHOP&&SHOP.locations?'':'Open the Shop once to see the shops here. ')+'Tick none for the shops of their departments.'}:null,
+    featOn('staff_access_pick')?{key:'x_wholebill',label:'They can take payment for a customer\'s whole bill (room, packages, privates and other shops)',type:'checkbox',hide:!(own&&(s.role==='admin'||s.role==='front_desk')),hint:'Untick for staff who only clear their own shop\'s sales, for example the cafe. The till tells them to send the customer to reception for the rest.'}:null,
     {key:'x_perms',label:'What they can do',type:'checks',hide:!(own&&s.role==='admin'),options:[['edit','Change things (without this they can only look)'],['refunds','Refunds, discounts and fixing mistakes'],['money','Accounts, receipts, invoices and money reports'],['staff','Staff, hours, pay and commission'],['settings','Settings, packages, prices and website'],['marketing','Newsletters, social media and contacts']].concat(featOn('meal_delivery')?[['meals','Meal plans menu: items, costs and prices']]:[])},
     {key:'branches',label:'Branches',type:'checks',hide:!brOn()||!own,options:(BR||[]).map(function(b){ return [b.id,b.name]; }),hint:'They see only the customers and staff of these branches. Tick none and they see every branch (for the owner and the big bosses).'},
     {key:'x_ai',label:'Ask AI: they can use the AI assistant',type:'checkbox',hide:!own||!featOn('ask_ai')||s.role==='manager',hint:'Owners always have it. It reads with their own rights, and they confirm every change.'},
@@ -1727,7 +1732,8 @@ function editStaff(s){ s=s||{}; var own=isOwner();
           if(!ks.length) return 'Set a start time on at least one day, or untick Different hours each day.';
           b.work_week=ww; b.work_days=ks; b.work_start=st0; b.work_end=en0; v.break_start=bk0?bk0[0]:''; v.break_end=bk0?bk0[1]:''; } else b.work_week=null;
         for(var k2=0;k2<7;k2++){ delete b['w'+k2+'s']; delete b['w'+k2+'e']; delete b['w'+k2+'bs']; delete b['w'+k2+'be']; } delete b.week_on; } b.break_start=v.break_start||null; b.break_end=v.break_end||null; if(featOn('lunch_float')){ var lm=Number(v.lunch_min)||60; b.lunch_min=lm===60?null:lm; } else delete b.lunch_min; if(featOn('clock_points')&&(CLKPTS||[]).length) b.clock_point_id=v.clock_point_id||null; else delete b.clock_point_id; delete b.work_days_s;
-      if(own){ b.access=v.role==='admin'||v.role==='front_desk'?{areas:v.x_areas||[],perms:v.role==='admin'?(v.x_perms||[]):[]}:null; if(v.x_ai&&v.role!=='manager') b.access=Object.assign(b.access||{},{ai:true}); if(v.role==='admin'&&!(v.x_perms||[]).length&&!confirm('No rights ticked: they can only look. Save?')) return 'Tick what they can do.'; } delete b.x_areas; delete b.x_perms; delete b.x_ai; return save('staff',s.id,b); },
+      if(own){ b.access=v.role==='admin'||v.role==='front_desk'?{areas:v.x_areas||[],perms:v.role==='admin'?(v.x_perms||[]):[]}:null;
+        if(b.access&&featOn('staff_access_pick')){ if((v.x_tabs||[]).length) b.access.tabs=v.x_tabs; if((v.x_shops||[]).length) b.access.shops=v.x_shops; if(v.x_wholebill===false) b.access.whole_bill=false; } if(v.x_ai&&v.role!=='manager') b.access=Object.assign(b.access||{},{ai:true}); if(v.role==='admin'&&!(v.x_perms||[]).length&&!confirm('No rights ticked: they can only look. Save?')) return 'Tick what they can do.'; } delete b.x_areas; delete b.x_perms; delete b.x_ai; delete b.x_tabs; delete b.x_shops; delete b.x_wholebill; return save('staff',s.id,b); },
     onDelete:s.id?function(){ return db.doc('staff/'+s.id).delete(); }:null});
   var pb=document.getElementById('f-photo_btn'); if(pb) pb.replaceChildren(btn('Add a photo',function(){ var inp=h('input',{type:'file',accept:'image/*',hidden:true,onchange:function(){ var f=inp.files[0]; inp.remove(); if(!f) return; toast('Uploading the photo.');
     shrinkPhoto(f,600).then(function(blob){ var path='coaches/'+Date.now()+'.jpg'; return sb.storage.from('promos').upload(path,blob,{contentType:'image/jpeg',upsert:false}).then(function(r){ if(r.error) throw r.error; return sb.storage.from('promos').getPublicUrl(path).data.publicUrl; }); })
@@ -9328,7 +9334,11 @@ function isOwner(){ return !!me&&me.role==='manager'&&!me.admin; }
 /* the one owner of the business (Settings, Owner, feature owner_lock); without an owner set, any manager who is not an admin */
 function theOwner(){ if(featOn('owner_lock')){ if(OWN===undefined) ownLoad(); if(OWN&&OWN.owner) return !!OWN.me; } return isOwner(); }
 function inArea(a){ var A=me&&me.access&&me.access.areas||[]; return !A.length||A.indexOf(a)>=0; }
-function locAllowed(l){ return /cafe/i.test(l.name||'')?(inArea('cafe')||inArea('resort')):(inArea('gym')||inArea('spa')); }
+function locAllowed(l){ var Sh=me&&me.role!=='manager'&&me.access&&me.access.shops; if(Array.isArray(Sh)&&Sh.length) return Sh.indexOf(l.id)>=0;
+  return /cafe/i.test(l.name||'')?(inArea('cafe')||inArea('resort')):(inArea('gym')||inArea('spa')); }
+/* whole bill (feature staff_access_pick): managers always; others unless their staff page says they only clear their own shop's sales */
+function canWholeBill(){ return !me||me.role==='manager'||!(me.access&&me.access.whole_bill===false); }
+function myLocId(id){ return !id||(SHOP&&SHOP.locations||[]).some(function(l){ return l.id===id; }); }
 function loadShop(){ ui.shopBusy=true; if(!PP) loadPP(); return Promise.all([sb.rpc('shop_catalog'),sb.rpc('shop_sales',{p_from:null,p_to:null}),sb.rpc('shop_approvals_list')]).then(function(r){
   ui.shopBusy=false; if(r[0].error) throw r[0].error; SHOP=r[0].data; if(SHOP&&SHOP.locations) SHOP.locations=SHOP.locations.filter(locAllowed); SALES=r[1].error?null:r[1].data; APPROVALS=r[2].error?[]:(r[2].data||[]); ui.shopErr=null; schedule(); })
   .catch(function(e){ ui.shopBusy=false; ui.shopErr=errText(e); schedule(); }); }
@@ -9589,10 +9599,31 @@ function payDlg(method,waitingOrder){
     stay=h('select',{id:'pay-stay'},rooms.map(function(r){ return h('option',{value:r.id},r.room+', '+(r.guest||'Guest')); }));
     extra.push(field('pay-stay','Room',stay));
   }
+  /* the customer owes more (feature bill_remind): only this sale, or everything on their bill */
+  var rest=null, restMode=null, cid0=waitingOrder?waitingOrder.customer_id:cartCust();
+  if(featOn('bill_remind')&&cid0&&['cash','card','transfer','qr'].indexOf(method)>=0){
+    var others=(SALES&&SALES.waiting||[]).filter(function(o){ return o.customer_id===cid0&&(!waitingOrder||o.id!==waitingOrder.id); });
+    var oShop=others.reduce(function(t,o){ return t+Number(o.total||0); },0), ow=customerOwes(cid0)||{}, oOther=Number(ow.total)||0, more=oShop+oOther;
+    if(more>0){ rest={orders:others,shop:oShop,other:oOther,total:more};
+      var whole=canWholeBill()||(!oOther&&others.every(function(o){ return myLocId(o.location_id); }));
+      var rOnly=h('input',{type:'radio',name:'restmode',id:'rm-only',value:'only'}), rAll=h('input',{type:'radio',name:'restmode',id:'rm-all',value:'all',disabled:whole?null:''});
+      rOnly.onchange=function(){ restMode='only'; upd(); }; rAll.onchange=function(){ restMode='all'; upd(); };
+      var parts=[oShop?thb(oShop)+' other tabs':null,ow.stays?thb(ow.stays)+' room':null,oOther-(Number(ow.stays)||0)>0?thb(oOther-(Number(ow.stays)||0))+' packages, privates or rentals':null].filter(Boolean).join(', ');
+      extra.unshift(h('div',{class:'panel pad',style:'border:2px solid var(--warn,#c80)'},
+        h('b',null,nameOf('customers',cid0)+' owes '+thb(more)+' more on their bill'),h('p',{class:'sub'},parts+'.'),
+        h('label',{class:'check',for:'rm-only'},rOnly,h('span',null,'Only this sale: '+thb(base))),
+        h('label',{class:'check',for:'rm-all'},rAll,h('span',null,'Everything on their bill: '+thb(base+more))),
+        whole?null:h('p',{class:'sub'},'You can take this sale only. Tell them they still owe '+thb(more)+' and send them to reception or a manager for the rest.'))); } }
+  var upd0=upd; upd=function(){ upd0(); if(rest&&restMode==='all'){ total=total+rest.total; totEl.textContent='Total '+thb(total)+' (this sale '+thb(total-rest.total)+' + the rest of their bill '+thb(rest.total)+')'; if(given&&given.oninput) given.oninput(); if(ppHolder) ppHolder.replaceChildren(ppNode()); } };
+  function payRest(){ var m=method==='qr'?'transfer':method, chain=Promise.resolve();
+    rest.orders.forEach(function(o){ chain=chain.then(function(){ return sb.rpc('shop_sell',{p:{location_id:o.location_id||shopLoc(),method:m,order_id:o.id}}).then(must); }); });
+    if(rest.other) chain=chain.then(function(){ return sb.rpc('pay_customer',{p_customer:cid0,p_amount:rest.other,p_method:m,p_note:null}).then(must); });
+    return chain.then(function(){ return Promise.all([reload('purchases'),reload('privates'),reload('stays')]).catch(function(){}); }); }
   function go(){
+    if(rest&&!restMode){ err.textContent='Choose: only this sale, or everything on their bill.'; err.hidden=false; return; }
     var p={location_id:shopLoc(),method:method,discount:waitingOrder?0:cartDisc(),discount_reason:ui.cartDisc&&ui.cartDisc.reason||null,pin:ui.cartDisc&&ui.cartDisc.pin||null,approval_id:ui.cartDisc&&ui.cartDisc.approval_id||null};
     if(waitingOrder) p.order_id=waitingOrder.id; else { p.items=cartItems(); p.customer_id=cartCust(); }
-    if(given&&given.value) p.cash_given=Number(given.value);
+    if(given&&given.value&&restMode!=='all') p.cash_given=Number(given.value);
     if(stay) p.stay_id=stay.value;
     var f0=fees(); if(f0.fee) p.fee=f0.fee; if(f0.tax) p.tax=f0.tax;
     if(custSel){ if(cartCust()&&custSel.value&&custSel.value!==cartCust()){ err.textContent='This sale already has a package for '+nameOf('customers',cartCust())+'. Choose them.'; err.hidden=false; return; }
@@ -9602,6 +9633,8 @@ function payDlg(method,waitingOrder){
     var hadPk=!waitingOrder&&cart().some(function(l){ return l.pkg; });
     var first=custSel&&!custSel.value&&!go.newCid?sb.from('customers').insert({name:custNew.value.trim(),tier:'train',price_group:'standard'}).select('id').single().then(must).then(function(d){ go.newCid=d.id; reload('customers'); return d.id; }):Promise.resolve(custSel?(custSel.value||go.newCid):null);
     first.then(function(cid){ if(cid) p.customer_id=cid; return sb.rpc('shop_sell',{p:p}); }).then(must).then(function(r){
+      if(restMode!=='all') return r;
+      return payRest().then(function(){ r.change=given&&given.value?Math.max(0,Number(given.value)-total):r.change; toast('The rest of their bill, '+thb(rest.total)+', is paid too.'); return r; }); }).then(function(r){
       if(method==='bill'){ clearCart(); $dlg.close(); toast('Sale #'+r.number+' is on '+(custSel.value?nameOf('customers',custSel.value):custNew.value.trim())+'\'s bill.'); shopRefresh(); loadShop(); if(hadPk) reload('purchases'); return; }
       var lines=waitingOrder?waitingOrder.items.map(function(i){ return {name:i.name,qty:i.qty,price:i.price!=null?i.price:null}; }):cart().slice();
       if(waitingOrder&&ui.tabTarget&&ui.tabTarget.id===waitingOrder.id) ui.tabTarget=null;
@@ -12009,6 +12042,8 @@ function custBill(c){
     lines.push(['','Room','Room bill',o.stays,canRm&&ost?function(){ openBill(ost); }:null]); }
   rentOweOf(c.id).forEach(function(r){ lines.push([fmtDate(r.from),'Rentals',r.item+', '+fmtDate(r.from)+' to '+fmtDate(r.to),Number(r.owe),null]); });
   return h('div',{class:'panel pad owebox'},
+    !canWholeBill()?h('div',{class:'row'},h('b',null,'One bill: '+thb(total)),L.some(function(x){ return myLocId(x.location_id); })?btn('Take payment for my shop\'s tabs',function(){ payBill(c,L.filter(function(x){ return myLocId(x.location_id); }),{total:0}); },'primary small'):null,
+      h('span',{class:'sub'},'The rest is paid at reception.')):
     h('div',{class:'row'},h('b',null,'One bill: '+thb(total)),btn('Take payment',function(){ L.length?payBill(c,L,o):payCustomer(c); },'primary small'),
       btn('PromptPay QR',function(){ L.length?promptPayAmount(c,total,'Bill'):deskPromptPay(c); },'small'),
       btn('Card payment link',function(){ cardLinkAsk(L.length?'bill':'customer',c.id,c.name,total); },'small')),
@@ -15670,6 +15705,8 @@ function kFresh(q){
 }
 function staffTabs(row){
   if(row.role==='manager') return ALLTABS;
+  if(row.access&&Array.isArray(row.access.tabs)&&row.access.tabs.length&&(row.role==='admin'||row.role==='front_desk')){ var pick=row.access.tabs.slice(); if(row.access.ai&&pick.indexOf('askai')<0) pick.push('askai');
+    return ALLTABS.filter(function(t){ return pick.indexOf(t[0])>=0; }).concat([['clock','Clock']]); }
   var A=(row.access&&row.access.areas)||[], P=(row.access&&row.access.perms)||[];
   function has(a){ return !A.length||A.indexOf(a)>=0; } function cp(x){ return P.indexOf(x)>=0; }
   var keep;
