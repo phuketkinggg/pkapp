@@ -1322,7 +1322,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=301; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=302; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -4329,7 +4329,7 @@ function rentEdit(r,pre){ r=r||Object.assign({status:'booked'},pre||{}); var ite
       var q={p_item:v.item_id,p_from:v.starts_on,p_to:v.ends_on}; if(HRS&&v.start_time&&v.end_time){ q.p_from_time=v.start_time; q.p_to_time=v.end_time; }
       return rentPriceRpc(q).then(must).then(function(p){ return go(p||0); }); },
     onDelete:r.id&&r.status==='booked'?function(){ return sb.from('rentals').update({status:'cancelled'}).eq('id',r.id).then(must).then(rentLoad); }:null,
-    extraBtn:r.id&&r.signature?['See the signed contract',function(){ rentContract(r); }]:null}); }
+    extraBtn:r.id&&r.signature?['See the signed contract',function(){ rentContract(r); }]:r.id?['Print the contract',function(){ rentPrint(r); }]:null}); }
 function rentTplText(r,dep){ var it=rentItem(r.item_id);
   return String(RENT.tpl||RENT_TPL).split('{business}').join(BIZ_MAIN).split('{name}').join(rentWho(r)).split('{item}').join(it.name||'').split('{plate}').join(it.plate||'')
     .split('{from}').join(fmtDate(r.starts_on)).split('{to}').join(fmtDate(r.ends_on)).split('{price}').join(String(r.price_thb||0)).split('{deposit}').join(String(dep)); }
@@ -4358,7 +4358,7 @@ function rentOut(r){ var it=rentItem(r.item_id), pad=sigPad(), owe=rentOwe(r), e
   shopDlg(h('div',{class:'billbox'},h('h2',null,'Hand over: '+it.name+(it.plate?' '+it.plate:'')),h('p',{class:'sub'},rentWho(r)+', '+fmtDate(r.starts_on)+' to '+fmtDate(r.ends_on)+'. Rent '+thb(r.price_thb)+'.'),
     h('div',{class:'formgrid'},lab('Km now',f.km),lab('Passport number',f.passport),lab('Driving licence number',f.licence),lab('Deposit (THB)',f.dep),lab('Deposit paid by',f.depm),lab('Rent paid now (THB)',f.pay),lab('Rent paid by',f.paym)),cardNote,
     h('h3',{class:'billh'},'Contract'),txt,h('p',{class:'sub'},'The customer reads it and signs below.'),pad.el,h('div',{class:'row'},btn('Clear the signature',pad.clear,'small')),err,
-    h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('Hand over',function(){ var sig=pad.data(); if(!sig){ err.textContent='The customer has to sign first.'; err.hidden=false; return; }
+    h('div',{class:'factions'},btn('Cancel',function(){ $dlg.close(); }),btn('Print',function(){ rentPrint(Object.assign({},r,{passport:f.passport.value,licence:f.licence.value,km_out:f.km.value,deposit_thb:Math.round(Number(f.dep.value)||0)})); }),btn('Hand over',function(){ var sig=pad.data(); if(!sig){ err.textContent='The customer has to sign first.'; err.hidden=false; return; }
       sb.rpc('rental_out',{p_id:r.id,p:{km_out:f.km.value,passport:f.passport.value,licence:f.licence.value,deposit_thb:Math.round(Number(f.dep.value)||0),deposit_method:f.depm.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value,signature:sig}})
         .then(must).then(function(){ $dlg.close(); toast('Handed over. Contract signed and kept.'); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
 function rentBack(r){ var it=rentItem(r.item_id), owe=rentOwe(r), err=h('p',{class:'ferr',role:'alert',hidden:true}), onCard=r.deposit_method==='card_file'&&r.deposit_state==='held', nonce=cRand();
@@ -4374,10 +4374,37 @@ function rentBack(r){ var it=rentItem(r.item_id), owe=rentOwe(r), err=h('p',{cla
       if(charge&&!f.note.value.trim()){ err.textContent='Say why. The customer sees it on their receipt.'; err.hidden=false; return; }
       (charge?ciCall({mode:'charge',kind:'rental',customer_id:r.customer_id,rental_id:r.id,amount:Math.round(Number(camt.value)),note:'Rental damage, '+f.note.value.trim(),nonce:nonce}):Promise.resolve()).then(function(){ return sb.rpc('rental_back',{p_id:r.id,p:{km_back:f.km.value,deposit:f.dep.value,note:f.note.value,pay_thb:f.paym.value==='bill'?0:Math.round(Number(f.pay.value)||0),method:f.paym.value==='bill'?'cash':f.paym.value}})
         ; }).then(must).then(function(){ $dlg.close(); toast('Back. '+(r.deposit_state==='held'?(onCard?(charge?'The card is charged and it is recorded.':'Nothing taken from the card.'):f.dep.value==='kept'?'Deposit kept and recorded.':'Give the deposit back now.'):'')); return rentLoad(); }).catch(function(e){ err.textContent=errText(e); err.hidden=false; }); },'primary')))); }
+/* print the rental contract (feature rentals): signed on screen it prints with the signature, otherwise with lines to sign on paper */
+function rentPrint(r){
+  if(CONTACT===undefined||CONTACT===null){ loadContact().then(function(){ rentPrint(r); },function(){ CONTACT={}; rentPrint(r); }); return; }
+  var it=rentItem(r.item_id)||{}, C=CONTACT||{}, signed=!!r.signature;
+  var e=function(x){ return String(x==null?'':x).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  var txt=signed&&r.contract_text?r.contract_text:rentTplText(r,r.deposit_thb||0);
+  var row=function(k,v){ return '<tr><th>'+e(k)+'</th><td>'+(v==null||v===''?'<span class="line"></span>':e(v))+'</td></tr>'; };
+  var when=function(d,t){ return d?fmtDate(d)+(t?' '+String(t).slice(0,5):''):''; };
+  var html='<!doctype html><html><head><meta charset="utf-8"><title>'+e('Rental agreement')+'</title><style>'+
+    '@page{size:A4;margin:16mm}body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#111;font-size:12.5px;line-height:1.45;margin:0}'+
+    'h1{font-size:22px;margin:0 0 2px}.biz{color:#555;margin-bottom:14px}.top{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:10px;margin-bottom:12px}'+
+    '.no{text-align:right;color:#555}table{width:100%;border-collapse:collapse;margin:6px 0 14px}th,td{text-align:left;padding:5px 8px;border:1px solid #bbb;vertical-align:top}th{width:32%;background:#f3f3f3;font-weight:600}'+
+    '.line{display:inline-block;min-width:60%;border-bottom:1px solid #999;height:1em}.txt{white-space:pre-wrap;border:1px solid #bbb;padding:10px 12px;border-radius:4px}'+
+    'h2{font-size:14px;margin:16px 0 6px}.cond td{height:22px}.sig{display:flex;gap:24px;margin-top:18px}.sig div{flex:1}.sig .box{height:70px;border-bottom:1px solid #111;display:flex;align-items:flex-end}.sig img{max-height:70px;max-width:100%}'+
+    '.small{color:#555;font-size:11px;margin-top:14px}</style></head><body>'+
+    '<div class="top"><div><h1>'+e('Rental agreement')+'</h1><div class="biz">'+e(BIZ_MAIN)+(C.address?'<br>'+e(C.address):'')+(C.phone||C.whatsapp?'<br>'+e(C.phone||C.whatsapp):'')+(C.email?' · '+e(C.email):'')+'</div></div>'+
+    '<div class="no">'+e('Printed')+' '+e(fmtDate(ymd(new Date())))+'</div></div>'+
+    '<table>'+row('Renter',rentWho(r))+row('Phone or WhatsApp',r.phone)+row('Passport number',r.passport)+row('Driving licence number',r.licence)+
+    row('Vehicle',[it.name,it.plate].filter(Boolean).join(', '))+row('From',when(r.starts_on,r.start_time))+row('Until',when(r.ends_on,r.end_time))+
+    row('Km at hand over',r.km_out!=null?r.km_out+' km':'')+row('Rent',thb(r.price_thb||0))+row('Deposit',thb(r.deposit_thb||0))+'</table>'+
+    '<h2>'+e('Agreement')+'</h2><div class="txt">'+e(txt)+'</div>'+
+    '<h2>'+e('Condition at hand over')+'</h2><table class="cond">'+row('Scratches or damage','')+row('Fuel','')+row('Helmets given','')+row('Keys given','')+'</table>'+
+    '<div class="sig"><div><div class="box">'+(signed?'<img src="'+r.signature+'" alt="">':'')+'</div>'+e('Renter')+': '+e(rentWho(r))+'<br>'+e('Date')+': '+(signed&&r.signed_at?e(new Date(r.signed_at).toLocaleDateString(LOC())):'')+'</div>'+
+    '<div><div class="box"></div>'+e('For')+' '+e(BIZ_MAIN)+'<br>'+e('Date')+':</div></div>'+
+    (signed?'<p class="small">'+e('Signed on screen')+' '+e(new Date(r.signed_at).toLocaleString(LOC()))+'.</p>':'')+'</body></html>';
+  var f=document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
+  f.srcdoc=html; f.onload=function(){ setTimeout(function(){ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(x){ toast('Could not open printing.'); } setTimeout(function(){ f.remove(); },60000); },300); }; }
 function rentContract(r){ shopDlg(h('div',{class:'billbox'},h('h2',null,'Signed contract'),h('div',{class:'notr rentcontract'},r.contract_text||''),
   r.signature?h('img',{src:r.signature,alt:'Signature',style:'max-width:100%;border:1px solid var(--line);border-radius:8px;background:#fff'}):null,
   h('p',{class:'sub'},'Signed '+(r.signed_at?new Date(r.signed_at).toLocaleString(LOC()):'')+(r.passport?'. Passport '+r.passport:'')+(r.licence?'. Licence '+r.licence:'')+'.'),
-  h('div',{class:'factions'},h('span'),btn('Close',function(){ $dlg.close(); },'primary')))); }
+  h('div',{class:'factions'},btn('Print',function(){ rentPrint(r); }),btn('Close',function(){ $dlg.close(); },'primary')))); }
 function rentSvc(it){ openForm({title:'Service or repair: '+it.name,values:{done_on:ymd(new Date()),km:it.km!=null?it.km:'',is_service:true},
   fields:[{key:'done_on',label:'Date',type:'date'},{key:'km',label:'Km',type:'number'},{key:'what',label:'What was done',required:true,hint:'For example oil change, new rear tyre, brakes.'},{key:'cost_thb',label:'Cost (THB)',type:'number'},
     {key:'is_service',label:'This was the regular service (the next one is counted from here)',type:'checkbox'}],
