@@ -1150,7 +1150,7 @@ window.PK_TEXTS=[{
 "id": "well_t27",
 "page": "Wellness",
 "label": "Text: A 1,500 watt LED panel in our quiet lakeside...",
-"text": "A 1,500 watt LED panel in our quiet lakeside treatment room, next to massage. It gives two kinds of light: deep red (680 nm) for the skin and the surface of the muscle, and near infrared (880 nm), which you cannot see and which reaches deeper into muscles and joints. It is warm, quiet and relaxing. Research is still growing, but studies suggest it may help muscle recovery and skin.",
+"text": "A 1,500 watt LED panel in our quiet lakeside treatment room, next to massage. It gives two kinds of light: red (630 and 660 nm) for the skin and the surface of the muscle, and near infrared (810 and 850 nm), which you cannot see and which reaches deeper into muscles and joints. It is warm, quiet and relaxing. Research is still growing, but studies suggest it may help muscle recovery and skin.",
 "multi": true},
 {
 "id": "well_t28",
