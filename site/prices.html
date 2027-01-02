@@ -176,21 +176,48 @@ function privBox(p,sb){
 }
 /* privates: add recovery (spa) to the order, as many single sessions as they want, or a spa week or month */
 var REC=null;
+/* privates for more people and coaches (feature private_group_price, prices set on the package in the app).
+   The page only shows the price: the database works it out again from the package when the order is made. */
+var GRP={n:1,c:1}, QTYDRAW=null;
+function gPrice(p){ if(!p) return 0; if(!p.groups||(GRP.n===1&&GRP.c===1)) return p.price;
+  var g=p.groups.filter(function(x){ return x.people===GRP.n&&x.coaches===GRP.c; })[0]; if(!g) return null;
+  var u=p.visits?p.price/p.visits:p.price; return u>0?Math.round(p.price*(g.price/u)/10)*10:p.price; }
+function gLabel(n,c){ return n+(n===1?' person, ':' people, ')+c+(c===1?' coach':' coaches'); }
+function groupBox(p,box){
+  if(!document.getElementById('grp-css')){ var st=document.createElement('style'); st.id='grp-css';
+    st.textContent='.grpbox{margin:0 0 14px}.grpbox .qtyrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px}.grpbox .qtyrow button{font:inherit;font-size:20px;width:42px;height:42px;border-radius:10px;border:1.5px solid #D9D5C8;background:transparent;color:inherit;cursor:pointer}.grpbox .qtyrow button:disabled{opacity:.35;cursor:default}.grpbox .qtyn{font-size:20px;min-width:24px;text-align:center}.grpbox .co{display:flex;gap:8px;flex-wrap:wrap}.grpbox .co button{font:inherit;font-weight:600;color:inherit;background:transparent;border:1.5px solid #D9D5C8;border-radius:10px;cursor:pointer;padding:9px 14px;min-height:42px}.grpbox .co button[aria-pressed="true"]{background:#171B23;border-color:#171B23;color:#fff}';
+    document.head.appendChild(st); }
+  var maxN=1; p.groups.forEach(function(x){ if(x.people>maxN) maxN=x.people; });
+  function coachesFor(n){ var s={}; if(n===1) s[1]=1; p.groups.forEach(function(x){ if(x.people===n) s[x.coaches]=1; }); return Object.keys(s).map(Number).sort(function(a,b){ return a-b; }); }
+  function peopleOk(n){ return n===1||p.groups.some(function(x){ return x.people===n; }); }
+  var w=document.createElement('div'); w.className='grpbox'; box.appendChild(w);
+  function changed(){ var pr=gPrice(p), bp=$('bPrice'); if(bp) bp.textContent=PK.thb((pr||p.price)*QTY); if(QTYDRAW) QTYDRAW(); payLabel(); }
+  function draw(){ var co=coachesFor(GRP.n); if(co.indexOf(GRP.c)<0) GRP.c=co[0]||1;
+    var nxt=GRP.n+1; while(nxt<=maxN&&!peopleOk(nxt)) nxt++; var prv=GRP.n-1; while(prv>1&&!peopleOk(prv)) prv--;
+    var pr=gPrice(p);
+    w.innerHTML='<b style="display:block;margin:0 0 8px">How many people?</b><div class="qtyrow"><button type="button" data-g="'+prv+'" aria-label="Fewer people"'+(GRP.n<=1?' disabled':'')+'>−</button><b class="qtyn" aria-live="polite">'+GRP.n+'</b><button type="button" data-g="'+nxt+'" aria-label="More people"'+(nxt>maxN?' disabled':'')+'>+</button><span class="sub">'+(GRP.n===1?'Just you':'You and '+(GRP.n-1)+(GRP.n===2?' friend':' friends'))+'</span></div>'+
+      (co.length>1||GRP.c>1?'<b style="display:block;margin:0 0 8px">How many coaches?</b><div class="co">'+co.map(function(c){ var sv=GRP.c; GRP.c=c; var x=gPrice(p); GRP.c=sv; return '<button type="button" data-c="'+c+'" aria-pressed="'+(c===GRP.c)+'">'+c+(c===1?' coach':' coaches')+(x!=null?', '+PK.thb(x)+(p.visits>1?'':''):'')+'</button>'; }).join('')+'</div>':'')+
+      '<p class="sub" style="margin:8px 0 0">'+(pr!=null?gLabel(GRP.n,GRP.c)+': '+PK.thb(pr)+(p.visits>1?' for '+p.visits+' sessions ('+PK.thb(Math.round(pr/p.visits))+' a session)':' a session')+'.':'')+(GRP.c>1?' We add the other '+(GRP.c===2?'coach':'coaches')+' when we confirm your time.':'')+(GRP.n===maxN?' More people? WhatsApp us.':'')+'</p>';
+    Array.prototype.forEach.call(w.querySelectorAll('[data-g]'),function(b){ b.onclick=function(){ GRP.n=Math.max(1,Math.min(maxN,Number(b.getAttribute('data-g')))); T('buy_people',p.name+':'+GRP.n); draw(); changed(); }; });
+    Array.prototype.forEach.call(w.querySelectorAll('[data-c]'),function(b){ b.onclick=function(){ GRP.c=Number(b.getAttribute('data-c')); T('buy_coaches',p.name+':'+GRP.c); draw(); changed(); }; });
+  }
+  draw();
+}
 /* single privates: how many sessions in one go (1 to 10). The database checks it and sets the price. */
 var QTY=1;
 function qtyBox(p,box){
   var w=document.createElement('div'); w.className='qtybox'; box.appendChild(w);
   function packTip(){ var best=null; Object.keys(GP).forEach(function(k){ var x=GP[k].p; if((x.covers||[]).indexOf('Privates')>=0&&x.visits>1&&x.visits<=QTY+1&&x.price<p.price*x.visits&&(!best||x.visits>best.visits)) best=x; });
     return best?'<p class="sub" style="margin:8px 0 0">Tip: the '+PK.esc(tidy(best.name))+' is '+PK.thb(best.price)+' for '+best.visits+' sessions ('+PK.thb(Math.round(best.price/best.visits))+' a session).</p>':''; }
-  function draw(){
-    w.innerHTML='<b style="display:block;margin:0 0 8px">How many sessions?</b><div class="qtyrow"><button type="button" data-q="-1" aria-label="Fewer"'+(QTY<=1?' disabled':'')+'>−</button><b class="qtyn" aria-live="polite">'+QTY+'</b><button type="button" data-q="1" aria-label="More"'+(QTY>=10?' disabled':'')+'>+</button><span class="sub">'+PK.thb(p.price)+' each, '+PK.thb(p.price*QTY)+'</span></div>'+
-      (QTY>1?'<p class="sub" style="margin:8px 0 0">All '+QTY+' sessions are for you. Book the first one below, the rest later in the app or with us.</p>':'')+packTip();
-    Array.prototype.forEach.call(w.querySelectorAll('[data-q]'),function(b){ b.onclick=function(){ QTY=Math.max(1,Math.min(10,QTY+Number(b.getAttribute('data-q')))); T('buy_qty',p.name+':'+QTY); draw(); var bp=$('bPrice'); if(bp) bp.textContent=PK.thb(p.price*QTY); var q=$('pvqT'); if(q) q.textContent=QTY>1?'Would you like to book your first session now?':'Would you like to book your session now?'; payLabel(); }; });
+  function draw(){ var up=gPrice(p)||p.price;
+    w.innerHTML='<b style="display:block;margin:0 0 8px">How many sessions?</b><div class="qtyrow"><button type="button" data-q="-1" aria-label="Fewer"'+(QTY<=1?' disabled':'')+'>−</button><b class="qtyn" aria-live="polite">'+QTY+'</b><button type="button" data-q="1" aria-label="More"'+(QTY>=10?' disabled':'')+'>+</button><span class="sub">'+PK.thb(up)+' each, '+PK.thb(up*QTY)+'</span></div>'+
+      (QTY>1?'<p class="sub" style="margin:8px 0 0">All '+QTY+' sessions are for '+(GRP.n>1?'your group':'you')+'. Book the first one below, the rest later in the app or with us.</p>':'')+packTip();
+    Array.prototype.forEach.call(w.querySelectorAll('[data-q]'),function(b){ b.onclick=function(){ QTY=Math.max(1,Math.min(10,QTY+Number(b.getAttribute('data-q')))); T('buy_qty',p.name+':'+QTY); draw(); var bp=$('bPrice'); if(bp) bp.textContent=PK.thb((gPrice(p)||p.price)*QTY); var q=$('pvqT'); if(q) q.textContent=QTY>1?'Would you like to book your first session now?':'Would you like to book your session now?'; payLabel(); }; });
   }
-  draw();
+  QTYDRAW=draw; draw();
 }
 function coachTop(){ if(!cur||!PVon||!PV) return 0; var v=PV.value(); if(!v.rate||!cur.visits) return 0; return Math.max(0,v.rate-Math.round(cur.price/cur.visits)); }
-function recTotal(){ return cur?cur.price*QTY+addsTotal()+coachTop()+(ADD&&OFR?OFR.price:0):0; }
+function recTotal(){ return cur?(gPrice(cur)||cur.price)*QTY+addsTotal()+coachTop()+(ADD&&OFR?OFR.price:0):0; }
 /* the online course on offer with packages (set in the app: Courses, Offer with packages); priced by the database */
 var OFR=null, ADD=false;
 fetch('https://jijnshwduhgegacfvpkh.supabase.co/rest/v1/rpc/course_offer',{method:'POST',headers:{'Content-Type':'application/json',apikey:KEY},body:'{}'})
@@ -255,7 +282,8 @@ function buy(p,g){
   var wa=document.getElementById('buyWa'); if(wa){ wa.href=PK.wa('Hi Phuket King, I have a question about '+p.name+'.'); wa.onclick=function(){ T('buy_wa',p.name); }; } $('buyTitle').textContent='Buy: '+tidy(g.short(p.name));
   var dtv=/^DTV/i.test(p.name), priv=(p.covers||[]).indexOf('Privates')>=0;
   $('buyWhat').innerHTML='<p style="margin:0 0 6px"><b>'+PK.esc(p.name)+'</b><br><span id="bPrice" style="font-size:26px;font-weight:700">'+PK.thb(p.price)+'</span></p><p class="sub" style="margin:0">'+PK.esc(detail(p))+'</p>';
-  var sb=$('startBox'); sb.innerHTML=''; PV=null; PVon=false; REC=null; ADDQ={}; ADD=false; QTY=1;
+  var sb=$('startBox'); sb.innerHTML=''; PV=null; PVon=false; REC=null; ADDQ={}; ADD=false; QTY=1; GRP={n:1,c:1}; QTYDRAW=null;
+  if(priv&&p.groups&&p.id){ var gb=document.createElement('div'); sb.appendChild(gb); groupBox(p,gb); }
   if(priv&&p.visits){ if(p.visits===1&&p.id){ var qb=document.createElement('div'); sb.appendChild(qb); qtyBox(p,qb); var pb=document.createElement('div'); sb.appendChild(pb); privBox(p,pb); } else privBox(p,sb); var rb=document.createElement('div'); sb.appendChild(rb); recBox(rb,p); }
   else if(p.pick_start){
     sb.innerHTML='<label>When do you want to start?<input type="date" id="b-start" required></label><p class="sub" style="margin:0">Your package runs from this date'+(p.days?' for '+span(p.days):'')+'.</p>';
@@ -294,10 +322,10 @@ $('buyForm').addEventListener('submit',function(e){ e.preventDefault(); if(!cur)
   if(!gift&&st&&!st.value){ err.textContent='Choose the date you want to start.'; err.hidden=false; st.focus(); return; }
   if(!gift&&PVon&&PV){ var pe=PV.check(); if(pe){ err.textContent=pe; err.hidden=false; PV.el.scrollIntoView({block:'center',behavior:'smooth'}); return; } }
   try{ localStorage.setItem('pk_buyer',JSON.stringify({name:name,email:email,phone:$('b-phone').value.trim()})); }catch(x){}
-  T('buy_pay',cur.name+(QTY>1?' x '+QTY:'')+(addsList().length?' + extras':'')+(ADD?' + course':'')); if(PVon&&PV&&PV.value().coach) T('buy_private',PV.value().coach_name);
+  T('buy_pay',cur.name+(GRP.n>1||GRP.c>1?', '+gLabel(GRP.n,GRP.c):'')+(QTY>1?' x '+QTY:'')+(addsList().length?' + extras':'')+(ADD?' + course':'')); if(PVon&&PV&&PV.value().coach) T('buy_private',PV.value().coach_name);
   var pay=(document.querySelector('input[name=bpay]:checked')||{}).value||'card';
   btn.disabled=true; btn.textContent=pay==='pp'?'Making your QR':'Opening the secure payment page';
-  call({mode:'order',ref:window.PKREF?PKREF():null,ref_at:window.PKREFAT?PKREFAT():null,pay:pay,package_id:cur.id,qty:QTY,name:name,email:email,phone:$('b-phone').value.trim(),note:$('b-note').value.trim(),start_on:st?st.value:'',gift:gift,private:!gift&&PVon&&PV&&PV.value().coach?PV.value():null,addons:addsList().map(function(a){ return {package_id:a.package_id,qty:a.qty}; }),course_addon:ADD&&OFR?OFR.id:null,back:location.origin+location.pathname})
+  call({mode:'order',ref:window.PKREF?PKREF():null,ref_at:window.PKREFAT?PKREFAT():null,pay:pay,package_id:cur.id,qty:QTY,people:cur.groups?GRP.n:1,coaches:cur.groups?GRP.c:1,name:name,email:email,phone:$('b-phone').value.trim(),note:$('b-note').value.trim(),start_on:st?st.value:'',gift:gift,private:!gift&&PVon&&PV&&PV.value().coach?PV.value():null,addons:addsList().map(function(a){ return {package_id:a.package_id,qty:a.qty}; }),course_addon:ADD&&OFR?OFR.id:null,back:location.origin+location.pathname})
     .then(function(d){ BST.paid=true; try{ if(gift) localStorage.setItem('pk_gift',JSON.stringify({to:gift.to_name,email:email,at:Date.now()})); else localStorage.removeItem('pk_gift'); }catch(x){} if(d.pp) showPP(d); else location.href=d.url; })
     .catch(function(x){ T('buy_err',cur.name+': '+String(x.message||'').slice(0,60)); btn.disabled=false; payLabel(); err.textContent=x.message; err.hidden=false; if(PVon&&PV&&/free|time/i.test(x.message)) PV.reload(); });
 });
