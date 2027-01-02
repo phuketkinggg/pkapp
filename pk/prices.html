@@ -184,10 +184,11 @@ function groupBox(p,box){
     var nxt=GRP.n+1; while(nxt<=maxN&&!peopleOk(nxt)) nxt++; var prv=GRP.n-1; while(prv>1&&!peopleOk(prv)) prv--;
     var pr=gPrice(p);
     w.innerHTML='<b style="display:block;margin:0 0 8px">How many people?</b><div class="qtyrow"><button type="button" data-g="'+prv+'" aria-label="Fewer people"'+(GRP.n<=1?' disabled':'')+'>−</button><b class="qtyn" aria-live="polite">'+GRP.n+'</b><button type="button" data-g="'+nxt+'" aria-label="More people"'+(nxt>maxN?' disabled':'')+'>+</button><span class="sub">'+(GRP.n===1?'Just you':'You and '+(GRP.n-1)+(GRP.n===2?' friend':' friends'))+'</span></div>'+
-      (co.length>1||GRP.c>1?'<b style="display:block;margin:0 0 8px">How many coaches?</b><div class="co">'+co.map(function(c){ var sv=GRP.c; GRP.c=c; var x=gPrice(p); GRP.c=sv; return '<button type="button" data-c="'+c+'" aria-pressed="'+(c===GRP.c)+'">'+c+(c===1?' coach':' coaches')+(x!=null?', '+PK.thb(x)+(p.visits>1?'':''):'')+'</button>'; }).join('')+'</div>':'')+
+      (function(){ var i=co.indexOf(GRP.c), cp=i>0?co[i-1]:null, cn=i>=0&&i<co.length-1?co[i+1]:null;
+        return '<b style="display:block;margin:0 0 8px">How many coaches?</b><div class="qtyrow"><button type="button" data-c="'+(cp||'')+'" aria-label="Fewer coaches"'+(cp?'':' disabled')+'>−</button><b class="qtyn" aria-live="polite">'+GRP.c+'</b><button type="button" data-c="'+(cn||'')+'" aria-label="More coaches"'+(cn?'':' disabled')+'>+</button><span class="sub">'+(GRP.c===1?'One coach for '+(GRP.n===1?'you':'your group'):GRP.c+' coaches, the group is shared between them')+'</span></div>'; })()+
       '<p class="sub" style="margin:8px 0 0">'+(pr!=null?gLabel(GRP.n,GRP.c)+': '+PK.thb(pr)+(p.visits>1?' for '+p.visits+' sessions ('+PK.thb(Math.round(pr/p.visits))+' a session)':' a session')+'.':'')+(GRP.c>1?' We add the other '+(GRP.c===2?'coach':'coaches')+' when we confirm your time.':'')+(GRP.n===maxN?' More people? WhatsApp us.':'')+'</p>';
     Array.prototype.forEach.call(w.querySelectorAll('[data-g]'),function(b){ b.onclick=function(){ GRP.n=Math.max(1,Math.min(maxN,Number(b.getAttribute('data-g')))); T('buy_people',p.name+':'+GRP.n); draw(); changed(); }; });
-    Array.prototype.forEach.call(w.querySelectorAll('[data-c]'),function(b){ b.onclick=function(){ GRP.c=Number(b.getAttribute('data-c')); T('buy_coaches',p.name+':'+GRP.c); draw(); changed(); }; });
+    Array.prototype.forEach.call(w.querySelectorAll('[data-c]'),function(b){ b.onclick=function(){ if(!b.getAttribute('data-c')) return; GRP.c=Number(b.getAttribute('data-c')); T('buy_coaches',p.name+':'+GRP.c); draw(); changed(); }; });
   }
   draw();
 }
@@ -265,13 +266,13 @@ function bstep(k){ if(!cur||BST.seen[k]) return; BST.seen[k]=1; BST.stage=k; T('
 ['name','email','phone','note'].forEach(function(k){ var el=document.getElementById('b-'+k); if(el) el.addEventListener('input',function(){ if(el.value.trim().length>1) bstep(k); }); });
 Array.prototype.forEach.call(document.querySelectorAll('input[name=bpay]'),function(r){ r.addEventListener('change',function(){ if(r.checked) bstep(r.value==='pp'?'promptpay':'card'); }); });
 document.getElementById('buy').addEventListener('close',function(){ if(cur&&!BST.paid) T('buy_leave',cur.name+': '+BST.stage); });
-function buy(p,g){
+function buy(p,g,preset){
   cur=p; BST={stage:'opened',paid:false,seen:{}}; T('buy_open',p.name);
   var wa=document.getElementById('buyWa'); if(wa){ wa.href=PK.wa('Hi Phuket King, I have a question about '+p.name+'.'); wa.onclick=function(){ T('buy_wa',p.name); }; } $('buyTitle').textContent='Buy: '+tidy(g.short(p.name));
   var dtv=/^DTV/i.test(p.name), priv=(p.covers||[]).indexOf('Privates')>=0;
   $('buyWhat').innerHTML='<p style="margin:0 0 6px"><b>'+PK.esc(p.name)+'</b><br><span id="bPrice" style="font-size:26px;font-weight:700">'+PK.thb(p.price)+'</span></p><p class="sub" style="margin:0">'+PK.esc(detail(p))+'</p>';
-  var sb=$('startBox'); sb.innerHTML=''; PV=null; PVon=false; REC=null; ADDQ={}; ADD=false; QTY=1; GRP={n:1,c:1}; QTYDRAW=null;
-  if(priv&&p.groups&&p.id){ var gb=document.createElement('div'); sb.appendChild(gb); groupBox(p,gb); }
+  var sb=$('startBox'); sb.innerHTML=''; PV=null; PVon=false; REC=null; ADDQ={}; ADD=false; QTY=1; GRP={n:1,c:1}; QTYDRAW=null; if(preset&&p.groups) GRP={n:preset.n||1,c:preset.c||1};
+  if(priv&&p.groups&&p.id){ var gb=document.createElement('div'); sb.appendChild(gb); groupBox(p,gb); var bp0=$('bPrice'); if(bp0&&(GRP.n>1||GRP.c>1)) bp0.textContent=PK.thb(gPrice(p)||p.price); }
   if(priv&&p.visits){ if(p.visits===1&&p.id){ var qb=document.createElement('div'); sb.appendChild(qb); qtyBox(p,qb); var pb=document.createElement('div'); sb.appendChild(pb); privBox(p,pb); } else privBox(p,sb); var rb=document.createElement('div'); sb.appendChild(rb); recBox(rb,p); }
   else if(p.pick_start){
     sb.innerHTML='<label>When do you want to start?<input type="date" id="b-start" required></label><p class="sub" style="margin:0">Your package runs from this date'+(p.days?' for '+span(p.days):'')+'.</p>';
@@ -379,7 +380,12 @@ PK.data().then(function(d){
       var td=PK.el('td','go'), b;
       if(p.id&&p.price>=20){ b=PK.el('button','btn red','Buy'); b.type='button'; b.onclick=function(){ buy(p,g); }; }
       else { b=PK.el('a','btn','Ask'); b.href=PK.wa('Hi Phuket King, I would like to book '+p.name+' ('+PK.thb(p.price)+').'); b.target='_blank'; b.rel='noopener'; }
-      td.appendChild(b); tr.appendChild(td); tb.appendChild(tr); });
+      td.appendChild(b); tr.appendChild(td); tb.appendChild(tr);
+      /* after a single private with group prices: a row for a private with friends, opening the same buy box at 2 people */
+      if(p.id&&p.price>=20&&p.visits===1&&p.groups&&!tb.querySelector('.grprow')){ var g2=p.groups.filter(function(x){ return x.people===2&&x.coaches===1; })[0];
+        if(g2){ var tr2=document.createElement('tr'); tr2.className='grprow'; var u=p.price, from=Math.round(p.price*(g2.price/u)/10)*10;
+          tr2.innerHTML='<td><b>Private for 2 or more people</b><div class="per">Train with friends or family. Choose how many people and how many coaches.</div></td><td><div class="p">from '+PK.thb(from)+'</div><div class="per">2 people, 1 coach</div></td>';
+          var td2=PK.el('td','go'), b2=PK.el('button','btn red','Buy'); b2.type='button'; b2.onclick=function(){ buy(p,g,{n:2,c:1}); }; td2.appendChild(b2); tr2.appendChild(td2); tb.appendChild(tr2); } } });
     t.appendChild(tb); s.appendChild(t); box.appendChild(s);
   });
   /* packages with a badge also get a card at the top of the price list */

@@ -46,7 +46,7 @@ begin
     select coalesce(jsonb_agg(x), '[]'::jsonb) into g from jsonb_array_elements(coalesce(k.group_prices, '[]'::jsonb)) x where not coalesce((x ->> 'auto')::boolean, false);
     have := g;
     for nc in 1..mc loop
-      for np in nc..least(mx * nc, 20) loop
+      for np in 1..least(mx * nc, 20) loop
         if np = 1 and nc = 1 then continue; end if;
         if exists (select 1 from jsonb_array_elements(have) x where (x ->> 'people')::int = np and (x ->> 'coaches')::int = nc) then continue; end if;
         rule := __Q__.private_price(v_one, np, nc, 60);
