@@ -4,6 +4,7 @@
 // recovery: privates can add spa ({package_id, qty}), priced in the database
 // addons: privates can add the business's chosen add-ons ([{package_id, qty}]: water, hand wraps, lunch, recovery), priced in the database
 // course_addon: the online course on offer, added to a package (Courses, Offer with packages), priced in the database
+// people, coaches: privates for more people and coaches, priced in the database from the package's group prices
 // private: privates can book the first session in the same go ({coach, date, time, any, alt_date, alt_time}), a request until confirmed
 // status: after paying, the page asks if the payment went through (package name and start date only)
 // ticket: tickets to an outside event (event_tickets.sql); ticket_status: after paying, did it go through
@@ -78,7 +79,7 @@ Deno.serve(async (req) => {
       if (!pp && !KEY) return json({ error: "Card payment is not set up yet. Choose PromptPay or WhatsApp us." });
       if (!isId(b.package_id) && !isId(b.course_id)) return json({ error: "Choose a package." });
       const { data, error } = await admin.rpc("web_pkg_order", { p: { package_id: isId(b.package_id) ? b.package_id : null, course_id: isId(b.course_id) ? b.course_id : null, name: String(b.name ?? "").slice(0, 80), email: String(b.email ?? "").slice(0, 120),
-        phone: String(b.phone ?? "").slice(0, 30), qty: Math.min(Math.max(Math.round(Number(b.qty) || 1), 1), 10), start_on: String(b.start_on ?? "").slice(0, 10), note: String(b.note ?? "").slice(0, 300),
+        phone: String(b.phone ?? "").slice(0, 30), qty: Math.min(Math.max(Math.round(Number(b.qty) || 1), 1), 10), people: Math.min(Math.max(Math.round(Number(b.people) || 1), 1), 20), coaches: Math.min(Math.max(Math.round(Number(b.coaches) || 1), 1), 10), start_on: String(b.start_on ?? "").slice(0, 10), note: String(b.note ?? "").slice(0, 300),
         ...(b.private && typeof b.private === "object" ? { private: b.private } : {}),
         ...(isId(b.course_addon) ? { course_addon: b.course_addon } : {}),
         ...(b.recovery && typeof b.recovery === "object" ? { recovery: { package_id: String(b.recovery.package_id ?? "").slice(0, 40), qty: Math.round(Number(b.recovery.qty) || 1) } } : {}),
