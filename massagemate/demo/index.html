@@ -1016,7 +1016,7 @@ function parseTiers(str){ str=String(str||'').trim(); if(!str) return null; var 
 function tiersLine(t,unit){ var per=unit==='days'?' a day':' each'; var s=t.slice().sort(function(a,b){return a.from-b.from;}); return s.map(function(x,i){ var nx=s[i+1]; return (nx?(nx.from-1===x.from?x.from:x.from+' to '+(nx.from-1)):x.from+' or more')+(unit==='days'?' days':'')+': '+thb(x.price)+per; }).join(', '); }
 /* privates priced by people and coaches (feature private_group_price): prices for one session at the package's normal rate */
 function grpLabel(p,c){ return p+(p===1?' person, ':' people, ')+c+(c===1?' coach':' coaches'); }
-function grpText(g){ return (g||[]).map(function(x){ return x.people+(x.people===1?' person ':' people ')+x.coaches+(x.coaches===1?' coach':' coaches')+': '+x.price; }).join(', '); }
+function grpText(g){ return (g||[]).filter(function(x){ return !x.auto; }).map(function(x){ return x.people+(x.people===1?' person ':' people ')+x.coaches+(x.coaches===1?' coach':' coaches')+': '+x.price; }).join(', '); }
 function grpParse(str){ var n=String(str||'').match(/\d+/g)||[]; if(!n.length) return null;
   if(n.length%3) throw new Error('Write each one as people, coaches and price, like 2 people 1 coach: 1400, 2 people 2 coaches: 1800.');
   var out=[], seen={}; for(var i=0;i<n.length;i+=3){ var x={people:+n[i],coaches:+n[i+1],price:+n[i+2]};
@@ -1025,6 +1025,26 @@ function grpParse(str){ var n=String(str||'').match(/\d+/g)||[]; if(!n.length) r
   out.sort(function(a,b){ return a.people-b.people||a.coaches-b.coaches; }); return out.length?out:null; }
 function grpOn(pk){ return featOn('private_group_price')&&!!pk&&(pk.covers||[]).indexOf('Privates')>=0&&Array.isArray(pk.group_prices)&&pk.group_prices.length>0; }
 function grpOpts(pk){ return [['1x1',grpLabel(1,1)]].concat(grpOn(pk)?pk.group_prices.map(function(x){ return [x.people+'x'+x.coaches,grpLabel(x.people,x.coaches)+' ('+thb(x.price)+' a session)']; }):[]); }
+/* two pickers, How many people and How many coaches, that set the hidden grp key (people x coaches) */
+function grpPeople(pk){ var s={1:1}; if(grpOn(pk)) pk.group_prices.forEach(function(x){ s[x.people]=1; }); return Object.keys(s).map(Number).sort(function(a,b){ return a-b; }).map(function(n){ return [String(n),n+(n===1?' person':' people')]; }); }
+function grpCoachesFor(pk,n){ var s={}; if(n===1) s[1]=1; if(grpOn(pk)) pk.group_prices.forEach(function(x){ if(x.people===n) s[x.coaches]=1; }); return Object.keys(s).map(Number).sort(function(a,b){ return a-b; }).map(function(c){ return [String(c),c+(c===1?' coach':' coaches')]; }); }
+function grpFields(pk0,re,getPk){
+  function pkOf(get){ return getPk?getPk(get):pk0; }
+  function upd(set,get,o,show){ var key=(get('g_people')||'1')+'x'+(get('g_coaches')||'1'); set('grp',key); if(re) re(key,set,get,o,show); }
+  return [{key:'g_people',label:'How many people',type:'select',options:grpPeople(pk0),def:'1',hide:!grpOn(pk0),hint:'Train with friends. The price changes with how many.',
+      onChange:function(v,set,get,o,show){ var co=grpCoachesFor(pkOf(get),+v); o('g_coaches',co); set('g_coaches',co.length?co[0][0]:'1'); upd(set,get,o,show); }},
+    {key:'g_coaches',label:'How many coaches',type:'select',options:grpCoachesFor(pk0,1),def:'1',hide:!grpOn(pk0),hint:'Each coach you add changes the price.',onChange:function(v,set,get,o,show){ upd(set,get,o,show); }},
+    {key:'grp',label:'',type:'select',options:grpOpts(pk0),def:'1x1',hide:true}]; }
+function grpReset(pk,o,set,show){ o('grp',grpOpts(pk)); set('grp','1x1'); o('g_people',grpPeople(pk)); set('g_people','1'); o('g_coaches',grpCoachesFor(pk,1)); set('g_coaches','1'); if(show){ show('g_people',grpOn(pk)); show('g_coaches',grpOn(pk)); } }
+/* the private price rule (app_settings private_prices, feature private_group_price): people shared between coaches as evenly as possible,
+   each coach's price added up, pro rata for longer privates. One person is the normal private price. null: not on sale (too many for the coaches). */
+var PPR;
+function pprLoad(){ if(PPR!==undefined||!featOn('private_group_price')) return Promise.resolve(PPR||null);
+  return sb.from('app_settings').select('value').eq('key','private_prices').maybeSingle().then(function(r){ try{ PPR=r.data&&r.data.value?JSON.parse(r.data.value):null; }catch(e){ PPR=null; } return PPR; },function(){ PPR=null; return null; }); }
+function privPrice(one,people,coaches,minutes){ var c=PPR||{}, n=Math.max(1,people||1), k=Math.max(1,coaches||1), base=Math.floor(n/k), ex=n%k, tot=0, mx=c.max==null?null:+c.max;
+  for(var i=1;i<=k;i++){ var each=base+(i<=ex?1:0), pr; if(mx!=null&&each>mx) return null;
+    if(each<=1) pr=one; else pr=c.per&&c.per[each]!=null?+c.per[each]:null; if(pr==null||isNaN(pr)) return null; tot+=pr; }
+  return Math.round(tot*Math.max(15,Number(minutes)||60)/60); }
 function grpRatio(pk,key){ if(!key||key==='1x1'||!grpOn(pk)) return 1; var a=key.split('x'), g=pk.group_prices.filter(function(x){ return x.people===+a[0]&&x.coaches===+a[1]; })[0]; if(!g) return 1;
   var b=hasTiers(pk.tiers)?tierUnit(pk.tiers,1):(Number(pk.price_thb)||0)/Math.max(pk.class_limit||1,1); return b>0?g.price/b:1; }
 function grpPrice(pk,key,amt){ var r=grpRatio(pk,key); return r===1?amt:Math.round(amt*r/10)*10; }
@@ -1091,7 +1111,7 @@ var FEATURES=[
   {k:'saved_replies',g:'Messages',n:'Saved replies',d:'Ready answers anyone on the team puts in a chat with one tap (Saved, next to the message box). Save what you typed in one tap. The AI uses them too.'},
   {k:'gyg_connect',g:'Selling',n:'GetYourGuide connection',d:'GetYourGuide checks what is free in the app and books straight into it: group classes by the timetable and places, privates with a free coach. Each booking is filed with the guest and sends the booking notification, without copying emails. Settings, Privates, GetYourGuide.',def:false,spa:false},
   {k:'notify_choice',g:'Messages',n:'Each person chooses their notifications',d:'Each person picks what comes to their phone: privates and rooms booked, packages bought or ordered in the app, packages sold and rooms booked by the team, and every till sale. Managers can set it for anyone. Settings, Messages, Phone notifications.'},
-  {k:'private_group_price',g:'Training',n:'Privates priced by people and coaches',d:'A private package can have prices for more people or more coaches, for example 2 people with 1 coach. The customer picks how many when buying in the app, and the front desk when selling. Packs and bigger amounts keep their discount. Set the prices on the package.'},
+  {k:'private_group_price',g:'Training',n:'Privates priced by people and coaches',d:'A private package can have prices for more people or more coaches, for example 2 people with 1 coach. The customer picks how many when buying in the app, and the front desk when selling. Packs and bigger amounts keep their discount. Privates, Group prices sets what one coach costs for 2, 3, 4 people and more: every package, the Book a private form, the member app and the AI work out any number of people and coaches from it (the group is shared between the coaches and their prices added up, longer privates pro rata).',spa:false},
   {k:'private_team',g:'Training',n:'Group privates',d:'A private can have more than one coach and more than one person. Each extra coach is blocked for that time, sees it in their app and is paid through Commission. The extra people see it in their app.'},
   {k:'coach_rates',g:'Training',n:'Coach own private rates',d:'A coach can have their own private price. On a pack, the customer pays the difference as a top up.'},
   {k:'mp_extras',g:'Rooms',n:'Website booking extras on the stay',d:'Extras a guest books with a room on your website booking plugin (breakfast, a meal plan, training, transfers) come into the app on their stay, paid with the stay. Breakfasts and meal plans can then be ticked as served and billed by the cafe.',spa:false},
@@ -1319,7 +1339,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=306; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=307; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -1641,7 +1661,7 @@ function editPackage(p){ p=p||{}; if(SPA) return editSpaPack(p);
     {key:'times',label:'Only these classes (day by day)',type:'checks',options:slotKeys.map(function(k){ var x=slot[k]; return [k,k+', '+String(x.k).split(',')[0]]; }),hint:'Tick the exact classes they can come to, for example 08:00 and 18:30 on weekdays and 16:30 on Saturday. Tick none to allow every class.'},
     {key:'tiers_txt',label:'Price per amount (customer picks how many)',hint:'For packs bought by the amount, like privates. Write it as 1:900, 5:800, 10:700, 20:650. That means 1 to 4 are 900 each, 5 to 9 are 800 each, 10 to 19 are 700 each, 20 or more are 650 each. Leave empty for a fixed package.'},
     {key:'tiers_local_txt',label:'Price per amount, local and Thai',hint:'Same format. Leave empty and they pay the standard amounts.'},
-    {key:'group_txt',label:'Prices for more people or coaches (privates)',type:'textarea',hide:!featOn('private_group_price'),hint:'The price of one session for that many people and coaches. Write it as 2 people 1 coach: 1400, 2 people 2 coaches: 1800, 3 people 1 coach: 1800. One person with one coach is the normal price above. Packs and bigger amounts get the same discount. Leave empty if it is always one person.'},
+    {key:'group_txt',label:'Prices for more people or coaches (privates)',type:'textarea',hide:!featOn('private_group_price'),hint:'Only prices that differ from Privates, Group prices; the rest are worked out from there. The price of one session for that many people and coaches. Write it as 2 people 1 coach: 1400, 2 people 2 coaches: 1800, 3 people 1 coach: 1800. One person with one coach is the normal price above. Packs and bigger amounts get the same discount. Leave empty if it is always one person.'},
     {key:'qty_unit',label:'The amount is',type:'select',def:'visits',options:[['visits','Number of sessions or visits'],['days','Number of days (unlimited classes for those days)']],hint:'Only for price per amount. Days: 1:400, 7:358 means 1 to 6 days are 400 a day, 7 or more are 358 a day.'},
     {key:'qty_default',label:'Amount shown first',type:'number',hint:'Only for price per amount. For example 10.'},
     {key:'class_limit',label:'Number of visits',type:'number',hint:'Leave empty for unlimited. On a class pass this counts classes. With price per amount, the amount bought is used instead.'},
@@ -1671,7 +1691,7 @@ function editPackage(p){ p=p||{}; if(SPA) return editSpaPack(p);
       v.times=out.length?out:null;
       if(tl&&!t) return 'Add the standard price per amount too.';
       if(v.price_thb==null&&!t) return 'Add a standard price, or a price per amount.';
-      var body=Object.assign({},p,v,{tiers:t,tiers_local:tl,qty_default:t?v.qty_default:null,qty_unit:t?(v.qty_unit||'visits'):'visits'}); body.group_prices=gp; delete body.tiers_txt; delete body.tiers_local_txt; delete body.group_txt;
+      var body=Object.assign({},p,v,{tiers:t,tiers_local:tl,qty_default:t?v.qty_default:null,qty_unit:t?(v.qty_unit||'visits'):'visits'}); body.group_prices=gp; if(featOn('private_group_price')&&Array.isArray(p.group_prices)&&p.group_prices.some(function(x){ return x.auto; })){ var typed={}; (gp||[]).forEach(function(x){ typed[x.people+'x'+x.coaches]=1; }); body.group_prices=(gp||[]).concat(p.group_prices.filter(function(x){ return x.auto&&!typed[x.people+'x'+x.coaches]; })); if(!body.group_prices.length) body.group_prices=null; } delete body.tiers_txt; delete body.tiers_local_txt; delete body.group_txt;
       if(t){ if(body.price_thb==null) body.price_thb=t[0].price; if(tl&&body.price_local_thb==null) body.price_local_thb=tl[0].price; body.class_limit=null; if(body.qty_unit==='days') body.duration_days=null; }
       return save('packages',p.id,body); },
     onDelete:p.id?function(){ return db.doc('packages/'+p.id).delete(); }:null});
@@ -1855,7 +1875,7 @@ function sellPackage(c,o){ o=o||{}; var dealOk=featOn('custom_deals')&&!!me&&(me
   function reprice(set,get,show){ var pk=byId('packages',get('package_id')); if(!pk) return; var t=tiersFor(pk,group), pp=perPriv(pk);
     if(show){ show('qty',!!t||pp); show('tiernote',!!t||pp); }
     if(t||pp){ var q=get('qty'); if(!q){ q=qtyDef(pk); set('qty',q); } set('tiernote',t?tiersLine(t,pk.qty_unit)+'. '+q+' x '+thb(tierUnit(t,q)):q+' privates x '+thb(priceFor(pk,group))); }
-    if(show) show('grp',grpOn(pk)); if(!grpOn(pk)&&get('grp')!=='1x1') set('grp','1x1');
+    if(show){ show('g_people',grpOn(pk)); show('g_coaches',grpOn(pk)); } if(!grpOn(pk)&&get('grp')!=='1x1') set('grp','1x1');
     var fit=offerFits(pk,c.id); if(show) show('course',fit); if(!fit&&get('course')) set('course',false);
     set('price_thb',(total(pk,get('fz'),t||pp?get('qty'):1,get('grp'))||0)+(fit&&get('course')?OFFER.price:0)||null); px.re(set,get,show); }
   var t0=tiersFor(list[0],group), p0=perPriv(list[0]), q0=t0||p0?qtyDef(list[0]):null;
@@ -1863,8 +1883,7 @@ function sellPackage(c,o){ o=o||{}; var dealOk=featOn('custom_deals')&&!!me&&(me
   openForm({title:(forOpts?'Add a package, '+rName:'Sell a package to '+c.name)+(group!=='standard'?' ('+GROUPS[group]+' prices)':''),saveLabel:'Record sale',values:Object.assign({price_thb:total(list[0],false,q0||1),paid_now:total(list[0],false,q0||1),qty:q0,tiernote:t0?tiersLine(t0,list[0].qty_unit)+'. '+q0+' x '+thb(tierUnit(t0,q0)):p0?q0+' privates x '+thb(priceFor(list[0],group)):''},px.values),fields:[
     {key:'for_who',label:'Who is it for',type:'select',hide:!forOpts,options:forOpts||[['me',c.name]],def:'me',hint:'Add everyone staying in Edit on the stay, so their names are here.',onChange:function(v,set,get,o,show){ var nw=v!=='me'; show('fw_name',nw); ncShow(show,nw); set('fw_name',/^n:/.test(v)?v.slice(2):''); }},
     {key:'fw_name',label:'Their name',hide:true,hint:'Their package is their own, with their name, and can go on this room bill.'}].concat(forOpts?ncFields(true):[],[
-    {key:'package_id',label:'Package',type:'select',options:opts(list),def:list[0].id,onChange:function(v,set,get,o,show){ set('qty',null); o('grp',grpOpts(byId('packages',v))); set('grp','1x1'); reprice(set,get,show); }},
-    {key:'grp',label:'People and coaches',type:'select',options:grpOpts(list[0]),def:'1x1',hide:!grpOn(list[0]),hint:'The price changes with how many people train and how many coaches teach. Set the prices on the package.',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
+    {key:'package_id',label:'Package',type:'select',options:opts(list),def:list[0].id,onChange:function(v,set,get,o,show){ set('qty',null); grpReset(byId('packages',v),o,set,show); reprice(set,get,show); }}].concat(grpFields(list[0],function(k,set,get,o,show){ reprice(set,get,show); },function(get){ return byId('packages',get('package_id')); }),[
     {key:'custom',label:'Custom deal: my own length and price',type:'checkbox',hide:!dealOk,hint:'For example 4 months with Fitness Zone for 25,000 THB. Pick the package it is like above, set the length here, tick Fitness Zone if it is included, and type your price in Price charged.',
       onChange:function(v,set,get,o,show){ ['len','len_unit','cstart'].forEach(function(k){ show(k,!!v); }); show('cdate',!!v&&get('cstart')==='date'); if(v&&!get('len')) set('len',1); }},
     {key:'len',label:'How long',type:'number',hide:true},
@@ -1881,7 +1900,7 @@ function sellPackage(c,o){ o=o||{}; var dealOk=featOn('custom_deals')&&!!me&&(me
       onChange:function(v,set,get,o,show){ px.method(v,set,get,show); show('paid_now',v!=='later'&&v!=='free'&&v!=='room'); set('paid_now',v==='later'||v==='free'?0:px.total(get)); show('free_why',v==='free'); show('free_note',v==='free'); show('price_thb',v!=='free'); }},
     {key:'free_why',label:'Why it is free',type:'select',hide:true,def:'Promotional',options:FREEWHY.map(function(x){ return [x,x]; }),hint:'Saved on the package. It shows as 0 THB, so it is not counted as money taken.'},
     {key:'free_note',label:'Note (optional)',hide:true,hint:'For example: the sponsor or the campaign.'},
-    {key:'paid_now',label:'Amount paid now (THB)',type:'number',hide:!!rst,hint:'If they pay part now, type what they paid. The rest shows as owed and they pay it later with Take payment.'}]),
+    {key:'paid_now',label:'Amount paid now (THB)',type:'number',hide:!!rst,hint:'If they pay part now, type what they paid. The rest shows as owed and they pay it later with Take payment.'}])),
     onSave:function(v){ var pk=byId('packages',v.package_id); if(!pk) return 'Choose a package.';
       var free=v.method==='free'; if(free&&!freeOk()) return 'Only a manager or admin can give a package free.';
       var x=free?{fee:0,tax:0}:pxOf(v), base=free?0:Math.round(Number(v.price_thb)||0); v.price_thb=base+x.fee+x.tax; if(free) v.paid_now=0;
@@ -2081,6 +2100,7 @@ function coachRateLine(cid,packId){ var c=byId('staff',cid); if(!c||!c.private_r
   return c.name+' has their own rate: '+thb(c.private_rate_thb)+'.'+(pk?(ps<c.private_rate_thb?' With this pack the customer pays a '+thb(c.private_rate_thb-ps)+' top up (the pack session is worth '+thb(ps)+').':''):' This is the price without a pack.'); }
 function approvePrivate(p){ editPrivate(Object.assign({},p,{status:'confirmed',coach_id:p.coach_id||p.preferred_coach_id||null}),true); }
 function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates',p.lead_id); if(lp) p=lp; }
+  if(PPR===undefined&&featOn('private_group_price')){ pprLoad().then(function(){ editPrivate(p,approving); }); return; }
   /* the day and time of a confirmed private: only a manager or admin can move it (the database checks it too) */
   var lockWhen=!!(p.id&&(p.status==='confirmed'||p.status==='done')&&me&&me.role!=='manager'&&me.role!=='admin');
   var ag=sortBy(S.customers.filter(function(c){ return c.is_agency; }),'name'), cs=ag.concat(sortBy(S.customers.filter(function(c){ return !c.is_agency; }),'name')), ch=coaches(), src=sortBy(S.sources,'name');
@@ -2096,8 +2116,13 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
     var sr=byId('sources',get('source_id')); if(!sr){ px.re(set,get,show); return; }
     var pr=srcPrice(sr,groupOf(get('customer_id'))); if(pr==null) pr=lastPrivatePrice(sr.id,p.id);
     var rc=byId('staff',get('coach_id')); if(rc&&rc.private_rate_thb&&/^direct$/i.test(sr.name||'')) pr=rc.private_rate_thb;
+    if(grpRule()&&pr!=null&&!(rc&&rc.private_rate_thb)){ var gn=Math.max(1,Math.round(Number(get('people'))||1)), gk=1+(get('x_coaches')||[]).filter(function(i){ return i!==get('coach_id'); }).length, gm=Number(get('minutes'))||60;
+      if(gn>1||gk>1||gm!==60){ var gp=privPrice(pr,gn,gk,gm); set('grp_note',gp==null?'No price set for '+grpLabel(gn,gk)+'. Add a coach, or type the price.':grpLabel(gn,gk)+(gm!==60?', '+durLabel(gm):'')+': '+thb(gp)+(gk>1?', each coach gets their share of '+thb(Math.round(gp/gk)):'')+'.'); if(gp!=null) pr=gp; }
+      else set('grp_note',''); }
     set('price_thb',pr); px.re(set,get,show); if(exOn) set('x_gross',(Number(pr)||0)+adds.sum());
   }
+  function grpRule(){ return featOn('private_group_price')&&!!PPR; }
+  function durLabel(m){ return m%60?Math.floor(m/60)+' h '+(m%60)+' min':(m/60)+(m===60?' hour':' hours'); }
   function packLine(k){ return thb(k.price_thb)+' for '+k.class_limit+' sessions = '+thb(perSession(k))+' each. The coach share comes from '+thb(perSession(k))+'.'+((k.people>1||k.coaches>1)?' This pack is for '+grpLabel(k.people||1,k.coaches||1)+': '+(k.coaches>1?'tick the other coach and ':'')+(k.people>1?'add the other people above.':'set the coach pay above.'):''); }
   function firstPack(cid){ var o=packOpts(cid,p); return o.length>1?o[1][0]:''; }
   var pk0=p.id?(p.purchase_id||''):firstPack(cid0), pack0=byId('purchases',pk0);
@@ -2123,13 +2148,15 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
     {key:'guest_name',label:'Guest name',hint:'Optional. The person training, if you know it. Coaches see it.'}],[
     {key:'coach_id',label:'Coach',type:'select',required:true,options:featOn('priv_pick_coach')?opts(ch,'Choose a coach'):opts(ch),def:p.preferred_coach_id||(featOn('priv_pick_coach')?'':ch[0].id),onChange:function(v,set,get,o,show){ freeNow(v,set,get); reprice(set,get,show); }},
     {key:'rate_note',label:'Coach rate',type:'info',hide:!rl0},
-    {key:'x_coaches',label:'More coaches',type:'checks',hide:!featOn('private_team'),options:ch.map(function(c){ return [c.id,c.name]; }),def:team0.coaches,hint:'Tick any other coaches teaching this private. Each is blocked for that time and sees it in their app. The main coach is the one above.'},
+    {key:'people',label:'How many people',type:'number',def:p.people||1+(p.also_customers||[]).length,hide:!featOn('private_group_price'),hint:'Everyone training in this private. The price changes with how many people and coaches.',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
+    {key:'x_coaches',label:'More coaches',type:'checks',hide:!featOn('private_team'),options:ch.map(function(c){ return [c.id,c.name]; }),def:team0.coaches,hint:'Tick any other coaches teaching this private. Each is blocked for that time and sees it in their app. The main coach is the one above.',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
+    {key:'grp_note',label:'Price for the group',type:'info',hide:!featOn('private_group_price')},
     {key:'x_share',label:'Each extra coach gets (THB)',type:'number',hide:!featOn('private_team'),def:team0.share,hint:'Leave empty to pay each extra coach the same as the main coach.'},
     {key:'x_people',label:'More people',type:'info',hide:!featOn('private_team'),def:peoplePick.node},
     {key:'date',label:'Date',type:'date',def:ymd(new Date()),required:true,readonly:lockWhen,hint:lockWhen?'Only a manager can move a confirmed private. Ask them, or use Payment received to take payment.':null,onChange:freeNow},
     {key:'time',label:'Start time',type:'time',required:true,readonly:lockWhen,onChange:freeNow},
     {key:'minutes',label:'Blocks the coach for',type:'select',def:'60',options:[['60','1 hour (standard)'],['90','1 hour 30 minutes'],['120','2 hours'],['150','2 hours 30 minutes'],['180','3 hours'],['240','4 hours'],['300','5 hours']],
-      hint:'Make it longer when the private includes transport or runs over. The coach cannot be booked for anything else in that time.',onChange:freeNow},
+      hint:'Make it longer when the private includes transport or runs over. The coach cannot be booked for anything else in that time.'+(featOn('private_group_price')?' Longer privates cost more, pro rata: type the price if it is transport time.':''),onChange:function(v,set,get,o,show){ freeNow(v,set,get); reprice(set,get,show); }},
     {key:'free_note',label:'Coach availability',type:'info'},
     {key:'x_rep_to',label:'Repeat every day until',type:'date',hide:!!p.id||!featOn('private_repeat'),hint:'Optional. Books the same coach and time every day from the date above to this day, for example a private every day for 2 weeks.'},
     {key:'x_rep_skip',label:'Days to leave out',type:'checks',hide:!!p.id||!featOn('private_repeat'),options:[['0','Sunday'],['6','Saturday']],def:[]},
@@ -2170,12 +2197,16 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
       var grp=p.id?[p.id].concat(S.privates.filter(function(x){ return x.lead_id===p.id; }).map(function(x){ return x.id; })):[];
       if(xc&&(v.status==='confirmed'||v.status==='done')) for(var xi=0;xi<xc.length;xi++){ var b2=coachBusy(xc[xi],v.date,v.time,grp,v.minutes); if(b2) return b2+' See More coaches.'; }
       var xsh=v.x_share===''||v.x_share==null?null:Math.round(Number(v.x_share));
+      var nPeople=Math.max(1,Math.round(Number(v.people)||1)); if(nPeople>60) return 'Up to 60 people.';
+      /* more coaches, pay per session: each coach's share comes from their part of the price, not the whole price */
+      var nCo=1+(xc||[]).length, autoSh=null;
+      if(featOn('private_group_price')&&nCo>1&&!v.purchase_id&&(v.coach_share_thb===''||v.coach_share_thb==null)){ var pc0=byId('staff',v.coach_id); autoSh=Math.round((Number(v.price_thb)||0)/nCo*((pc0&&pc0.commission_pct!=null?pc0.commission_pct:50)/100)); if(xsh==null) xsh=autoSh; }
       var teamSet=function(id){ return xc&&id?sb.rpc('private_team',{p_id:id,p_coaches:xc,p_share:xsh,p_people:xp}).then(must).then(function(){ return reload('privates'); }):null; };
       if(v.purchase_id){ var pack=byId('purchases',v.purchase_id);
         if(!pack||pack.customer_id!==v.customer_id) return 'That pack belongs to a different customer.';
         if(v.status!=='cancelled'&&pack.class_limit-packUsed(pack,p.id)<=0) return 'That pack has no sessions left.';
         if(v.status!=='cancelled'&&pack.expires_on&&v.date>pack.expires_on) return 'That pack expired on '+fmtDate(pack.expires_on)+'. Book a date before then.'; }
-      var coach=byId('staff',v.coach_id), body=Object.assign({},p,v); body.coach_share_thb=v.coach_share_thb===''||v.coach_share_thb==null?null:Math.round(Number(v.coach_share_thb)); delete body.pack_note; delete body.free_note; delete body.rate_note; delete body.x_coaches; delete body.x_share; delete body.x_people; delete body.x_rep_to; delete body.x_rep_skip; delete body.x_gross; delete body.x_adds; delete body.x_adds_sum; delete body.lead_id; if(xp) body.also_customers=xp; body.minutes=Number(v.minutes)||60;
+      var coach=byId('staff',v.coach_id), body=Object.assign({},p,v); body.coach_share_thb=v.coach_share_thb===''||v.coach_share_thb==null?autoSh:Math.round(Number(v.coach_share_thb)); if(featOn('private_group_price')) body.people=nPeople; else delete body.people; delete body.grp_note; delete body.pack_note; delete body.free_note; delete body.rate_note; delete body.x_coaches; delete body.x_share; delete body.x_people; delete body.x_rep_to; delete body.x_rep_skip; delete body.x_gross; delete body.x_adds; delete body.x_adds_sum; delete body.lead_id; if(xp) body.also_customers=xp; body.minutes=Number(v.minutes)||60;
       var x=v.purchase_id?{fee:0,tax:0}:pxOf(v); body.fee_thb=x.fee; body.tax_thb=x.tax; body.price_thb=Math.round(Number(v.price_thb)||0)+x.fee+x.tax;
       var ad=exOn&&!v.purchase_id?adds.list():[]; body.adds=ad; body.price_thb+=ad.reduce(function(t,a){ return t+a.thb; },0);
       if(v.purchase_id){ body.paid=true; var pk=byId('purchases',v.purchase_id); if(pk) body.price_thb=perSession(pk); }
@@ -12949,7 +12980,7 @@ function vPrivates(){
   list=sortBy(list,'date','time'); if(ui.pfilter!=='upcoming') list.reverse();
   var filter=h('select',{id:'pfilter','aria-label':'Show',onchange:function(ev){ ui.pfilter=ev.target.value; schedule(); }},
     [['upcoming','Today and upcoming'],['past','Past'],['all','All']].map(function(o){return h('option',{value:o[0],selected:ui.pfilter===o[0]},o[1]);}));
-  return [pageHead('Privates','The coach or a manager confirms requests. Only a manager moves or cancels a private.',h('div',{class:'row'},me&&(me.role==='manager'||me.role==='admin')?btn('Coach hours',function(){ mgrHours(); }):null,me&&(me.role==='manager'||me.role==='admin')&&featOn('priv_self_move')?btn('Booking rules',privRulesDlg):null,btn('Book a private',function(){ editPrivate(); },'primary'))),
+  return [pageHead('Privates','The coach or a manager confirms requests. Only a manager moves or cancels a private.',h('div',{class:'row'},me&&(me.role==='manager'||me.role==='admin')?btn('Coach hours',function(){ mgrHours(); }):null,me&&(me.role==='manager'||me.role==='admin')&&featOn('priv_self_move')?btn('Booking rules',privRulesDlg):null,me&&me.role==='manager'&&featOn('private_group_price')?btn('Group prices',privPricesDlg):null,btn('Book a private',function(){ editPrivate(); },'primary'))),
     featOn('priv_day_view')?privDayGrid():null,
     h('div',{class:'row'},filter),
     table([
@@ -14734,7 +14765,7 @@ function pkgDetail(k){
   if(k.addon_thb!=null) s+=' Fitness Zone can be added for '+thb(k.addon_thb)+'.';
   return s;
 }
-function grpField(k,re){ return {key:'grp',label:'People and coaches',type:'select',options:grpOpts(k),def:'1x1',hint:'Train with a friend or with more coaches. The price changes with how many.',onChange:re}; }
+function grpField(k,re){ return grpFields(k,function(key,set,get){ if(re) re(key,set,get); }); }
 function grpBuy(k,fz,q,g){ var a=String(g||'1x1').split('x').map(Number);
   return grpOn(k)?cuCall('customer_buy_group',{p_package:k.id,p_fz:!!fz,p_qty:q==null?null:q,p_people:a[0],p_coaches:a[1]}):q==null?cuCall('customer_buy',{p_package:k.id,p_fz:!!fz}):cuCall('customer_buy_qty',{p_package:k.id,p_fz:!!fz,p_qty:q}); }
 function orderPkg(k,adds){
@@ -14747,7 +14778,7 @@ function orderPkg(k,adds){
     onChange:function(v,set,get){ set('total',line(g?get('grp'):'1x1',get('fz'),get)); }}; });
   openForm({title:'Order '+k.name,note:thb(k.price_thb)+'. Pay at the front desk. It is ready to use as soon as payment is taken.',saveLabel:'Order',doneMsg:'Ordered. Pay at the front desk.',
     values:g||adds.length?{total:line('1x1',false)}:{},
-    fields:(g?[grpField(k,function(v,set,get){ set('total',line(v,get('fz'),get)); })]:[]).concat(k.addon_thb!=null?[{key:'fz',label:'Add Fitness Zone access, +'+thb(k.addon_thb),type:'checkbox',onChange:function(v,set,get){ if(g||adds.length) set('total',line(g?get('grp'):'1x1',v,get)); }}]:[]).concat(exF).concat(g||adds.length?[{key:'total',label:'Total',readonly:true}]:[]),
+    fields:(g?grpField(k,function(v,set,get){ set('total',line(v,get('fz'),get)); }):[]).concat(k.addon_thb!=null?[{key:'fz',label:'Add Fitness Zone access, +'+thb(k.addon_thb),type:'checkbox',onChange:function(v,set,get){ if(g||adds.length) set('total',line(g?get('grp'):'1x1',v,get)); }}]:[]).concat(exF).concat(g||adds.length?[{key:'total',label:'Total',readonly:true}]:[]),
     onSave:function(v){ return grpBuy(k,v.fz,null,v.grp).then(function(){ var ex=adds.filter(function(a){ return v['x_'+a.id]; }); return ex.reduce(function(pr,a){ return pr.then(function(){ return cuCall('customer_buy_extra',{p_main:k.id,p_extra:a.id}); }); },Promise.resolve()); }).then(function(){ go('c_home'); }); }});
 }
 function orderTier(k){
@@ -14755,7 +14786,7 @@ function orderTier(k){
   function line(q,fz,gk){ var u=tierUnit(k.tiers,q); if(u==null) return ''; var t=grpPrice(k,gk,u*q); return (t!==u*q?grpLabel.apply(null,String(gk).split('x').map(Number))+', '+q+' sessions = ':q+' x '+thb(u)+' = ')+thb(t+(fz&&fzP!=null?fzP:0)); }
   openForm({title:'Order '+k.name,note:tiersLine(k.tiers,k.qty_unit)+'.'+(days?' Unlimited group classes for the days you choose, starting on your first visit.':'')+' Pay at the front desk. It is ready to use as soon as payment is taken.',saveLabel:'Order',doneMsg:'Ordered. Pay at the front desk.',
     values:{qty:q0,total:line(q0,false)},
-    fields:(grpOn(k)?[grpField(k,function(v,set,get){ set('total',line(Math.round(get('qty')||0),get('fz'),v)); })]:[]).concat([{key:'qty',label:days?'How many days':'How many',type:'number',required:true,onChange:function(v,set,get){ set('total',line(Math.round(v||0),get('fz'),get('grp'))); }},
+    fields:(grpOn(k)?grpField(k,function(v,set,get){ set('total',line(Math.round(get('qty')||0),get('fz'),v)); }):[]).concat([{key:'qty',label:days?'How many days':'How many',type:'number',required:true,onChange:function(v,set,get){ set('total',line(Math.round(v||0),get('fz'),get('grp'))); }},
       {key:'total',label:'Total',readonly:true}]).concat(fzP!=null?[{key:'fz',label:'Add Fitness Zone access, +'+thb(fzP),type:'checkbox',onChange:function(v,set,get){ set('total',line(Math.round(get('qty')||0),v,get('grp'))); }}]:[]),
     onSave:function(v){ var q=Math.round(v.qty||0); if(q<1||q>200) return 'Type how many, 1 to 200.';
       return grpBuy(k,v.fz,q,v.grp).then(function(){ go('c_home'); }); }});
@@ -14783,6 +14814,30 @@ function vCBuy(){
 }
 function cuPack(){ return CU.purchases.filter(function(p){ return isPrivatePack(p)&&cuUsable(p)&&cuState(p).ok; })[0]||null; }
 /* how close to the start customers can still move a private themselves (feature priv_self_move) */
+/* the private price rule (feature private_group_price): what one coach costs for 2, 3, 4 people and more, and the limits.
+   Saving fills every private package with a price for each number of people and coaches (prices typed on a package stay). */
+function privPricesDlg(){
+  sb.from('app_settings').select('value').eq('key','private_prices').maybeSingle().then(function(r){ var c={}; try{ c=r.data&&r.data.value?JSON.parse(r.data.value):{}; }catch(e){ c={}; } var per=c.per||{};
+    var dir=S.sources.filter(function(x){ return /^direct$/i.test(x.name); })[0], one=dir?dir.price_thb:null, vals={max:c.max||5,coaches:c.coaches||3};
+    for(var i=2;i<=8;i++) vals['p'+i]=per[i]!=null?per[i]:null;
+    function ex(get){ var sv=PPR, px={per:{},max:Number(get('max'))||5}; for(var i=2;i<=8;i++){ var n=Number(get('p'+i)); if(n>0) px.per[i]=n; } PPR=px;
+      var t=one==null?'Set the price of one private first, in Booking sources, Direct.':[[1,1,60],[2,1,60],[5,2,60],[1,1,90]].map(function(a){ var v=privPrice(one,a[0],a[1],a[2]); return grpLabel(a[0],a[1])+(a[2]!==60?', 1.5 hours':'')+': '+(v==null?'not on sale':thb(v)); }).join('. ')+'.'; PPR=sv; return t; }
+    var f=[{key:'one',label:'1 person, 1 coach',type:'info',def:one!=null?thb(one)+', the Direct price in Booking sources.':'Not set yet: Booking sources, Direct.'}];
+    for(var j=2;j<=8;j++) f.push({key:'p'+j,label:j+' people, 1 coach (THB)',type:'number',onChange:function(v,set,get){ set('ex',ex(get)); }});
+    f=f.concat([{key:'max',label:'Most people for one coach',type:'number',hint:'More people than this need another coach.',onChange:function(v,set,get){ set('ex',ex(get)); }},
+      {key:'coaches',label:'Most coaches on one private',type:'number'},
+      {key:'ex',label:'For example',type:'info'}]);
+    vals.ex=ex(function(k){ return vals[k]; });
+    openForm({title:'Group prices for privates',note:'What one coach costs for 1 hour with more people. With more coaches the group is shared between them as evenly as possible and their prices are added up, for example 5 people with 2 coaches is 3 people plus 2 people. Longer privates cost more, pro rata. Saving updates the people and coaches prices on your private packages; packs keep their discount and prices you typed on a package stay.',
+      saveLabel:'Save',values:vals,fields:f,
+      onSave:function(v){ var per2={}; for(var i=2;i<=8;i++){ var n=Math.round(Number(v['p'+i])); if(n>0) per2[i]=n; }
+        var mx=Math.max(1,Math.min(20,Math.round(Number(v.max)||5))), mc=Math.max(1,Math.min(10,Math.round(Number(v.coaches)||3)));
+        for(var k=2;k<=mx;k++) if(per2[k]==null) return 'Type the price for '+k+' people, or lower Most people for one coach to '+(k-1)+'.';
+        var val=Object.assign({},c,{per:per2,max:mx,coaches:mc});
+        return sb.from('app_settings').upsert({key:'private_prices',value:JSON.stringify(val),updated_at:new Date().toISOString()}).select('key').then(must)
+          .then(function(){ PPR=val; return sb.rpc('private_prices_fill').then(must); }).then(function(n){ return reload('packages').then(function(){ setTimeout(function(){ toast('Saved. '+(n?n+' private '+(n===1?'package has':'packages have')+' new group prices.':'Packages were already up to date.')); },80); }); }); }});
+  }).catch(function(e){ toast(errText(e)); });
+}
 function privRulesDlg(){
   sb.from('app_settings').select('value').eq('key','private_rules').maybeSingle().then(function(r){ var c={}; try{ c=r.data&&r.data.value?JSON.parse(r.data.value):{}; }catch(e){ c={}; }
     openForm({title:'Booking rules',saveLabel:'Save',doneMsg:'Saved.',values:{move_hours:String(c.move_hours!=null?c.move_hours:3)},fields:[
@@ -14793,6 +14848,10 @@ function privRulesDlg(){
 }
 function requestPrivate(){
   if(!CU.coaches.length){ toast('Privates cannot be requested in the app yet. Ask at the front desk.'); return; }
+  /* how many people (feature private_group_price): the rule comes from private_quote */
+  if(featOn('private_group_price')&&CU.ppr===undefined){ sb.rpc('private_quote',{p_people:1,p_coaches:1,p_minutes:60}).then(function(r){ CU.ppr=r.error?null:r.data; requestPrivate(); },function(){ CU.ppr=null; requestPrivate(); }); return; }
+  var gq=CU.ppr&&CU.ppr.on&&CU.ppr.one!=null&&CU.ppr.per&&Object.keys(CU.ppr.per).length?CU.ppr:null, gOpts=[];
+  if(gq){ var sv=PPR; PPR={per:gq.per,max:gq.max}; for(var gi=1;gi<=Math.min(20,gq.max||5);gi++){ var gpx=privPrice(gq.one,gi,1,60); if(gpx==null) break; gOpts.push([String(gi),gi+(gi===1?' person':' people')+', '+thb(gpx)]); } PPR=sv; }
   var pack=cuPack(), price=CU.private_price!=null?thb(CU.private_price):null;
   var pays=[]; if(pack) pays.push(['pack','From my pack ('+classesLeft(pack)+' sessions left)']); if(CU.stay&&CU.stay.status!=='out') pays.push(['room','Charge to my room'+(price?', '+price:'')]); pays.push(['desk','Pay at the front desk or by card'+(price?', '+price:'')]);
   var pick=window.PrivPick({load:function(f,n){ return sb.rpc('private_book_slots',{p_from:f,p_days:n}).then(must); }});
@@ -14800,10 +14859,14 @@ function requestPrivate(){
   openForm({title:'Book a private',note:inst?'Choose the day and a free time, with any free coach or the coach you pick. When the coach is free it is booked straight away.':'Choose the day and a free time, with any free coach or the coach you pick. Your coach or the front desk confirms it, usually within 30 minutes during opening hours. It is booked when it shows Confirmed here.',saveLabel:inst?'Book':'Send request',
     doneMsg:function(){ var x=inst&&gotId?((CU&&CU.privates)||[]).filter(function(q){ return q.id===gotId; })[0]:null; return x&&x.status==='confirmed'?'Booked and confirmed. See you then.':'Thank you for your booking. We will confirm it within 30 minutes.'; },fields:[
     {key:'pay',label:'How you pay',type:'select',options:pays,def:pays[0][0],hint:CU.stay?'Charge to my room works for days you are staying with us.':null},
+    {key:'people',label:'How many people',type:'select',options:gOpts.length?gOpts:[['1','1 person']],def:'1',hide:gOpts.length<2,hint:'With one coach, 1 hour. For more people or more coaches, message us.'},
     {key:'pick',label:'',type:'info'},
     {key:'note',label:'Anything we should know',type:'textarea'}],
     onSave:function(v){ var e=pick.check(); if(e) return e; var c=pick.value(); if(!c.coach) return 'No coach is taking bookings in the app right now. Ask at the front desk.';
+      var nPpl=Math.max(1,Math.round(Number(v.people)||1));
+      if(nPpl>1&&v.pay==='pack') return 'A pack session is for one person. Choose another way to pay, or book one person.';
       return sb.rpc('customer_request_private',{p_coach:c.coach,p_date:c.date,p_time:c.time,p_note:v.note||null,p_any:c.any,p_alt_date:c.alt_date,p_alt_time:c.alt_time}).then(must).then(function(id){ gotId=id;
+        return nPpl>1?sb.rpc('customer_private_people',{p_private:id,p_people:nPpl}).then(must).then(function(){ return id; }):id; }).then(function(id){
         var want=v.pay||'pack', got=pack?'pack':'desk'; if(want===got) return loadCustomer();
         return sb.rpc('customer_private_pay',{p_private:id,p_pay:want}).then(must).then(loadCustomer,function(e){ return loadCustomer().then(function(){ throw {plain:true,message:'Request sent, but '+String((e&&e.message)||'the payment choice did not save').replace(/[.\s]+$/,'')+'. Choose again on the private.'}; }); }); },
         function(e){ if(/free|time/i.test((e&&e.message)||'')) pick.reload(); throw e; }); }});

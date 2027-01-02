@@ -501,7 +501,12 @@ async function aiReply(chatId: string, trigger: string) {
     const autoBook = !!book && await featOn("ai_book_auto", false);
     let bcfg: { prices?: Record<string, number>; alert_wa?: string[] } = {};
     if (autoBook) { try { const { data: s1 } = await admin.from("app_settings").select("value").eq("key", "ai_book").maybeSingle(); bcfg = JSON.parse(String(s1?.value ?? "{}")); } catch { bcfg = {}; } }
-    const groupPrices = Object.entries(bcfg.prices ?? {}).filter(([k, v]) => Number(k) > 1 && Number(v) > 0).map(([k, v]) => `${k} people with one coach: ${v} THB`);
+    // group prices: the private price rule (app_settings private_prices, feature private_group_price), else ai_book prices
+    let rule: { per?: Record<string, number>; max?: number } = {};
+    if (autoBook && await featOn("private_group_price", true)) { try { const { data: s2 } = await admin.from("app_settings").select("value").eq("key", "private_prices").maybeSingle(); rule = JSON.parse(String(s2?.value ?? "{}")); } catch { rule = {}; } }
+    const gp: Record<string, number> = Object.keys(rule.per ?? {}).length ? { ...(rule.per ?? {}) } : { ...(bcfg.prices ?? {}) };
+    const gMax = Number(rule.max) > 0 ? Math.max(1, ...Object.keys(gp).map(Number).filter((n) => n > 0 && n <= Number(rule.max))) : Math.max(1, ...Object.keys(gp).map(Number).filter((n) => n > 0));
+    const groupPrices = Object.entries(gp).filter(([k, v]) => Number(k) > 1 && Number(k) <= gMax && Number(v) > 0).map(([k, v]) => `${k} people with one coach: ${v} THB`);
     const dayName = (d: string) => DAYS[(new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7];
     const bookFacts = book ? [
       "PRIVATE BOOKINGS (you can book these):",
@@ -514,7 +519,7 @@ async function aiReply(chatId: string, trigger: string) {
       "- When they choose a free time, tell them it is free and ask: shall I book it in for you? In the same message ask for their full name and email if you do not have them yet. Fill \"book\" with the date and time, and \"confirmed\": false.",
       "- Only when the customer clearly says yes to booking AND you have their full name, fill \"book\" with \"confirmed\": true. Your reply can just say you are booking it now; the system sends the confirmation.",
       "- Prices for a private with one coach, 60 minutes" + (book.price ? `: 1 person ${book.price} THB` : "") + (groupPrices.length ? ", " + groupPrices.join(", ") : "") + ". Paid at the front desk when they arrive.",
-      `- Do NOT book, and hand over (handoff true, say the team will reply shortly): more than ${Math.max(1, ...Object.keys(bcfg.prices ?? {}).map(Number).filter((n) => n > 0), 1)} people, any length other than 60 minutes (for example 1.5 or 2 hours), two coaches, a specific coach who is not free, packs of several privates, anything about payment, or anything these facts do not cover.`,
+      `- Do NOT book, and hand over (handoff true, say the team will reply shortly): more than ${gMax} people, more than one coach, any length other than 60 minutes (for example 1.5 or 2 hours), two coaches, a specific coach who is not free, packs of several privates, anything about payment, or anything these facts do not cover.`,
       "- If they ask for a discount or a cheaper price: say politely you are sorry, you cannot offer discounts. This is not a reason to hand over.",
       ] : [
       "- When they choose a free time, fill \"book\" and tell them that time is free and you are confirming it with the team now, and they will get a message as soon as it is booked. Do not say it is booked.",
