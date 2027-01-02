@@ -21,7 +21,7 @@ var CSS='.pp{display:flex;flex-direction:column;gap:14px;color:inherit;min-width
 '.pp-times{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}.pp-time{padding:9px 4px;font-weight:600;font-size:15px}'+
 '.pp-day[aria-pressed="true"],.pp-time[aria-pressed="true"],.pp-yn button[aria-pressed="true"]{background:var(--pp-on,#171B23);border-color:var(--pp-on,#171B23);color:var(--pp-on-ink,#fff)}'+
 '.pp-pick{font-weight:600;padding:10px 12px;border-radius:10px;background:var(--pp-soft,#F3F1EA)}.pp-yn{display:flex;gap:8px;flex-wrap:wrap}.pp-yn button{padding:9px 14px;font-weight:600;min-height:42px}'+
-'.pp-rate{font-weight:600;opacity:1!important}.pp-alt{display:flex;flex-direction:column;gap:10px;padding:12px;border:1.5px dashed var(--pp-line,#D9D5C8);border-radius:12px}.pp-empty{font-size:14px;opacity:.8;margin:0}';
+'.pp-rate{font-weight:600;opacity:1!important}.pp-surge{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:#FFF4D6;color:#5A4300;font-size:14px;line-height:1.45}.pp-alt{display:flex;flex-direction:column;gap:10px;padding:12px;border:1.5px dashed var(--pp-line,#D9D5C8);border-radius:12px}.pp-empty{font-size:14px;opacity:.8;margin:0}';
 function css(){ if(document.getElementById('pp-css')) return; var s=document.createElement('style'); s.id='pp-css'; s.textContent=CSS; document.head.appendChild(s); }
 function el(tag,attrs){ var e=document.createElement(tag); if(attrs) for(var k in attrs){ var v=attrs[k]; if(v==null||v===false) continue; if(k==='text') e.textContent=v; else if(k.slice(0,2)==='on') e.addEventListener(k.slice(2),v); else e.setAttribute(k,v===true?'':v); }
   for(var i=2;i<arguments.length;i++) add(e,arguments[i]); return e; }
@@ -45,7 +45,7 @@ window.PrivPick=function(opts){
     if(id!=='*') return day.free[id]||[]; var all={}; Object.keys(day.free).forEach(function(k){ var c=coachOf(k); if(c&&c.any===false) return; (day.free[k]||[]).forEach(function(t){ all[t]=1; }); }); return Object.keys(all).sort(); }
   /* any coach: a coach free at that time (a coach without their own higher rate first). With the fair order from the database
      (feature private_fair_coach): the one with the fewest privates that month. Without it: at random */
-  function anyCoach(d,t){ var free=S.data.coaches.filter(function(c){ return c.any!==false&&freeOn(d,c.id).indexOf(t)>=0; }), plain=free.filter(function(c){ return !c.rate; }), l=plain.length?plain:free;
+  function anyCoach(d,t){ var free=S.data.coaches.filter(function(c){ return c.any!==false&&freeOn(d,c.id).indexOf(t)>=0; }), plain=free.filter(function(c){ return !c.rate&&!c.pack_rate; }), l=plain.length?plain:free;
     if(!l.length) return null; var order=S.data.fair&&S.data.fair[String(d).slice(0,7)];
     if(order&&order.length){ var ids=l.map(function(c){ return c.id; }); for(var i=0;i<order.length;i++) if(ids.indexOf(order[i])>=0) return order[i]; }
     return l[Math.floor(Math.random()*l.length)].id; }
@@ -86,7 +86,9 @@ window.PrivPick=function(opts){
     root.appendChild(el('div',null,el('h4',{text:anyOk()?'Choose your coach':'1. Choose your coach'}),el('div',{class:'pp-coaches'},S.data.coaches.map(function(c){
       return el('button',{type:'button',class:'pp-coach','aria-pressed':String(S.coach===c.id),onclick:function(){ if(S.coach!==c.id){ S.coach=c.id; S.time=null; S.alt_date=null; S.alt_time=null; if(S.date&&!freeOn(S.date,c.id).length) S.date=null; } draw(); }},
         c.video?vid(c):c.photo?el('img',{src:c.photo,alt:'',loading:'lazy'}):el('span',{class:'pp-ini','aria-hidden':'true',text:initials(c.name)}),
-        el('span',null,el('b',{text:c.name}),c.bio?el('small',{text:c.bio}):null,c.rate?el('small',{class:'pp-rate',text:'Own rate: '+Number(c.rate).toLocaleString('en-US')+' THB'+(opts.rateNote?' '+opts.rateNote(c):'')}):null)); }))));
+        el('span',null,el('b',{text:c.name}),c.bio?el('small',{text:c.bio}):null,c.rate||c.pack_rate?el('small',{class:'pp-rate',text:(c.rate?'Own rate: '+Number(c.rate).toLocaleString('en-US')+' THB':'Own rate on packs: '+Number(c.pack_rate).toLocaleString('en-US')+' THB a session')+(c.rate&&c.pack_rate?', on packs '+Number(c.pack_rate).toLocaleString('en-US')+' THB a session':'')+(opts.rateNote&&opts.rateNote(c)?' '+opts.rateNote(c):'')}):null)); }))));
+    /* picked by name, a coach with their own rate: say what it costs before they go on */
+    var cx=S.coach&&coachOf(S.coach); if(cx&&(cx.rate||cx.pack_rate)){ var sn=opts.surge?opts.surge(cx):''; root.appendChild(el('p',{class:'pp-surge',role:'status',text:cx.name+' has their own rate'+(cx.rate?': '+Number(cx.rate).toLocaleString('en-US')+' THB a private':'')+(cx.pack_rate?(cx.rate?', ':': ')+Number(cx.pack_rate).toLocaleString('en-US')+' THB a session on a pack':'')+'.'+(sn?' '+sn:' Choose Any free coach for the normal price.')})); }
     if(!S.coach) return;
     var co=coachOf(S.coach);
     root.appendChild(el('div',null,el('h4',{text:'2. Choose the day'}),days(S.coach,S.date,function(d){ S.date=d; S.time=null; draw(); })));
@@ -106,7 +108,7 @@ window.PrivPick=function(opts){
   return {el:root,
     check:function(){ if(S.data&&!S.data.coaches.length) return null; if(!S.coach&&S.mode!=='any') return 'Choose your coach.'; if(!S.date) return 'Choose the day.'; if(!S.time) return 'Choose the time.';
       if(S.mode==='any') return S.coach?null:'That time was just taken. Choose another time.'; if(S.any==null) return 'Tell us if another coach is OK.'; if(S.any===false&&!(S.alt_date&&S.alt_time)) return 'Choose a backup time with '+coachOf(S.coach).name+'.'; return null; },
-    value:function(){ var c=coachOf(S.coach); return {coach:S.coach,coach_name:S.mode==='any'?'a free coach':c?c.name:'',picked:S.mode!=='any',rate:c&&c.rate&&S.mode!=='any'?Number(c.rate):null,date:S.date,time:S.time,any:S.any!==false,alt_date:S.any===false?S.alt_date:null,alt_time:S.any===false?S.alt_time:null}; },
+    value:function(){ var c=coachOf(S.coach); return {coach:S.coach,coach_name:S.mode==='any'?'a free coach':c?c.name:'',picked:S.mode!=='any',rate:c&&c.rate&&S.mode!=='any'?Number(c.rate):null,pack_rate:c&&c.pack_rate&&S.mode!=='any'?Number(c.pack_rate):null,date:S.date,time:S.time,any:S.any!==false,alt_date:S.any===false?S.alt_date:null,alt_time:S.any===false?S.alt_time:null}; },
     reload:function(){ S.data=null; return load(); },
     text:function(){ var v=this.value(); if(!v.time) return ''; return longDay(v.date)+', '+v.time+' with '+v.coach_name+(v.alt_date?'. Backup: '+longDay(v.alt_date)+', '+v.alt_time:''); }};
 };

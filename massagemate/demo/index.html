@@ -29,7 +29,7 @@ if(location.protocol==='http:'&&!/^(localhost|127\.|\[::1\])/.test(location.host
 <script>window.SHOP_TYPE="spa";window.DEMO_BRAND="Massage Mate";window.DEMO_HOME="./";window.DEMO_LOGINS=[{"label": "Owner", "note": "Everything: board, money, staff, menu", "email": "owner@demo.massagemate.app", "pw": "MassageMateDemo1", "main": true}, {"label": "Front desk", "note": "Board, walk-ins, bookings, till", "email": "desk@demo.massagemate.app", "pw": "MassageMateDemo1"}, {"label": "Therapist", "note": "My day, clock in, my money", "email": "therapist@demo.massagemate.app", "pw": "MassageMateDemo1"}, {"label": "Customer", "note": "Book a treatment", "email": "guest@demo.massagemate.app", "pw": "MassageMateDemo1"}];</script>
 <script src="vendor/supabase-js-2.117.2.js"></script>
 <script src="vendor/qrcode-generator-1.4.4.js"></script>
-<script src="pk/privpick.js?v=7"></script>
+<script src="pk/privpick.js?v=8"></script>
 <script src="invdoc.js?v=3"></script>
 <script src="changelog.js?v=331"></script>
 <style>
@@ -1339,7 +1339,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=308; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=309; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -2099,9 +2099,9 @@ function takeTopUp(p){
     onSave:function(v){ return sb.rpc('private_extra_paid',{p_id:p.id,p_method:v.method}).then(must).then(function(){ return reload('privates'); }); }});
 }
 function coachRateFor(c,pk){ return c?(pk&&(pk.class_limit||1)>1&&c.private_pack_rate_thb?c.private_pack_rate_thb:c.private_rate_thb):null; }
-function coachRateLine(cid,packId,filling){ var c=byId('staff',cid); if(!c||!c.private_rate_thb) return ''; var pk=packId&&byId('purchases',packId), ps=pk?perSession(pk):null, r=coachRateFor(c,pk);
+function coachRateLine(cid,packId,filling){ var c=byId('staff',cid); if(!c||!(c.private_rate_thb||c.private_pack_rate_thb)) return ''; var pk=packId&&byId('purchases',packId), ps=pk?perSession(pk):null, r=coachRateFor(c,pk);
   if(filling) return c.name+' is filling in: the normal price, not their own rate'+(c.private_min_share_thb?', and they are paid at least '+thb(c.private_min_share_thb):'')+'.';
-  return c.name+' has their own rate: '+thb(c.private_rate_thb)+(c.private_pack_rate_thb?', '+thb(c.private_pack_rate_thb)+' a session on a pack':'')+'.'+(pk?(ps<r?' With this pack the customer pays a '+thb(r-ps)+' top up (the pack session is worth '+thb(ps)+').':''):' This is the price without a pack.')+(c.private_min_share_thb?' They are paid at least '+thb(c.private_min_share_thb)+'.':''); }
+  return c.name+' has their own rate'+(c.private_rate_thb?': '+thb(c.private_rate_thb):'')+(c.private_pack_rate_thb?(c.private_rate_thb?', ':': ')+thb(c.private_pack_rate_thb)+' a session on a pack':'')+'.'+(pk&&r?(ps<r?' With this pack the customer pays a '+thb(r-ps)+' top up (the pack session is worth '+thb(ps)+').':''):c.private_rate_thb?' This is the price without a pack.':' Without a pack it is the normal price.')+(c.private_min_share_thb?' They are paid at least '+thb(c.private_min_share_thb)+'.':''); }
 function approvePrivate(p){ editPrivate(Object.assign({},p,{status:'confirmed',coach_id:p.coach_id||p.preferred_coach_id||null}),true); }
 function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates',p.lead_id); if(lp) p=lp; }
   if(PPR===undefined&&featOn('private_group_price')){ pprLoad().then(function(){ editPrivate(p,approving); }); return; }
@@ -2113,7 +2113,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
   var first=src.filter(function(x){ return /^direct$/i.test(x.name); })[0]||src[0], cid0=p.customer_id||(cs.filter(function(c){ return !c.is_agency; })[0]||cs[0]).id;
   function groupOf(cid){ var c=byId('customers',cid); return (c&&c.price_group)||'standard'; }
   function reprice(set,get,show){
-    var fillIn=!!get('fill_in'), rl=coachRateLine(get('coach_id'),get('purchase_id'),fillIn); set('rate_note',rl); if(show){ show('rate_note',!!rl); var rcx=byId('staff',get('coach_id')); show('fill_in',featOn('coach_rates')&&!!(rcx&&rcx.private_rate_thb)); }
+    var fillIn=!!get('fill_in'), rl=coachRateLine(get('coach_id'),get('purchase_id'),fillIn); set('rate_note',rl); if(show){ show('rate_note',!!rl); var rcx=byId('staff',get('coach_id')); show('fill_in',featOn('coach_rates')&&!!(rcx&&(rcx.private_rate_thb||rcx.private_pack_rate_thb))); }
     var pack=byId('purchases',get('purchase_id')); if(show&&exOn){ show('x_gross',!pack); show('x_adds',!pack); }
     if(pack){ set('price_thb',perSession(pack)); set('pack_note',packLine(pack)); set('x_fee',false); set('x_tax',false); set('fee_thb',null); set('tax_thb',null); if(show) pxHide(show,false); return; }
     set('pack_note',''); if(show) pxHide(show,true);
@@ -2152,7 +2152,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
     {key:'guest_name',label:'Guest name',hint:'Optional. The person training, if you know it. Coaches see it.'}],[
     {key:'coach_id',label:'Coach',type:'select',required:true,options:featOn('priv_pick_coach')?opts(ch,'Choose a coach'):opts(ch),def:p.preferred_coach_id||(featOn('priv_pick_coach')?'':ch[0].id),onChange:function(v,set,get,o,show){ freeNow(v,set,get); reprice(set,get,show); }},
     {key:'rate_note',label:'Coach rate',type:'info',hide:!rl0},
-    {key:'fill_in',label:'Filling in: they did not ask for this coach (normal price)',type:'checkbox',def:p.own_rate===false,hide:!featOn('coach_rates')||!(byId('staff',p.coach_id||p.preferred_coach_id||ch[0].id)||{}).private_rate_thb,onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
+    {key:'fill_in',label:'Filling in: they did not ask for this coach (normal price)',type:'checkbox',def:p.own_rate===false,hide:!featOn('coach_rates')||!((byId('staff',p.coach_id||p.preferred_coach_id||ch[0].id)||{}).private_rate_thb||(byId('staff',p.coach_id||p.preferred_coach_id||ch[0].id)||{}).private_pack_rate_thb),onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
     {key:'people',label:'How many people',type:'number',def:p.people||1+(p.also_customers||[]).length,hide:!featOn('private_group_price'),hint:'Everyone training in this private. The price changes with how many people and coaches.',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
     {key:'x_coaches',label:'More coaches',type:'checks',hide:!featOn('private_team'),options:ch.map(function(c){ return [c.id,c.name]; }),def:team0.coaches,hint:'Tick any other coaches teaching this private. Each is blocked for that time and sees it in their app. The main coach is the one above.',onChange:function(v,set,get,o,show){ reprice(set,get,show); }},
     {key:'grp_note',label:'Price for the group',type:'info',hide:!featOn('private_group_price')},
@@ -2212,7 +2212,7 @@ function editPrivate(p,approving){ p=p||{}; if(p.lead_id){ var lp=byId('privates
         if(v.status!=='cancelled'&&pack.class_limit-packUsed(pack,p.id)<=0) return 'That pack has no sessions left.';
         if(v.status!=='cancelled'&&pack.expires_on&&v.date>pack.expires_on) return 'That pack expired on '+fmtDate(pack.expires_on)+'. Book a date before then.'; }
       var coach=byId('staff',v.coach_id), body=Object.assign({},p,v); body.coach_share_thb=v.coach_share_thb===''||v.coach_share_thb==null?autoSh:Math.round(Number(v.coach_share_thb)); if(featOn('private_group_price')) body.people=nPeople; else delete body.people; delete body.grp_note;
-      if(featOn('coach_rates')){ var rcs=byId('staff',v.coach_id); body.own_rate=rcs&&rcs.private_rate_thb&&v.fill_in?false:null; } else delete body.own_rate; delete body.fill_in; delete body.pack_note; delete body.free_note; delete body.rate_note; delete body.x_coaches; delete body.x_share; delete body.x_people; delete body.x_rep_to; delete body.x_rep_skip; delete body.x_gross; delete body.x_adds; delete body.x_adds_sum; delete body.lead_id; if(xp) body.also_customers=xp; body.minutes=Number(v.minutes)||60;
+      if(featOn('coach_rates')){ var rcs=byId('staff',v.coach_id); body.own_rate=rcs&&(rcs.private_rate_thb||rcs.private_pack_rate_thb)&&v.fill_in?false:null; } else delete body.own_rate; delete body.fill_in; delete body.pack_note; delete body.free_note; delete body.rate_note; delete body.x_coaches; delete body.x_share; delete body.x_people; delete body.x_rep_to; delete body.x_rep_skip; delete body.x_gross; delete body.x_adds; delete body.x_adds_sum; delete body.lead_id; if(xp) body.also_customers=xp; body.minutes=Number(v.minutes)||60;
       var x=v.purchase_id?{fee:0,tax:0}:pxOf(v); body.fee_thb=x.fee; body.tax_thb=x.tax; body.price_thb=Math.round(Number(v.price_thb)||0)+x.fee+x.tax;
       var ad=exOn&&!v.purchase_id?adds.list():[]; body.adds=ad; body.price_thb+=ad.reduce(function(t,a){ return t+a.thb; },0);
       if(v.purchase_id){ body.paid=true; var pk=byId('purchases',v.purchase_id); if(pk) body.price_thb=perSession(pk); }
@@ -14860,7 +14860,9 @@ function requestPrivate(){
   if(gq){ var sv=PPR; PPR={per:gq.per,max:gq.max}; for(var gi=1;gi<=Math.min(20,gq.max||5);gi++){ var gpx=privPrice(gq.one,gi,1,60); if(gpx==null) break; gOpts.push([String(gi),gi+(gi===1?' person':' people')+', '+thb(gpx)]); } PPR=sv; }
   var pack=cuPack(), price=CU.private_price!=null?thb(CU.private_price):null;
   var pays=[]; if(pack) pays.push(['pack','From my pack ('+classesLeft(pack)+' sessions left)']); if(CU.stay&&CU.stay.status!=='out') pays.push(['room','Charge to my room'+(price?', '+price:'')]); pays.push(['desk','Pay at the front desk or by card'+(price?', '+price:'')]);
-  var pick=window.PrivPick({load:function(f,n){ return sb.rpc('private_book_slots',{p_from:f,p_days:n}).then(must); }});
+  var pick=window.PrivPick({load:function(f,n){ return sb.rpc('private_book_slots',{p_from:f,p_days:n}).then(must); },
+    surge:function(c){ var pk=cuPack(), r=pk&&pk.class_limit>1?(c.pack_rate||c.rate):c.rate, base=pk?perSession(pk):CU.private_price, top=r&&base!=null?Math.max(0,r-base):0;
+      return top>0?(pk?'With your pack you pay a '+thb(top)+' top up for this session.':'This private is '+thb(r)+'.')+' Choose Any free coach for the normal price.':'No extra charge for you.'; }});
   var inst=featOn('priv_instant'), gotId=null;
   openForm({title:'Book a private',note:inst?'Choose the day and a free time, with any free coach or the coach you pick. When the coach is free it is booked straight away.':'Choose the day and a free time, with any free coach or the coach you pick. Your coach or the front desk confirms it, usually within 30 minutes during opening hours. It is booked when it shows Confirmed here.',saveLabel:inst?'Book':'Send request',
     doneMsg:function(){ var x=inst&&gotId?((CU&&CU.privates)||[]).filter(function(q){ return q.id===gotId; })[0]:null; return x&&x.status==='confirmed'?'Booked and confirmed. See you then.':'Thank you for your booking. We will confirm it within 30 minutes.'; },fields:[
@@ -14872,6 +14874,8 @@ function requestPrivate(){
       var nPpl=Math.max(1,Math.round(Number(v.people)||1));
       if(nPpl>1&&v.pay==='pack') return 'A pack session is for one person. Choose another way to pay, or book one person.';
       return sb.rpc('customer_request_private',{p_coach:c.coach,p_date:c.date,p_time:c.time,p_note:v.note||null,p_any:c.any,p_alt_date:c.alt_date,p_alt_time:c.alt_time}).then(must).then(function(id){ gotId=id;
+        /* Any free coach: the normal price, even if the free coach has their own rate (feature coach_rates) */
+        if(!c.picked&&featOn('coach_rates')) return sb.rpc('customer_private_any',{p_private:id}).then(function(){ return id; },function(){ return id; }); return id; }).then(function(id){
         return nPpl>1?sb.rpc('customer_private_people',{p_private:id,p_people:nPpl}).then(must).then(function(){ return id; }):id; }).then(function(id){
         var want=v.pay||'pack', got=pack?'pack':'desk'; if(want===got) return loadCustomer();
         return sb.rpc('customer_private_pay',{p_private:id,p_pay:want}).then(must).then(loadCustomer,function(e){ return loadCustomer().then(function(){ throw {plain:true,message:'Request sent, but '+String((e&&e.message)||'the payment choice did not save').replace(/[.\s]+$/,'')+'. Choose again on the private.'}; }); }); },

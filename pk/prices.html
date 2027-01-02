@@ -104,7 +104,7 @@
 <script src="photos.js?v=14"></script>
 <script src="site.js?v=40"></script>
 <script src="qrcode.js?v=1"></script>
-<script src="privpick.js?v=7"></script>
+<script src="privpick.js?v=8"></script>
 <script src="chat.js?v=2" defer></script>
 <script>
 (function(){
@@ -156,7 +156,7 @@ function privBox(p,sb){
     '<div class="pp-yn"><button type="button" id="pvYes" aria-pressed="false">Yes, book now</button><button type="button" id="pvNo" aria-pressed="false">Later</button></div></div><div id="pvBox"></div>';
   var box=$('pvBox');
   function set(on){ PVon=on; setTimeout(function(){ topNote(); payLabel(); },0); $('pvYes').setAttribute('aria-pressed',String(on)); $('pvNo').setAttribute('aria-pressed',String(!on)); box.innerHTML='';
-    if(on){ if(!PV) PV=window.PrivPick({load:slots,onChange:function(){ topNote(); payLabel(); },rateNote:function(c){ return p.visits>1?'(packs: '+PK.thb(Math.max(0,c.rate-Math.round(p.price/p.visits)))+' top up a session)':''; }}); box.appendChild(PV.el); var tn=document.createElement('p'); tn.id='topnote'; tn.className='note'; tn.hidden=true; tn.style.margin='10px 0 0'; box.appendChild(tn); }
+    if(on){ if(!PV) PV=window.PrivPick({load:slots,onChange:function(){ topNote(); payLabel(); },rateNote:function(c){ return ''; },surge:function(c){ var r=p.visits>1?(c.pack_rate||c.rate):c.rate, top=r?Math.max(0,r-Math.round(p.price/(p.visits||1))):0; return top>0?'With this '+(p.visits>1?'pack':'private')+' you pay a '+PK.thb(top)+' top up'+(p.visits>1?' a session with them':'')+'. Choose Any free coach for the normal price.':'This package already covers it, no top up.'; }}); box.appendChild(PV.el); var tn=document.createElement('p'); tn.id='topnote'; tn.className='note'; tn.hidden=true; tn.style.margin='10px 0 0'; box.appendChild(tn); }
     else { box.innerHTML=(p.pick_start?'<label>When do you want to start?<input type="date" id="b-start" required></label>':'')+'<p class="note" style="margin:8px 0 0"><b>Book your time after paying.</b> Use the Phuket King app (sign in with the same email) or WhatsApp us to choose your sessions.</p>';
       var i=$('b-start'); if(i){ i.min=bkk(0); i.max=bkk(180); i.value=bkk(0); } } }
   $('pvYes').onclick=function(){ set(true); }; $('pvNo').onclick=function(){ set(false); };
@@ -205,7 +205,7 @@ function qtyBox(p,box){
   }
   QTYDRAW=draw; draw();
 }
-function coachTop(){ if(!cur||!PVon||!PV) return 0; var v=PV.value(); if(!v.rate||!cur.visits) return 0; return Math.max(0,v.rate-Math.round(cur.price/cur.visits)); }
+function coachTop(){ if(!cur||!PVon||!PV) return 0; var v=PV.value(), r=cur.visits>1?(v.pack_rate||v.rate):v.rate; if(!r||!cur.visits) return 0; return Math.max(0,r-Math.round(cur.price/cur.visits)); }
 function recTotal(){ return cur?(gPrice(cur)||cur.price)*QTY+addsTotal()+coachTop()+(ADD&&OFR?OFR.price:0):0; }
 /* the online course on offer with packages (set in the app: Courses, Offer with packages); priced by the database */
 var OFR=null, ADD=false;
