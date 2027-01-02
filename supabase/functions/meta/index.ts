@@ -432,6 +432,25 @@ async function manager(req: Request) {
   return s?.role === "manager";
 }
 
+// WhatsApp alert to the owner (approved template app_alert): the numbers in app_settings ai_book alert_wa, else uptime_alert wa
+async function waAlert(text: string, nums: string[]) {
+  try {
+    const l = await waLink(); if (!l.phone_id) return;
+    let to = (nums ?? []).map(String);
+    if (!to.length) { const { data: a } = await admin.from("app_settings").select("value").eq("key", "uptime_alert").maybeSingle(); try { const w = JSON.parse(String(a?.value ?? "{}")).wa; to = (Array.isArray(w) ? w : [w]).map(String); } catch { to = []; } }
+    to = to.map((x) => x.replace(/\D/g, "")).map((x) => x.startsWith("00") ? x.slice(2) : x.startsWith("0") ? "66" + x.slice(1) : x).filter((x) => x.length >= 8).slice(0, 3);
+    if (!to.length) return;
+    const { data: n } = await admin.from("app_settings").select("value").eq("key", "acc_names").maybeSingle();
+    let biz = "your business"; try { biz = String(JSON.parse(String(n?.value ?? "{}")).main || biz); } catch { /* default */ }
+    const one = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 900);
+    for (const x of to) {
+      const r = await fetch(`${G}/${l.phone_id}/messages`, { method: "POST", headers: { Authorization: `Bearer ${waTok(l)}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ messaging_product: "whatsapp", to: x, type: "template", template: { name: "app_alert", language: { code: "en" }, components: [{ type: "body", parameters: [one(biz).slice(0, 60), one(text)].map((t) => ({ type: "text", text: t })) }] } }) });
+      if (!r.ok) console.error("wa alert", r.status, (await r.text()).slice(0, 200));
+    }
+  } catch (e) { console.error("wa alert", (e as Error).message); }
+}
+
 // ---------- AI replies ----------
 const AI_KEY = () => env("ANTHROPIC_API_KEY");
 const MODEL = "claude-sonnet-5-5";
@@ -478,6 +497,11 @@ async function aiReply(chatId: string, trigger: string) {
     // privates the AI can book (feature ai_book): free times and this chat's booking waiting for the team
     const { data: bk } = await admin.rpc("ai_book_ctx", { p_chat: chatId }) as { data: BookCtx | null };
     const book = bk?.on ? bk : null;
+    // the AI books by itself (feature ai_book_auto): group prices and who gets the WhatsApp alert, app_settings ai_book
+    const autoBook = !!book && await featOn("ai_book_auto", false);
+    let bcfg: { prices?: Record<string, number>; alert_wa?: string[] } = {};
+    if (autoBook) { try { const { data: s1 } = await admin.from("app_settings").select("value").eq("key", "ai_book").maybeSingle(); bcfg = JSON.parse(String(s1?.value ?? "{}")); } catch { bcfg = {}; } }
+    const groupPrices = Object.entries(bcfg.prices ?? {}).filter(([k, v]) => Number(k) > 1 && Number(v) > 0).map(([k, v]) => `${k} people with one coach: ${v} THB`);
     const dayName = (d: string) => DAYS[(new Date(d + "T00:00:00Z").getUTCDay() + 6) % 7];
     const bookFacts = book ? [
       "PRIVATE BOOKINGS (you can book these):",
@@ -485,8 +509,17 @@ async function aiReply(chatId: string, trigger: string) {
       "- Free private start times (any coach), next 7 days:",
       ...book.free.map((d) => `  ${dayName(d.date)} ${d.date}: ${d.times.length ? d.times.join(", ") : "nothing free"}`),
       "- When the customer asks for a private: offer free times from this list only. If the time they want is not in the list, say it is taken and offer the nearest free times.",
+      ...(autoBook ? [
+      "- Find out step by step, one thing at a time: which day, then what time, then how many people. Do not list every price or detail at once.",
+      "- When they choose a free time, tell them it is free and ask: shall I book it in for you? In the same message ask for their full name and email if you do not have them yet. Fill \"book\" with the date and time, and \"confirmed\": false.",
+      "- Only when the customer clearly says yes to booking AND you have their full name, fill \"book\" with \"confirmed\": true. Your reply can just say you are booking it now; the system sends the confirmation.",
+      "- Prices for a private with one coach, 60 minutes" + (book.price ? `: 1 person ${book.price} THB` : "") + (groupPrices.length ? ", " + groupPrices.join(", ") : "") + ". Paid at the front desk when they arrive.",
+      `- Do NOT book, and hand over (handoff true, say the team will reply shortly): more than ${Math.max(1, ...Object.keys(bcfg.prices ?? {}).map(Number).filter((n) => n > 0), 1)} people, any length other than 60 minutes (for example 1.5 or 2 hours), two coaches, a specific coach who is not free, packs of several privates, anything about payment, or anything these facts do not cover.`,
+      "- If they ask for a discount or a cheaper price: say politely you are sorry, you cannot offer discounts. This is not a reason to hand over.",
+      ] : [
       "- When they choose a free time, fill \"book\" and tell them that time is free and you are confirming it with the team now, and they will get a message as soon as it is booked. Do not say it is booked.",
       "- Ask for their full name and email in the same message if you do not have them yet (their WhatsApp number is already saved). Still fill \"book\" with the date and time.",
+      ]),
       "- When they later send their name, email or change the time, fill \"book\" again with what changed.",
       "- A private booking at a free time is not a reason to hand over.",
       book.customer ? `- This customer is already in our system: ${book.customer.name ?? ""} ${book.customer.email ?? ""}`.trim() : "",
@@ -502,7 +535,7 @@ async function aiReply(chatId: string, trigger: string) {
       "- Do not say you are an AI unless they ask. If they ask, say you are the team's assistant and a person can take over.",
       L.style ? "- Write the way the team writes (below, HOW WE TALK): same tone, length, greetings and sign offs." : "",
       `- Topic: pick the one that fits best: ${TOPICS.join(", ")}.`,
-      book ? `Reply with JSON only: {"reply":"the message to send","handoff":true or false,"topic":"one topic","sure":true if the facts fully answer it,"book":null or {"date":"YYYY-MM-DD","time":"HH:MM","name":"full name or empty","email":"email or empty","people":1,"note":"anything the coach should know, for example beginner"}}`
+      book ? `Reply with JSON only: {"reply":"the message to send","handoff":true or false,"topic":"one topic","sure":true if the facts fully answer it,"book":null or {"date":"YYYY-MM-DD","time":"HH:MM","name":"full name or empty","email":"email or empty","people":1,"note":"anything the coach should know, for example beginner"${autoBook ? ',"confirmed":true or false' : ""}}}`
         : `Reply with JSON only: {"reply":"the message to send","handoff":true or false,"topic":"one topic","sure":true if the facts fully answer it}`,
       "",
       "FACTS",
@@ -539,9 +572,20 @@ async function aiReply(chatId: string, trigger: string) {
     if (book && want) {
       const lastIn = [...c.messages].reverse().find((m) => m.in)?.body ?? "";
       const { data: added } = await admin.rpc("ai_booking_add", { p_chat: chatId, p: { ...want, ask: lastIn } }) as { data: { ok: boolean; why?: string; coach?: string; new?: boolean } | null };
-      if (added?.ok) {
+      if (added?.ok && autoBook && want.confirmed === true) {
+        topic = "booking"; sure = true;
+        const { data: done } = await admin.rpc("ai_booking_auto", { p_chat: chatId }) as { data: { ok: boolean; why?: string; message?: string; customer?: string; coach?: string; date?: string; time?: string; people?: number; price?: number; pack?: boolean; alert_wa?: string[] } | null };
+        if (done?.ok) {
+          handoff = false; reply = tidy(done.message ?? reply);
+          const line = `The AI booked a private from ${where}: ${done.customer}, ${done.date} at ${done.time} with ${done.coach}${(done.people ?? 1) > 1 ? ", " + done.people + " people" : ""}, ${done.pack ? "from their pack" : (done.price ?? 0) + " THB, not paid yet"}. Please check it in Privates.`;
+          await notify(`${where}: AI booked a private`, line, chatId);
+          await waAlert(line, done.alert_wa ?? bcfg.alert_wa ?? []);
+        } else if (done?.why === "no name") { reply = "Great, I can book that for you. What is your full name, and your email please?"; handoff = false; }
+        else if (done?.why === "not free") { reply = `Sorry, ${String(want.time ?? "that time")} has just been taken. Would another time suit you?`; handoff = false; }
+        else { handoff = true; reply = "Thank you, the team will confirm your booking shortly."; }
+      } else if (added?.ok) {
         topic = "booking"; sure = true; handoff = false;
-        await notify(`${where}: private to confirm`, `${c.name || "A customer"} wants ${String(want.date ?? "")} ${String(want.time ?? "")}. Tap Book it on Today.`, chatId);
+        if (!autoBook) await notify(`${where}: private to confirm`, `${c.name || "A customer"} wants ${String(want.date ?? "")} ${String(want.time ?? "")}. Tap Book it on Today.`, chatId);
       } else if (added?.why === "not free") {
         const d = String(want.date ?? ""), day = book.free.find((x) => x.date === d);
         reply = `Sorry, ${String(want.time ?? "that time")} has just been taken.` + (day?.times.length ? ` Free that day: ${day.times.slice(0, 8).join(", ")}. Which one suits you?` : " Can you do another day?");

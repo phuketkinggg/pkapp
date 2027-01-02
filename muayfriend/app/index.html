@@ -1216,6 +1216,7 @@ var FEATURES=[
   {k:'lunch_float',g:'Team',n:'Floating lunch break',d:'Team members with Floating lunch ticked (Staff, Edit) take one lunch break a day, at any time they choose, as long as you set for each person (1 hour unless you choose 30 minutes, 1.5 hours, 2 hours and so on). In Clock in they tap Start lunch break, which clocks them out, and Back from lunch, which clocks them in again. Back late: you get a notice saying how many minutes over.',tabs:[],def:false,spa:false},
   {k:'priv_self_move',g:'Training',n:'Customers move their own privates',d:'Customers move a confirmed private themselves to another time their coach is free, up to a set number of hours before it starts (Privates, Booking rules, 3 hours unless you change it). Closer than that the app asks them to message you. Off: they ask to move and a manager authorizes it.',tabs:[],def:false,spa:false},
   {k:'ai_book',g:'Messages',n:'AI books privates from messages',d:'When someone asks for a private on WhatsApp, Instagram or Facebook, the AI reply sees which times a coach is free, offers them, and when the customer picks one it says it is confirming with the team. The booking waits on Today with their name, email, phone, the time and a free coach (shared fairly). Tap Book it: the customer is added or found, the private is booked with the coach and the customer gets a message in the chat. Works with AI replies to customers.',def:false},
+  {k:'ai_book_auto',g:'Messages',n:'AI books privates by itself',d:'With AI books privates from messages on, the AI books the private itself instead of waiting for you: once the customer picks a free time, says yes and gives their full name and email, it adds or finds the customer, books a free coach, marks it not paid, and tells the customer they are booked. You get a notice in the app, a phone notification and a WhatsApp alert to check it. It never gives discounts, and hands over to you for longer sessions, bigger groups and anything it is not sure about. Group prices and alert numbers: Messages, AI booking.',tabs:[],def:false,spa:false},
   {k:'ai_reply',g:'Messages',n:'AI replies to customers',d:'An AI answers WhatsApp, Facebook and Instagram messages straight away, in the customer\'s language, using your prices, class times and notes from the app. It stays quiet in a chat once a staff member replies, and hands over to the team (with a phone notice) for bookings, payments, complaints and anything it does not know. Choose always, or only when the desk is away. Uses your AI allowance.',def:false},
   {k:'chat_report',g:'Messages',n:'Report a message',d:'Anyone in a chat can report a message someone else wrote, with a reason if they want. Managers and the front desk get a notice that opens the chat. App stores ask for this in apps with group chats.'},
   {k:'chat_notify_choice',g:'Messages',n:'Choose which messages notify you',d:'Each person picks which messages buzz their phone: WhatsApp, Instagram, Messenger, website chat, and team and group chats. All are on until they turn some off, in Messages, Message notifications.',tabs:[],def:true,spa:true},
@@ -1326,7 +1327,7 @@ function langSection(){ langLoadAll();
 }
 /* ---------- app language: English, Thai or Myanmar. Every text the app draws is looked up in i18n-th.js or i18n-my.js
    (English to that language, made from the app's own words); fixes from Settings, Languages win. Text people write (chat, notes, lessons) is left as written. */
-var I18N_V=305; /* bump when i18n-th.js or i18n-my.js change */
+var I18N_V=306; /* bump when i18n-th.js or i18n-my.js change */
 var I18N={l:'en',d:null,part:{},fix:{},c:{},rx:null,seen:new WeakMap(),obs:null};
 function uiLang(){ var l=pref('pk_ui_lang'); if(!l&&!pref('pk_ui_lang_set')){ var n=String(navigator.language||'').toLowerCase(); l=n.indexOf('th')===0?'th':n.indexOf('my')===0?'my':n.indexOf('ru')===0?'ru':n.indexOf('ko')===0?'ko':'en'; }
   return (l==='th'&&featOn('lang_th'))||(l==='my'&&featOn('lang_my'))||(l==='ru'&&featOn('lang_ru'))||(l==='ko'&&featOn('lang_ko'))?l:'en'; }
@@ -5641,6 +5642,7 @@ function waBox(){
       featOn('whatsapp_inbox')?btn(WA.connected?'Reconnect WhatsApp':'Connect WhatsApp',waConnect,WA.connected?'small':'primary small'):null,
       featOn('whatsapp_inbox')&&WA.connected?btn('Check',waCheck,'small'):null,
       featOn('ai_reply')?btn('AI replies',aiReplyForm,'small'):null,
+      featOn('ai_book')&&featOn('ai_book_auto')&&me.role==='manager'?btn('AI booking',aiBookAutoForm,'small'):null,
       featOn('ai_learn')?btn('AI learning',aiLearnDlg,'small'):null,
       featOn('booking_push')?btn('Notifications',bookPushForm,'small'):null,
       featOn('wa_reminders')&&featOn('whatsapp_inbox')?btn('Reminders',waRemindForm,'small'):null,
@@ -5956,6 +5958,21 @@ function aiReplyForm(){
       {key:'notes',label:'Notes for the AI',type:'textarea',rows:7,def:c.notes||'',hint:'Anything customers ask that is not in your packages and timetable: address and how to get here, opening hours, what to bring, rooms, food, booking steps, payment ways, your website link.'},
       {key:'site',label:'Your website (optional)',def:c.site||'',hint:'For example https://www.yourgym.com. If it has an llms.txt page, the AI reads it for more facts.'}],
     onSave:function(v){ return sb.rpc('ai_reply_save',{p:{on:v.on==='1',channels:v.channels,when:v.when,pause_h:v.pause_h==null?null:Math.round(v.pause_h),notes:v.notes,site:v.site}}).then(must).then(function(d){ AIR=d; schedule(); }); }});
+}
+/* the AI books privates by itself (feature ai_book_auto): group prices and who gets the WhatsApp alert, app_settings key ai_book */
+function aiBookAutoForm(){
+  sb.from('app_settings').select('value').eq('key','ai_book').maybeSingle().then(must).then(function(r){ var c={}; try{ c=JSON.parse(r&&r.value||'{}')||{}; }catch(e){ c={}; } var pr=c.prices||{};
+    openForm({title:'AI booking',saveLabel:'Save',doneMsg:'Saved.',
+      note:'The AI books a 60 minute private once the customer says yes and gives their name and email. One person pays your normal private price. Leave a group price empty and the AI hands groups of that size over to you.',
+      fields:[{key:'p2',label:'2 people, one coach (THB)',type:'number',def:pr['2']==null?null:pr['2']},
+        {key:'p3',label:'3 people, one coach (THB)',type:'number',def:pr['3']==null?null:pr['3']},
+        {key:'p4',label:'4 people, one coach (THB)',type:'number',def:pr['4']==null?null:pr['4']},
+        {key:'wa',label:'WhatsApp alert to',def:(c.alert_wa||[]).join(', '),hint:'Up to 3 numbers with country code, for example 66812345678. Empty: the numbers in the app watchdog alert.'}],
+      onSave:function(v){ var p={}; ['2','3','4'].forEach(function(k){ var n=Number(v['p'+k]); if(v['p'+k]!=null&&v['p'+k]!==''&&n>0) p[k]=Math.round(n); });
+        var wa=String(v.wa||'').split(/[,\s]+/).map(function(x){ return x.replace(/\D/g,''); }).filter(function(x){ return x.length>=8; }).slice(0,3);
+        var val=JSON.stringify(Object.assign({},c,{prices:p,alert_wa:wa}));
+        return sb.from('app_settings').upsert({key:'ai_book',value:val,updated_at:new Date().toISOString()}).select('key').then(must); }});
+  }).catch(function(e){ toast(errText(e)); });
 }
 /* phone notifications (web push). iPhone: only after "Add to Home Screen" and opening the app from there. */
 /* phone notifications: in the store apps (iPhone and Android) through Apple's and Google's own service, the token saved as apns:... or fcm:...;
